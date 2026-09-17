@@ -18,6 +18,7 @@ package apierror
 
 import (
 	"fmt"
+
 	"github.com/openziti/foundation/v2/errorz"
 )
 
@@ -335,6 +336,14 @@ func NewInvalidMfaTokenError() *errorz.ApiError {
 		AppCode: MfaInvalidTokenCode,
 		Message: MfaInvalidTokenMessage,
 		Status:  MfaInvalidTokenStatus,
+	}
+}
+
+func NewMfaTooManyAttemptsError() *errorz.ApiError {
+	return &errorz.ApiError{
+		AppCode: MfaTooManyAttemptsCode,
+		Message: MfaTooManyAttemptsMessage,
+		Status:  MfaTooManyAttemptsStatus,
 	}
 }
 
