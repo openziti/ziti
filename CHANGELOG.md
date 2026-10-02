@@ -63,8 +63,13 @@ store keeps for the role-attribute usage queries, which records the `#all` wildc
 `all`. Policies that name an entity by `@id` need no index: such a policy is linked to the entity
 for as long as it exists, so the entity's own links already lead to it. The
 `policy.role-attribute-indexes` migration builds the indexes on the first start of an upgraded
-controller and logs a `policy role-attribute index rebuild summary` line per index. No
-configuration changes.
+controller and logs a `policy role-attribute index rebuild summary` line per index.
+
+The `posture-check.service-links` migration rebuilds the posture check to service tables that drive
+service-updated events when a posture check changes. They were only maintained when a policy's
+posture checks changed, not when its services did, and their service-side entries had been written
+into the services' identity tables. The rebuild logs a `rebuilt posture check to service links`
+line. No configuration changes.
 
 ## Component Updates and Bug Fixes
 
@@ -74,6 +79,7 @@ configuration changes.
     * [Issue #4916](https://github.com/openziti/ziti/issues/4916) - [Backport-2.0] Policy advice returns identity, policy and router data to callers that can only read services
     * [Issue #4926](https://github.com/openziti/ziti/issues/4926) - [Backport-2.0] Policy evaluation scans every entity or policy on each write
     * [Issue #4927](https://github.com/openziti/ziti/issues/4927) - [Backport-2.0] Changing a policy's semantic without changing its roles does not re-evaluate its links
+    * [Issue #4928](https://github.com/openziti/ziti/issues/4928) - [Backport-2.0] Posture check to service reference counts are only maintained from the posture check side
 
 
 # Release 2.0.9
