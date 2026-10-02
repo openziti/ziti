@@ -4,6 +4,7 @@
 
 * [Named Datastore Migrations](#named-datastore-migrations) - The controller tracks datastore migrations by name. A datastore it converts can't be opened by 2.0.9 or earlier
 * [Read Permissions for Policy Advice and Attribute Usage](#read-permissions-for-policy-advice-and-attribute-usage) - Policy advice and the role-attribute usage endpoints require read access to every entity type they report on
+* [Policy Evaluation Without Store Scans](#policy-evaluation-without-store-scans) - creating, updating or deleting a policy or a policy target no longer scans every entity or policy in the store
 
 ## Named Datastore Migrations
 
@@ -39,12 +40,39 @@ Policy advice used to check only `service` read, so an identity that uses it wit
 needs the other five reads granted. The role-attribute usage endpoints are new in this release. The
 `*-role-attributes` list endpoints still need read access to their own type only.
 
+## Policy Evaluation Without Store Scans
+
+Every write to a service, identity, edge router, posture check or policy re-evaluates which
+policies link to which entities, so the denormalized access tables stay current. Until now that
+evaluation scanned. Creating a service, or changing its role attributes, walked every service
+policy and every service edge router policy; creating or deleting a service policy walked every
+service and every identity, three times over on delete. None of that work found anything for a
+policy that names its targets by `@id`, which is how automation typically builds policies, but it
+ran inside the single bbolt write transaction all the same. On a network with a few hundred thousand
+policies, each of those writes took seconds, the command queue filled, and the controller answered
+with 429s and 503s while mostly idle.
+
+Evaluation now visits only the entities and policies that can be affected by a change: the ones
+already linked, the ones named by id, the ones named by a role attribute the entity carries, and
+the policies that name `#all`. A policy that names `#all` still visits every target entity, since
+every entity is affected. The cost of a write is now proportional to what it touches, not to the
+size of the store.
+
+To find policies by what they reference, evaluation uses the role-attribute index each policy
+store keeps for the role-attribute usage queries, which records the `#all` wildcard under the key
+`all`. Policies that name an entity by `@id` need no index: such a policy is linked to the entity
+for as long as it exists, so the entity's own links already lead to it. The
+`policy.role-attribute-indexes` migration builds the indexes on the first start of an upgraded
+controller and logs a `policy role-attribute index rebuild summary` line per index. No
+configuration changes.
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
     * [Issue #4751](https://github.com/openziti/ziti/issues/4751) - [Backport-2.0] Expanded attribute query support in management API; add policy attribute support and usage count
     * [Issue #4916](https://github.com/openziti/ziti/issues/4916) - [Backport-2.0] Policy advice returns identity, policy and router data to callers that can only read services
+    * [Issue #4926](https://github.com/openziti/ziti/issues/4926) - [Backport-2.0] Policy evaluation scans every entity or policy on each write
 
 
 # Release 2.0.9
