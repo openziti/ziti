@@ -73,6 +73,7 @@ configuration changes.
     * [Issue #4751](https://github.com/openziti/ziti/issues/4751) - [Backport-2.0] Expanded attribute query support in management API; add policy attribute support and usage count
     * [Issue #4916](https://github.com/openziti/ziti/issues/4916) - [Backport-2.0] Policy advice returns identity, policy and router data to callers that can only read services
     * [Issue #4926](https://github.com/openziti/ziti/issues/4926) - [Backport-2.0] Policy evaluation scans every entity or policy on each write
+    * [Issue #4927](https://github.com/openziti/ziti/issues/4927) - [Backport-2.0] Changing a policy's semantic without changing its roles does not re-evaluate its links
 
 
 # Release 2.0.9

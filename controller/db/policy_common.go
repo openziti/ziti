@@ -337,6 +337,17 @@ func EvaluatePolicy(ctx *roleAttributeChangeContext, policy Policy, roleAttribut
 	}
 }
 
+// semanticChanged reports whether persisting a policy changes its stored semantic. It reads the
+// stored value, so it must be called before the new semantic is written. A create never counts as
+// a change, since the roles are evaluated on create regardless.
+func semanticChanged(ctx *boltz.PersistContext, semantic string) bool {
+	if ctx.IsCreate || !ctx.ProceedWithSet(FieldSemantic) {
+		return false
+	}
+	current := ctx.Bucket.GetStringWithDefault(FieldSemantic, SemanticAllOf)
+	return !strings.EqualFold(current, semantic)
+}
+
 func validateEntityIds(tx *bbolt.Tx, store boltz.Store, field string, ids []string) error {
 	var invalid []string
 	for _, val := range ids {
