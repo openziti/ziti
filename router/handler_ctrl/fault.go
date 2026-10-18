@@ -19,17 +19,33 @@ package handler_ctrl
 import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
+	"github.com/openziti/foundation/v2/goroutines"
+	"github.com/openziti/metrics"
 	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
+	"github.com/openziti/ziti/v2/router/env"
 	"github.com/openziti/ziti/v2/router/xlink"
 	"google.golang.org/protobuf/proto"
 )
 
+// rxPoolFaultFallbackMetric counts link faults handled on a goroutine of their own because the receive pool
+// was full. It stays outside the "link." prefix, which link metric cleanup treats as per-link metrics.
+const rxPoolFaultFallbackMetric = "pool.router.rx.fault_fallback"
+
 type faultHandler struct {
 	xlinkRegistry xlink.Registry
+	rxPool        goroutines.Pool
+	poolFallbacks metrics.Meter
 }
 
-func newFaultHandler(registry xlink.Registry) *faultHandler {
-	return &faultHandler{xlinkRegistry: registry}
+// newFaultHandler returns a handler that applies link faults on routerEnv's receive pool. The pool is read
+// once, here, so call it after the router's pools are built; without a pool every fault gets its own
+// goroutine.
+func newFaultHandler(routerEnv env.RouterEnv) *faultHandler {
+	return &faultHandler{
+		xlinkRegistry: routerEnv.GetXlinkRegistry(),
+		rxPool:        routerEnv.GetRxPool(),
+		poolFallbacks: routerEnv.GetMetricsRegistry().Meter(rxPoolFaultFallbackMetric),
+	}
 }
 
 func (self *faultHandler) ContentType() int32 {
@@ -45,7 +61,18 @@ func (self *faultHandler) HandleReceive(msg *channel.Message, ch channel.Channel
 		return
 	}
 
-	go self.handleFault(msg, ch, fault)
+	handle := func() { self.handleFault(msg, ch, fault) }
+
+	// Bounded while the receive pool has room, unbounded when it does not. Spawning is the fallback rather
+	// than the default because a dropped fault leaves a dead link marked up with no repair loop behind it,
+	// and because waiting for pool capacity would put the burst on this goroutine, which also carries every
+	// other default priority message on this underlay.
+	if self.rxPool != nil && self.rxPool.QueueOrError(handle) == nil {
+		return
+	}
+
+	self.poolFallbacks.Mark(1)
+	go handle()
 }
 
 func (self *faultHandler) handleFault(_ *channel.Message, ch channel.Channel, fault *ctrl_pb.Fault) {
