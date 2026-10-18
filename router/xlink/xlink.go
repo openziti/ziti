@@ -174,6 +174,9 @@ type Xlink interface {
 	// protocol, destId, listenerBinding) for stale-link checks and
 	// other code that needs to reason about specific parts of the key.
 	LinkKey() LinkKey
+	// CloseOnce releases the metrics Init registered and runs f, the first time it is called; later calls
+	// do nothing. The link's channel close handler calls it, so it runs once however the link closes, and
+	// Close leaves the metrics alone.
 	CloseOnce(f func())
 	IsClosed() bool
 	// SetHeartbeatControl registers one channel's heartbeat control handle and the

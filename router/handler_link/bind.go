@@ -108,6 +108,7 @@ func (self *bindHandler) BindChannel(binding channel.Binding) error {
 	if self.xlink.LinkProtocol() == "dtls" {
 		binding.AddTransformHandler(xgress.PayloadTransformer{})
 	}
+	// The close handler added above is what releases these metrics, so it has to be registered first.
 	if err := self.xlink.Init(self.forwarder.MetricsRegistry()); err != nil {
 		return err
 	}

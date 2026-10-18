@@ -128,6 +128,20 @@ type impl struct {
 	droppedFwdMsgMeter metrics.Meter
 }
 
+// disposeMetrics releases every metric registered in Init. Keep this in sync
+// with Init: a meter left out stays registered, and reported under a closed
+// link's id, until the link registry's metric GC finds it orphaned. Call it once
+// per instance, as CloseOnce does: a replacement link with the same id shares
+// these meters by name, and a second release takes its reference.
+func (self *impl) disposeMetrics() {
+	if self.droppedMsgMeter != nil {
+		self.droppedMsgMeter.Dispose()
+		self.droppedXgMsgMeter.Dispose()
+		self.droppedRtxMsgMeter.Dispose()
+		self.droppedFwdMsgMeter.Dispose()
+	}
+}
+
 func (self *impl) Id() string {
 	return self.id
 }
@@ -190,7 +204,6 @@ func (self *impl) SendControl(msg *xgress.Control) error {
 }
 
 func (self *impl) Close() error {
-	self.droppedMsgMeter.Dispose()
 	return self.ch.GetChannel().Close()
 }
 
@@ -229,6 +242,7 @@ func (self *impl) IsDialed() bool {
 
 func (self *impl) CloseOnce(f func()) {
 	if self.closed.CompareAndSwap(false, true) {
+		self.disposeMetrics()
 		f()
 	}
 }

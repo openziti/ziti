@@ -140,13 +140,24 @@ func (self *splitImpl) AreFaultsSent() bool {
 	return self.faultsSent.Load()
 }
 
+// disposeMetrics releases every metric registered in Init. Keep this in sync
+// with Init: a meter left out stays registered, and reported under a closed
+// link's id, until the link registry's metric GC finds it orphaned. Call it once
+// per instance, as CloseOnce does: a replacement link with the same id shares
+// these meters by name, and a second release takes its reference.
+func (self *splitImpl) disposeMetrics() {
+	if self.droppedMsgMeter != nil {
+		self.droppedMsgMeter.Dispose()
+		self.droppedXgMsgMeter.Dispose()
+		self.droppedRtxMsgMeter.Dispose()
+		self.droppedFwdMsgMeter.Dispose()
+	}
+}
+
 func (self *splitImpl) Close() error {
 	self.lock.Lock()
 	defer self.lock.Unlock()
 
-	if self.droppedMsgMeter != nil {
-		self.droppedMsgMeter.Dispose()
-	}
 	var err, err2 error
 	if ch := self.payloadCh.Load(); ch != nil {
 		err = ch.Close()
@@ -186,6 +197,7 @@ func (self *splitImpl) LinkKey() xlink.LinkKey {
 
 func (self *splitImpl) CloseOnce(f func()) {
 	if self.closed.CompareAndSwap(false, true) {
+		self.disposeMetrics()
 		f()
 	}
 }
