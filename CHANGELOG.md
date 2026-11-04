@@ -80,6 +80,7 @@ line. No configuration changes.
     * [Issue #4926](https://github.com/openziti/ziti/issues/4926) - [Backport-2.0] Policy evaluation scans every entity or policy on each write
     * [Issue #4927](https://github.com/openziti/ziti/issues/4927) - [Backport-2.0] Changing a policy's semantic without changing its roles does not re-evaluate its links
     * [Issue #4928](https://github.com/openziti/ziti/issues/4928) - [Backport-2.0] Posture check to service reference counts are only maintained from the posture check side
+    * [Issue #4929](https://github.com/openziti/ziti/issues/4929) - [Backport-2.0] Changing a service policy's type clears its posture check roles
 
 
 # Release 2.0.9
