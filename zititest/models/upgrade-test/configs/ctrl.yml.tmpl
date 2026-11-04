@@ -29,6 +29,10 @@ ctrl:
   options:
     advertiseAddress: tls:{{ .Host.PublicIp }}:6262
 
+# circuit, link, router and api-session subscriptions use the legacy namespaced event type names
+# (fabric.*, edge.*). Controllers before v1.4.0 only accept those, and every later release still
+# registers them as aliases for the short names. The config is rendered once on fromVersion and kept
+# across the in-place upgrade, so it must be valid for every version the controller passes through.
 events:
   entityChangeEventsLogger:
     subscriptions:
@@ -41,7 +45,7 @@ events:
 
   circuitEventsLogger:
     subscriptions:
-      - type: circuit
+      - type: fabric.circuits
     handler:
       type: file
       format: json
@@ -49,7 +53,7 @@ events:
 
   linkEventsLogger:
     subscriptions:
-      - type: link
+      - type: fabric.links
     handler:
       type: file
       format: json
@@ -57,7 +61,7 @@ events:
 
   routerEventsLogger:
     subscriptions:
-      - type: router
+      - type: fabric.routers
     handler:
       type: file
       format: json
@@ -67,7 +71,7 @@ events:
   # The upgrade test reads this log to confirm a restarted client re-authenticated via OIDC (jwt).
   apiSessionEventsLogger:
     subscriptions:
-      - type: apiSession
+      - type: edge.apiSessions
     handler:
       type: file
       format: json

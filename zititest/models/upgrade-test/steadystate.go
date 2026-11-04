@@ -25,6 +25,7 @@ import (
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/fablab/kernel/lib/tui"
 	"github.com/openziti/fablab/kernel/model"
+	"github.com/openziti/foundation/v2/versions"
 	"github.com/openziti/ziti/zititest/ziti-traffic-test/loop4"
 	"github.com/openziti/ziti/zititest/zitilab"
 	"github.com/openziti/ziti/zititest/zitilab/chaos"
@@ -333,10 +334,29 @@ func (g *steadyStateGate) verifyTerminators(run model.Run) error {
 	// router (e.g. an initiator) panics older (1.6.x) routers, and only ERT hosts have ERT terminators.
 	log.Info("all expected terminators present; validating them up the stack")
 	validationDeadline := time.Now().Add(g.terminatorSettleTimeout)
+	flags := validations.ValidateSdkTerminators | validations.ValidateErtTerminators
+	if ctrlType, ok := ctrl.Type.(*zitilab.ControllerType); ok && !supportsErtValidation(ctrlType.Version) {
+		log.Infof("skipping ERT terminator validation: controller %s predates %s", ctrlType.Version, minErtValidationVersion)
+		flags = validations.ValidateSdkTerminators
+	}
 	return validations.ValidateTerminatorsForCtrlWithFilters(run, ctrl, validationDeadline,
 		validations.MinCount(totalExpectedTerminators()),
-		validations.ValidateSdkTerminators|validations.ValidateErtTerminators,
+		flags,
 		"limit none", ertRouterFilter(run.GetModel()))
+}
+
+// minErtValidationVersion is the first controller release that handles the ERT terminator validation
+// request. Older controllers drop the request, so validating against them only times out.
+const minErtValidationVersion = "v1.4.0"
+
+// supportsErtValidation reports whether a controller on version can validate ERT terminators. An empty
+// or unparsable version (e.g. a local build) is assumed to support it, so the check stays on by default.
+func supportsErtValidation(version string) bool {
+	v, err := versions.ParseSemVer(version)
+	if err != nil {
+		return true
+	}
+	return v.CompareTo(versions.MustParseSemVer(minErtValidationVersion)) >= 0
 }
 
 // ertRouterFilter builds a router filter selecting the edge-router tunnelers (the ".ert-host" routers),

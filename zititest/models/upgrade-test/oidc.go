@@ -25,7 +25,7 @@ import (
 
 	"github.com/openziti/fablab/kernel/lib/tui"
 	"github.com/openziti/fablab/kernel/model"
-	"github.com/openziti/foundation/v2/versions"
+	"github.com/openziti/ziti/zititest/zitilab"
 	"github.com/openziti/ziti/zititest/zitilab/actions/edge"
 	"github.com/openziti/ziti/zititest/zitilab/chaos"
 	"github.com/openziti/ziti/zititest/zitilab/cli"
@@ -48,14 +48,6 @@ func restartAndVerifyOidc(run model.Run) error {
 	m := run.GetModel()
 	// all intentional test output routes to the validation pane; channel/library noise falls to actions
 	log := tui.ValidationLogger()
-
-	// only a 2.0+ controller auto-binds the edge-oidc API, so the jwt expectation applies only when
-	// toVersion is 2.0 or later. Older targets still restart the clients and require them to
-	// re-authenticate, but the session type is recorded informationally instead of failing.
-	expectJwt := oidcExpected(m.MustStringVariable("toVersion"))
-	if !expectJwt {
-		log.Infof("toVersion %s predates 2.0 (no auto-bound OIDC); session types are informational", m.MustStringVariable("toVersion"))
-	}
 
 	sshUser := m.MustStringVariable("credentials.ssh.username")
 	logPath := fmt.Sprintf("/home/%s/logs/api-sessions.log", sshUser)
@@ -108,6 +100,14 @@ func restartAndVerifyOidc(run model.Run) error {
 		time.Sleep(3 * time.Second)
 	}
 
+	// only a 2.0+ controller auto-binds edge-oidc; a pre-2.0 toVersion leaves clients on legacy sessions,
+	// so expect that instead of failing on a capability the controller does not have.
+	expectedType := apiSessionTypeJwt
+	if ctrlType, ok := m.MustSelectComponent("#ctrl1").Type.(*zitilab.ControllerType); ok && isPreV2(ctrlType.Version) {
+		expectedType = apiSessionTypeLegacy
+		log.Infof("ctrl1 is on %s (pre-2.0, no edge-oidc auto-bind); expecting %s api-sessions after restart", ctrlType.Version, expectedType)
+	}
+
 	var problems []string
 	for _, c := range restartComps {
 		id, ok := nameToId[c.Id]
@@ -125,14 +125,10 @@ func restartAndVerifyOidc(run model.Run) error {
 			log.Infof("OIDC restart check [ZET, informational]: %s -> api-session type=%s", c.Id, sessType)
 			continue
 		}
-		if !expectJwt {
-			log.Infof("OIDC restart check [pre-2.0 toVersion, informational]: %s -> api-session type=%s", c.Id, sessType)
-			continue
-		}
-		if sessType != apiSessionTypeJwt {
-			problems = append(problems, fmt.Sprintf("%s: expected jwt (OIDC) after restart, got %s", c.Id, sessType))
+		if sessType != expectedType {
+			problems = append(problems, fmt.Sprintf("%s: expected %s after restart, got %s", c.Id, expectedType, sessType))
 		} else {
-			log.Infof("OIDC restart check: %s switched to OIDC (jwt)", c.Id)
+			log.Infof("OIDC restart check: %s re-authenticated with %s api-session", c.Id, sessType)
 		}
 	}
 
@@ -142,18 +138,10 @@ func restartAndVerifyOidc(run model.Run) error {
 	return nil
 }
 
-const apiSessionTypeJwt = "jwt"
-
-// oidcExpected reports whether the toVersion controller auto-binds OIDC (2.0+), so restarted Go SDK
-// clients must come back with jwt sessions. An unparsable version is treated as expecting OIDC, so an
-// unknown build keeps the strict check.
-func oidcExpected(toVersion string) bool {
-	v, err := versions.ParseSemVer(toVersion)
-	if err != nil {
-		return true
-	}
-	return v.CompareTo(versions.MustParseSemVer("v2.0.0")) >= 0
-}
+const (
+	apiSessionTypeJwt    = "jwt"
+	apiSessionTypeLegacy = "legacy"
+)
 
 // allSeen reports whether every restart component's identity has a recorded session type yet.
 func allSeen(comps []*model.Component, nameToId, idToType map[string]string) bool {
