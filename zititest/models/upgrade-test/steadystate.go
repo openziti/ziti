@@ -335,8 +335,8 @@ func (g *steadyStateGate) verifyTerminators(run model.Run) error {
 	log.Info("all expected terminators present; validating them up the stack")
 	validationDeadline := time.Now().Add(g.terminatorSettleTimeout)
 	flags := validations.ValidateSdkTerminators | validations.ValidateErtTerminators
-	if ctrlType, ok := ctrl.Type.(*zitilab.ControllerType); ok && !supportsErtValidation(ctrlType.Version) {
-		log.Infof("skipping ERT terminator validation: controller %s predates %s", ctrlType.Version, minErtValidationVersion)
+	if reason := ertValidationUnsupported(run.GetModel(), ctrl); reason != "" {
+		log.Infof("skipping ERT terminator validation: %s predates %s", reason, minErtValidationVersion)
 		flags = validations.ValidateSdkTerminators
 	}
 	return validations.ValidateTerminatorsForCtrlWithFilters(run, ctrl, validationDeadline,
@@ -345,9 +345,23 @@ func (g *steadyStateGate) verifyTerminators(run model.Run) error {
 		"limit none", ertRouterFilter(run.GetModel()))
 }
 
-// minErtValidationVersion is the first controller release that handles the ERT terminator validation
-// request. Older controllers drop the request, so validating against them only times out.
+// minErtValidationVersion is the first release that supports ERT terminator validation on both sides:
+// older controllers drop the validation request, and older routers return no ERT inspect details.
 const minErtValidationVersion = "v1.4.0"
+
+// ertValidationUnsupported returns a description of the first component (the controller, or an ERT
+// host router) whose version is too old for ERT terminator validation, or "" if all of them support it.
+func ertValidationUnsupported(m *model.Model, ctrl *model.Component) string {
+	if ctrlType, ok := ctrl.Type.(*zitilab.ControllerType); ok && !supportsErtValidation(ctrlType.Version) {
+		return fmt.Sprintf("controller %s on %s", ctrl.Id, ctrlType.Version)
+	}
+	for _, r := range m.SelectComponents(".ert-host") {
+		if rt, ok := r.Type.(*zitilab.RouterType); ok && !supportsErtValidation(rt.Version) {
+			return fmt.Sprintf("router %s on %s", r.Id, rt.Version)
+		}
+	}
+	return ""
+}
 
 // supportsErtValidation reports whether a controller on version can validate ERT terminators. An empty
 // or unparsable version (e.g. a local build) is assumed to support it, so the check stays on by default.

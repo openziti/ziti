@@ -90,7 +90,7 @@ func restartAndVerifyOidc(run model.Run) error {
 			return err
 		}
 		for _, e := range events {
-			if e.Namespace == "apiSession" && e.EventType == "created" && e.IdentityId != "" {
+			if isApiSessionNamespace(e.Namespace) && e.EventType == "created" && e.IdentityId != "" {
 				idToType[e.IdentityId] = e.Type
 			}
 		}
@@ -142,6 +142,13 @@ const (
 	apiSessionTypeJwt    = "jwt"
 	apiSessionTypeLegacy = "legacy"
 )
+
+// isApiSessionNamespace reports whether namespace is an api-session event. ctrl.yml.tmpl subscribes with
+// the legacy "edge.apiSessions" name so pre-1.4 controllers accept it, and controllers emit events under
+// the namespace they were subscribed with, so both the legacy and the current name must match.
+func isApiSessionNamespace(namespace string) bool {
+	return namespace == "apiSession" || namespace == "edge.apiSessions"
+}
 
 // allSeen reports whether every restart component's identity has a recorded session type yet.
 func allSeen(comps []*model.Component, nameToId, idToType map[string]string) bool {

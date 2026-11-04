@@ -32,3 +32,9 @@ func TestSupportsErtValidation(t *testing.T) {
 	require.True(t, supportsErtValidation(""))
 	require.True(t, supportsErtValidation("not-a-version"))
 }
+
+func TestIsApiSessionNamespace(t *testing.T) {
+	require.True(t, isApiSessionNamespace("apiSession"))
+	require.True(t, isApiSessionNamespace("edge.apiSessions"))
+	require.False(t, isApiSessionNamespace("session"))
+}
