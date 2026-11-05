@@ -8,9 +8,9 @@ import (
 
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/foundation/v2/stringz"
+	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/controller/storage/boltztest"
-	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/sirupsen/logrus"
 	"go.etcd.io/bbolt"
 )
@@ -18,7 +18,6 @@ import (
 func Test_EdgeRouterPolicyStore(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
-	ctx.Init()
 
 	t.Run("test create edge router policies", ctx.testCreateEdgeRouterPolicy)
 	t.Run("test create/update edge router policies with invalid entity refs", ctx.testEdgeRouterPolicyInvalidValues)
@@ -195,11 +194,11 @@ func (ctx *TestContext) testRouterIdentityDeleteTest(t *testing.T) {
 
 	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
 		if err := ctx.stores.EdgeRouter.CheckIntegrity(ctx.newViewTestCtx(tx), false, addErrors); err != nil {
-			return nil
+			return err
 		}
 
 		if err := ctx.stores.EdgeRouterPolicy.CheckIntegrity(ctx.newViewTestCtx(tx), false, addErrors); err != nil {
-			return nil
+			return err
 		}
 
 		c := ctx.stores.Identity.GetRefCountedLinkCollection(EntityTypeRouters)
@@ -230,11 +229,11 @@ func (ctx *TestContext) testRouterIdentityDeleteTest(t *testing.T) {
 
 	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
 		if err := ctx.stores.EdgeRouter.CheckIntegrity(ctx.newViewTestCtx(tx), false, addErrors); err != nil {
-			return nil
+			return err
 		}
 
 		if err := ctx.stores.EdgeRouterPolicy.CheckIntegrity(ctx.newViewTestCtx(tx), false, addErrors); err != nil {
-			return nil
+			return err
 		}
 
 		c := ctx.stores.EdgeRouter.GetRefCountedLinkCollection(EntityTypeIdentities)
