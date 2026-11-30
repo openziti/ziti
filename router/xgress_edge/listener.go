@@ -2262,10 +2262,21 @@ func buildConfigData(rdm *common.RouterDataModel, identity *common.Identity, ser
 
 // buildServiceSnapshot builds a full-state ServiceChangeSet (previousIndex=-1) for the
 // given identity from the current RDM. Every service the identity can access is included
-// along with the PolicyDef and PostureCheckDef entries they reference.
+// along with the PolicyDef and PostureCheckDef entries they reference. The index and the state
+// are read while no change set is applying.
 func buildServiceSnapshot(rdm *common.RouterDataModel, identityId string) *edge_client_pb.ServiceChangeSet {
+	var cs *edge_client_pb.ServiceChangeSet
+	rdm.WhileReadLocked(func(index uint64) {
+		cs = buildServiceSnapshotAtIndex(rdm, identityId, index)
+	})
+	return cs
+}
+
+// buildServiceSnapshotAtIndex builds the snapshot buildServiceSnapshot returns. The caller holds
+// the RDM read lock.
+func buildServiceSnapshotAtIndex(rdm *common.RouterDataModel, identityId string, index uint64) *edge_client_pb.ServiceChangeSet {
 	cs := &edge_client_pb.ServiceChangeSet{
-		Index:         int64(rdm.CurrentIndex()),
+		Index:         int64(index),
 		PreviousIndex: -1,
 	}
 
