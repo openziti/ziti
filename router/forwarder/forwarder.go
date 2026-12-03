@@ -183,10 +183,18 @@ func (forwarder *Forwarder) forwardPayload(srcAddr xgress.Address, payload *xgre
 				} else if timeout == 0 {
 					payloadType = xgress.PayloadTypeFwd
 				}
+				// Read the fields before sending: once dst has the payload, it may modify it on
+				// another goroutine.
+				var fields logrus.Fields
+				if log.Logger.IsLevelEnabled(logrus.TraceLevel) {
+					fields = payload.GetLoggerFields()
+				}
 				if err := dst.SendPayload(payload, timeout, payloadType); err != nil {
 					return err
 				}
-				log.WithFields(payload.GetLoggerFields()).Tracef("=> %s", string(dstAddr))
+				if fields != nil {
+					log.WithFields(fields).Tracef("=> %s", string(dstAddr))
+				}
 				return nil
 			} else {
 				return fmt.Errorf("cannot forward payload, no destination for circuit=%v src=%v dst=%v", circuitId, srcAddr, dstAddr)
