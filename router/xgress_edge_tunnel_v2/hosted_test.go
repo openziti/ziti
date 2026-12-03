@@ -17,7 +17,9 @@
 package xgress_edge_tunnel_v2
 
 import (
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/openziti/channel/v4"
 	"github.com/openziti/foundation/v2/rate"
@@ -26,6 +28,7 @@ import (
 	"github.com/openziti/sdk-golang/ziti/edge"
 	"github.com/openziti/ziti/common/pb/edge_ctrl_pb"
 	routerEnv "github.com/openziti/ziti/router/env"
+	"github.com/openziti/ziti/router/xgress_common"
 	"github.com/openziti/ziti/tunnel"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/stretchr/testify/require"
@@ -140,4 +143,83 @@ func Test_tunnelTerminator_createCarriesHealthUpdates(t *testing.T) {
 	req.Len(entries, 1)
 	req.Equal(uint16(30), entries[0].Cost)
 	req.Equal(ziti.PrecedenceFailed.String(), entries[0].Precedence)
+}
+
+// leaderCtrls reports leaderConnected as the leader's connection state.
+type leaderCtrls struct {
+	routerEnv.NetworkControllers
+	leaderConnected atomic.Bool
+}
+
+func (self *leaderCtrls) IsLeaderConnected() bool { return self.leaderConnected.Load() }
+
+type leaderTestEnv struct {
+	routerEnv.RouterEnv
+	ctrls *leaderCtrls
+}
+
+func (self *leaderTestEnv) GetNetworkControllers() routerEnv.NetworkControllers { return self.ctrls }
+
+// Test_HostedServiceRegistry_leaderReconnectDoesNotBlock verifies that regaining the leader returns
+// from the ctrl event listener at once, and that the re-establish pass still runs afterwards. The
+// listener runs on the control channel's reconnect path, so blocking it stalls the channel.
+func Test_HostedServiceRegistry_leaderReconnectDoesNotBlock(t *testing.T) {
+	req := require.New(t)
+
+	ctrls := &leaderCtrls{}
+	registry := &HostedServiceRegistry{
+		terminators: cmap.New[*tunnelTerminator](),
+		env:         &leaderTestEnv{ctrls: ctrls},
+	}
+	registry.connectedToLeader.Store(true)
+
+	hostCtx := &configuredHostingContext{options: &ziti.ListenOptions{}}
+	terminator := newTunnelTerminator("t1", &fabricProvider{env: &noCtrlTestEnv{}}, hostCtx)
+	terminator.state.Store(xgress_common.TerminatorStateEstablished)
+	registry.terminators.Set(terminator.id, terminator)
+
+	// The pass outlives the test. A deleting terminator is neither marked nor re-queued by it, so it
+	// never reaches queue, which this fixture's env can't serve, even when the test fails early.
+	t.Cleanup(func() { terminator.state.Store(xgress_common.TerminatorStateDeleting) })
+
+	registry.NotifyOfCtrlChange(routerEnv.CtrlEvent{Type: routerEnv.ControllerDisconnected})
+	req.False(registry.connectedToLeader.Load())
+
+	ctrls.leaderConnected.Store(true)
+	notified := make(chan struct{})
+	go func() {
+		registry.NotifyOfCtrlChange(routerEnv.CtrlEvent{Type: routerEnv.ControllerReconnected})
+		close(notified)
+	}()
+
+	select {
+	case <-notified:
+	case <-time.After(500 * time.Millisecond):
+		req.FailNow("reconnect notification blocked on the re-establish")
+	}
+	req.True(registry.connectedToLeader.Load())
+
+	req.Eventually(func() bool {
+		return terminator.state.Load() == xgress_common.TerminatorStateEstablishing
+	}, 3*time.Second, 10*time.Millisecond, "the re-establish pass marks established terminators establishing")
+}
+
+// Test_HostedServiceRegistry_reestablishRequestedWhileWorkerStops verifies that a request made after
+// the worker's last check, while it is still marked running, is run by that worker. The request's
+// TryReestablish loses the CompareAndSwap to the worker and starts no worker of its own.
+func Test_HostedServiceRegistry_reestablishRequestedWhileWorkerStops(t *testing.T) {
+	req := require.New(t)
+
+	registry := &HostedServiceRegistry{}
+	registry.reestablishRunning.Store(true) // a worker that has found nothing pending
+
+	registry.TryReestablish()
+	req.True(registry.reestablishRequired.Load())
+
+	req.True(registry.releaseReestablish(), "the stopping worker takes the request")
+	req.True(registry.reestablishRunning.Load(), "the worker stays marked running while it runs the request")
+
+	registry.reestablishRequired.Store(false) // as the pass does once it starts
+	req.False(registry.releaseReestablish(), "with nothing pending the worker stops")
+	req.False(registry.reestablishRunning.Load())
 }
