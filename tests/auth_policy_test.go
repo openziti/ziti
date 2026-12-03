@@ -499,6 +499,69 @@ func Test_AuthPolicies(t *testing.T) {
 		})
 	})
 
+	t.Run("patching primary updb password rules updates minPasswordLength and requireNumberChar", func(t *testing.T) {
+		ctx.testContextChanged(t)
+
+		authPolicy := &rest_model.AuthPolicyCreate{
+			Name: ToPtr("Patch Updb Password Rules"),
+			Primary: &rest_model.AuthPolicyPrimary{
+				Cert: &rest_model.AuthPolicyPrimaryCert{
+					AllowExpiredCerts: ToPtr(false),
+					Allowed:           ToPtr(true),
+				},
+				ExtJWT: &rest_model.AuthPolicyPrimaryExtJWT{
+					Allowed:        ToPtr(false),
+					AllowedSigners: []string{},
+				},
+				Updb: &rest_model.AuthPolicyPrimaryUpdb{
+					Allowed:                ToPtr(true),
+					MaxAttempts:            ToPtr[int64](5),
+					MinPasswordLength:      ToPtr[int64](5),
+					LockoutDurationMinutes: ToPtr[int64](0),
+					RequireMixedCase:       ToPtr(false),
+					RequireNumberChar:      ToPtr(true),
+					RequireSpecialChar:     ToPtr(false),
+				},
+			},
+			Secondary: &rest_model.AuthPolicySecondary{
+				RequireTotp: ToPtr(false),
+			},
+		}
+
+		authPolicyCreated := &rest_model.CreateEnvelope{}
+		resp, err := ctx.AdminManagementSession.newAuthenticatedRequest().SetBody(authPolicy).SetResult(authPolicyCreated).Post("/auth-policies")
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(http.StatusCreated, resp.StatusCode(), "expected 201 for %T: %s", authPolicy, resp.Body())
+		ctx.Req.NotEmpty(authPolicyCreated.Data.ID)
+
+		authPolicyPatch := &rest_model.AuthPolicyPatch{
+			Primary: &rest_model.AuthPolicyPrimaryPatch{
+				Updb: &rest_model.AuthPolicyPrimaryUpdbPatch{
+					Allowed:           ToPtr(true),
+					MinPasswordLength: ToPtr[int64](12),
+					RequireMixedCase:  ToPtr(true),
+					RequireNumberChar: ToPtr(false),
+				},
+			},
+		}
+
+		resp, err = ctx.AdminManagementSession.newAuthenticatedRequest().SetBody(authPolicyPatch).Patch("/auth-policies/" + authPolicyCreated.Data.ID)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(http.StatusOK, resp.StatusCode(), "expected 200 for PATCH: %s", resp.Body())
+
+		detailEnvelope := &rest_model.DetailAuthPolicyEnvelope{}
+		resp, err = ctx.AdminManagementSession.newAuthenticatedRequest().SetResult(detailEnvelope).Get("/auth-policies/" + authPolicyCreated.Data.ID)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(http.StatusOK, resp.StatusCode(), "expected 200 for GET: %s", resp.Body())
+
+		updb := detailEnvelope.Data.Primary.Updb
+		ctx.Req.Equal(int64(12), *updb.MinPasswordLength)
+		ctx.Req.Equal(true, *updb.RequireMixedCase)
+		ctx.Req.Equal(false, *updb.RequireNumberChar)
+		ctx.Req.Equal(int64(5), *updb.MaxAttempts)
+		ctx.Req.Equal(false, *updb.RequireSpecialChar)
+	})
+
 	t.Run("create with invalid primary external jwt signers returns 404", func(t *testing.T) {
 		ctx.testContextChanged(t)
 
