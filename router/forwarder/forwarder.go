@@ -214,13 +214,14 @@ func (forwarder *Forwarder) forwardPayload(srcAddr xgress.Address, payload *xgre
 				} else if timeout == 0 {
 					payloadType = xgress.PayloadTypeFwd
 				}
-				if err := dst.SendPayload(payload, timeout, payloadType); err != nil {
-					return err
-				}
 				// Per-payload hot path: build the attrs only if Trace is enabled, so
 				// the level check is the only cost when this channel is above Trace.
+				// The attrs are read from the payload before it is sent: once the
+				// destination has it, the destination may modify it on another
+				// goroutine (an xgress removes headers in its tx loop).
+				var attrs []any
 				if routeLog.Enabled(context.Background(), logging.LevelTrace) {
-					attrs := []any{
+					attrs = []any{
 						"srcAddr", string(srcAddr),
 						"dstAddr", string(dstAddr),
 						"circuitId", circuitId,
@@ -232,6 +233,11 @@ func (forwarder *Forwarder) forwardPayload(srcAddr xgress.Address, payload *xgre
 					if uuidVal, found := payload.Headers[xgress.HeaderKeyUUID]; found {
 						attrs = append(attrs, "uuid", uuidz.ToString(uuidVal))
 					}
+				}
+				if err := dst.SendPayload(payload, timeout, payloadType); err != nil {
+					return err
+				}
+				if attrs != nil {
 					routeLog.Log(context.Background(), logging.LevelTrace, "forwarded payload", attrs...)
 				}
 				return nil
