@@ -67,6 +67,9 @@ type HostedServiceRegistry struct {
 
 	connectedToLeader atomic.Bool
 	started           atomic.Bool
+
+	reestablishRequired atomic.Bool
+	reestablishRunning  atomic.Bool
 }
 
 type terminatorEvent interface {
@@ -584,8 +587,47 @@ func (self *HostedServiceRegistry) HandleCreateTerminatorResponse(msg *channel.M
 	self.markEstablished(terminator, "create notification received")
 }
 
-func (self *HostedServiceRegistry) HandleReestablish() {
+// TryReestablish requests a pass that re-establishes the established hosted terminators, and starts
+// a worker goroutine to run it unless one is already running. It does not block.
+func (self *HostedServiceRegistry) TryReestablish() {
+	self.reestablishRequired.Store(true)
+
+	if self.reestablishRunning.CompareAndSwap(false, true) {
+		go self.runReestablish()
+	}
+}
+
+// runReestablish is the worker TryReestablish starts. It runs passes until none is pending, then
+// stops. Only one runs at a time; reestablishRunning marks it.
+func (self *HostedServiceRegistry) runReestablish() {
+	for {
+		for self.reestablishRequired.Load() {
+			self.reestablish()
+		}
+
+		if !self.releaseReestablish() {
+			return
+		}
+	}
+}
+
+// releaseReestablish marks the worker stopped. It reports true if a pass is pending and the caller
+// took the worker role back, in which case the caller must run it.
+func (self *HostedServiceRegistry) releaseReestablish() bool {
+	self.reestablishRunning.Store(false)
+	// A request made between the worker's last check and the Store lost its CompareAndSwap to this
+	// worker, so only this recheck will run it.
+	return self.reestablishRequired.Load() && self.reestablishRunning.CompareAndSwap(false, true)
+}
+
+// reestablish marks the established terminators establishing, waits for verify terminator events to
+// confirm them, and queues each one still unconfirmed to be established again. It blocks for about
+// 11s when there are terminators, and about 1s when there are none.
+func (self *HostedServiceRegistry) reestablish() {
 	pfxlog.Logger().Info("control channel reconnected, re-establishing hosted services")
+
+	time.Sleep(1 * time.Second) // If there are multiple notifications, let them settle
+	self.reestablishRequired.Store(false)
 
 	var reestablishList []*tunnelTerminator
 	self.terminators.IterCb(func(_ string, terminator *tunnelTerminator) {
@@ -593,6 +635,10 @@ func (self *HostedServiceRegistry) HandleReestablish() {
 			reestablishList = append(reestablishList, terminator)
 		}
 	})
+
+	if len(reestablishList) == 0 {
+		return
+	}
 
 	// wait for verify terminator events to come in
 	time.Sleep(10 * time.Second)
@@ -604,13 +650,15 @@ func (self *HostedServiceRegistry) HandleReestablish() {
 	}
 }
 
+// NotifyOfCtrlChange implements routerEnv.CtrlEventListener. A controller reconnecting after the
+// router lost the leader triggers TryReestablish. It does not wait for the re-establish.
 func (self *HostedServiceRegistry) NotifyOfCtrlChange(event routerEnv.CtrlEvent) {
 	// only re-establish after we lose connection to the leader
 	if event.Type == routerEnv.ControllerDisconnected && !self.env.GetNetworkControllers().IsLeaderConnected() {
 		self.connectedToLeader.Store(false)
 	} else if event.Type == routerEnv.ControllerReconnected {
 		if !self.connectedToLeader.Load() {
-			self.HandleReestablish()
+			self.TryReestablish()
 		}
 	}
 

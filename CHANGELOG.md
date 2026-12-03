@@ -1,3 +1,14 @@
+# Release 1.6.24
+
+## What's New
+
+* Bug fixes
+
+## Component Updates and Bug Fixes
+
+* github.com/openziti/ziti: [v1.6.23 -> v1.6.24](https://github.com/openziti/ziti/compare/v1.6.23...v1.6.24)
+    * [Issue #4852](https://github.com/openziti/ziti/issues/4852) - [Backport-1.6] HandleReestablish locks control channel on connection changes
+
 # Release 1.6.23
 
 ## What's New
