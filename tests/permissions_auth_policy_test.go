@@ -42,12 +42,12 @@ func Test_Permissions_AuthPolicy(t *testing.T) {
 		testAuthPolicyAdminReadOnlyPermissions(ctx)
 	})
 
-	t.Run("entity-level auth-policy permission allows all CRUD for auth policies", func(t *testing.T) {
+	t.Run("entity-level auth-policy permission allows only read auth policy operations", func(t *testing.T) {
 		ctx.testContextChanged(t)
 		testAuthPolicyEntityLevelPermissions(ctx)
 	})
 
-	t.Run("auth-policy-action permissions allow specific operations", func(t *testing.T) {
+	t.Run("auth-policy-action permissions allow only read operations while writes require admin", func(t *testing.T) {
 		ctx.testContextChanged(t)
 		testAuthPolicyEntityActionPermissions(ctx)
 	})
@@ -74,10 +74,11 @@ func testAuthPolicyAdminPermissions(ctx *TestContext) {
 	// Test list operation
 	testHelper.listAuthPolicies(ctx, adminSession, http.StatusOK)
 
-	// Test update operation
+	// Test update operations - should succeed
 	testHelper.patchAuthPolicy(ctx, adminSession, testAuthPolicyId, &rest_model.AuthPolicyPatch{
 		Name: ToPtr("admin-test-updated"),
 	}, http.StatusOK)
+	testHelper.updateAuthPolicy(ctx, adminSession, testAuthPolicyId, "admin-test-put-updated", http.StatusOK)
 
 	// Test delete operation
 	testHelper.deleteAuthPolicy(ctx, adminSession, testAuthPolicyId, http.StatusOK)
@@ -107,9 +108,7 @@ func testAuthPolicyAdminReadOnlyPermissions(ctx *TestContext) {
 		Name: ToPtr("readonly-update-test"),
 	}, http.StatusUnauthorized)
 
-	testHelper.patchAuthPolicy(ctx, readonlySession, testAuthPolicyId, &rest_model.AuthPolicyPatch{
-		Name: ToPtr("readonly-update-test"),
-	}, http.StatusUnauthorized)
+	testHelper.updateAuthPolicy(ctx, readonlySession, testAuthPolicyId, "readonly-put-update-test", http.StatusUnauthorized)
 
 	// Test delete operations - should fail with Unauthorized
 	testHelper.deleteAuthPolicy(ctx, readonlySession, testAuthPolicyId, http.StatusUnauthorized)
@@ -118,26 +117,35 @@ func testAuthPolicyAdminReadOnlyPermissions(ctx *TestContext) {
 	testHelper.deleteAuthPolicy(ctx, ctx.AdminManagementSession, testAuthPolicyId, http.StatusOK)
 }
 
-// testAuthPolicyEntityLevelPermissions tests that entity-level auth-policy permission allows all CRUD for auth policies
+// testAuthPolicyEntityLevelPermissions tests that entity-level auth-policy permission allows
+// reading auth policies while create, update, and delete require admin.
 func testAuthPolicyEntityLevelPermissions(ctx *TestContext) {
 	testHelper := permissionTestHelper{}
 
 	// Create an identity with auth-policy entity permission
 	authPolicyPermSession := testHelper.newIdentityWithPermissions(ctx, []string{"auth-policy"})
 
-	// Test auth policy CRUD - should all succeed
-	testAuthPolicyId := testHelper.createAuthPolicy(ctx, authPolicyPermSession, "entity-perm-test-auth-policy", http.StatusCreated)
+	// Create, update, and delete require admin
+	testHelper.createAuthPolicy(ctx, authPolicyPermSession, "entity-perm-test-auth-policy", http.StatusUnauthorized)
+
+	testAuthPolicyId := testHelper.createAuthPolicy(ctx, ctx.AdminManagementSession, "entity-perm-test-auth-policy", http.StatusCreated)
 	testHelper.getAuthPolicy(ctx, authPolicyPermSession, testAuthPolicyId, http.StatusOK)
+	testHelper.listAuthPolicies(ctx, authPolicyPermSession, http.StatusOK)
 	testHelper.patchAuthPolicy(ctx, authPolicyPermSession, testAuthPolicyId, &rest_model.AuthPolicyPatch{
 		Name: ToPtr("entity-perm-updated"),
-	}, http.StatusOK)
-	testHelper.deleteAuthPolicy(ctx, authPolicyPermSession, testAuthPolicyId, http.StatusOK)
+	}, http.StatusUnauthorized)
+	testHelper.updateAuthPolicy(ctx, authPolicyPermSession, testAuthPolicyId, "entity-perm-put-updated", http.StatusUnauthorized)
+	testHelper.deleteAuthPolicy(ctx, authPolicyPermSession, testAuthPolicyId, http.StatusUnauthorized)
 
 	// Test identity operations - should fail (no identity permission)
 	testHelper.createIdentity(ctx, authPolicyPermSession, "auth-policy-perm-identity", http.StatusUnauthorized)
+
+	// Cleanup as admin
+	testHelper.deleteAuthPolicy(ctx, ctx.AdminManagementSession, testAuthPolicyId, http.StatusOK)
 }
 
-// testAuthPolicyEntityActionPermissions tests that entity-action permissions allow specific operations
+// testAuthPolicyEntityActionPermissions tests that auth-policy.read allows reading
+// while auth-policy.create, auth-policy.update, and auth-policy.delete are denied for non-admins.
 func testAuthPolicyEntityActionPermissions(ctx *TestContext) {
 	testHelper := permissionTestHelper{}
 
@@ -150,61 +158,49 @@ func testAuthPolicyEntityActionPermissions(ctx *TestContext) {
 	testHelper.getAuthPolicy(ctx, readAuthPolicySession, testAuthPolicyId, http.StatusOK)
 	testHelper.listAuthPolicies(ctx, readAuthPolicySession, http.StatusOK)
 
-	// Read-only should not allow create
+	// Read-only should not allow create, update, or delete
 	testHelper.createAuthPolicy(ctx, readAuthPolicySession, "read-only-create", http.StatusUnauthorized)
-
-	// Read-only should not allow update
 	testHelper.patchAuthPolicy(ctx, readAuthPolicySession, testAuthPolicyId, &rest_model.AuthPolicyPatch{
 		Name: ToPtr("read-only-update"),
 	}, http.StatusUnauthorized)
-
-	// Read-only should not allow delete
+	testHelper.updateAuthPolicy(ctx, readAuthPolicySession, testAuthPolicyId, "read-only-put-update", http.StatusUnauthorized)
 	testHelper.deleteAuthPolicy(ctx, readAuthPolicySession, testAuthPolicyId, http.StatusUnauthorized)
 
-	// Test auth-policy.create permission
+	// Test auth-policy.create permission - admin only
 	createAuthPolicySession := testHelper.newIdentityWithPermissions(ctx, []string{"auth-policy.create"})
-
-	newAuthPolicyId := testHelper.createAuthPolicy(ctx, createAuthPolicySession, "create-only-auth-policy", http.StatusCreated)
-
-	// Create-only should not allow read
-	testHelper.getAuthPolicy(ctx, createAuthPolicySession, newAuthPolicyId, http.StatusUnauthorized)
-
-	// Create-only should not allow update
-	testHelper.patchAuthPolicy(ctx, createAuthPolicySession, newAuthPolicyId, &rest_model.AuthPolicyPatch{
+	testHelper.createAuthPolicy(ctx, createAuthPolicySession, "create-only-auth-policy", http.StatusUnauthorized)
+	testHelper.getAuthPolicy(ctx, createAuthPolicySession, testAuthPolicyId, http.StatusUnauthorized)
+	testHelper.patchAuthPolicy(ctx, createAuthPolicySession, testAuthPolicyId, &rest_model.AuthPolicyPatch{
 		Name: ToPtr("create-only-update"),
 	}, http.StatusUnauthorized)
+	testHelper.updateAuthPolicy(ctx, createAuthPolicySession, testAuthPolicyId, "create-only-put-update", http.StatusUnauthorized)
+	testHelper.deleteAuthPolicy(ctx, createAuthPolicySession, testAuthPolicyId, http.StatusUnauthorized)
 
-	// Create-only should not allow delete
-	testHelper.deleteAuthPolicy(ctx, createAuthPolicySession, newAuthPolicyId, http.StatusUnauthorized)
-
-	// Test auth-policy.update permission
+	// Test auth-policy.update permission - admin only (including against default policy)
 	updateAuthPolicySession := testHelper.newIdentityWithPermissions(ctx, []string{"auth-policy.update"})
-	testHelper.patchAuthPolicy(ctx, updateAuthPolicySession, newAuthPolicyId, &rest_model.AuthPolicyPatch{
+	testHelper.patchAuthPolicy(ctx, updateAuthPolicySession, testAuthPolicyId, &rest_model.AuthPolicyPatch{
 		Name: ToPtr("update-only-updated"),
-	}, http.StatusOK)
-
-	// Update-only should not allow read
+	}, http.StatusUnauthorized)
+	testHelper.updateAuthPolicy(ctx, updateAuthPolicySession, testAuthPolicyId, "update-only-put-updated", http.StatusUnauthorized)
+	testHelper.patchAuthPolicy(ctx, updateAuthPolicySession, "default", &rest_model.AuthPolicyPatch{
+		Secondary: &rest_model.AuthPolicySecondaryPatch{
+			RequireTotp: ToPtr(true),
+		},
+	}, http.StatusUnauthorized)
+	testHelper.updateAuthPolicy(ctx, updateAuthPolicySession, "default", "default", http.StatusUnauthorized)
 	testHelper.getAuthPolicy(ctx, updateAuthPolicySession, testAuthPolicyId, http.StatusUnauthorized)
-
-	// Update-only should not allow create
 	testHelper.createAuthPolicy(ctx, updateAuthPolicySession, "update-only-create", http.StatusUnauthorized)
-
-	// Update-only should not allow delete
 	testHelper.deleteAuthPolicy(ctx, updateAuthPolicySession, testAuthPolicyId, http.StatusUnauthorized)
 
-	// Test auth-policy.delete permission
+	// Test auth-policy.delete permission - admin only
 	deleteAuthPolicySession := testHelper.newIdentityWithPermissions(ctx, []string{"auth-policy.delete"})
-
-	testHelper.deleteAuthPolicy(ctx, deleteAuthPolicySession, testAuthPolicyId, http.StatusOK)
-
-	// Delete-only should not allow read
+	testHelper.deleteAuthPolicy(ctx, deleteAuthPolicySession, testAuthPolicyId, http.StatusUnauthorized)
+	testHelper.deleteAuthPolicy(ctx, deleteAuthPolicySession, "default", http.StatusUnauthorized)
 	testHelper.getAuthPolicy(ctx, deleteAuthPolicySession, testAuthPolicyId, http.StatusUnauthorized)
-
-	// Delete-only should not allow create
 	testHelper.createAuthPolicy(ctx, deleteAuthPolicySession, "delete-only-create", http.StatusUnauthorized)
 
 	// Cleanup
-	testHelper.deleteAuthPolicy(ctx, ctx.AdminManagementSession, newAuthPolicyId, http.StatusOK)
+	testHelper.deleteAuthPolicy(ctx, ctx.AdminManagementSession, testAuthPolicyId, http.StatusOK)
 }
 
 // testAuthPolicyNoPermissions tests that no permissions deny all operations

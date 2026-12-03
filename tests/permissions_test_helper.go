@@ -300,9 +300,8 @@ func (self permissionTestHelper) patchIdentity(ctx *TestContext, session *sessio
 
 // Auth Policy helper methods
 
-// createAuthPolicy creates an auth policy
-func (self permissionTestHelper) createAuthPolicy(ctx *TestContext, session *session, name string, expected int) string {
-	authPolicyCreate := &rest_model.AuthPolicyCreate{
+func newTestAuthPolicyCreate(name string) *rest_model.AuthPolicyCreate {
+	return &rest_model.AuthPolicyCreate{
 		Name: ToPtr(name),
 		Primary: &rest_model.AuthPolicyPrimary{
 			Cert: &rest_model.AuthPolicyPrimaryCert{
@@ -328,6 +327,11 @@ func (self permissionTestHelper) createAuthPolicy(ctx *TestContext, session *ses
 			RequireTotp:         ToPtr(false),
 		},
 	}
+}
+
+// createAuthPolicy creates an auth policy
+func (self permissionTestHelper) createAuthPolicy(ctx *TestContext, session *session, name string, expected int) string {
+	authPolicyCreate := newTestAuthPolicyCreate(name)
 
 	authPolicyCreateResp := &rest_model.CreateEnvelope{}
 	resp, err := session.newAuthenticatedRequest().
@@ -373,6 +377,19 @@ func (self permissionTestHelper) patchAuthPolicy(ctx *TestContext, session *sess
 	resp, err := session.newAuthenticatedRequest().
 		SetBody(patch).
 		Patch("/auth-policies/" + id)
+
+	ctx.Req.NoError(err)
+	ctx.Req.Equal(expected, resp.StatusCode(), string(resp.Body()))
+}
+
+// updateAuthPolicy updates an auth policy using PUT
+func (self permissionTestHelper) updateAuthPolicy(ctx *TestContext, session *session, id string, name string, expected int) {
+	authPolicyUpdate := &rest_model.AuthPolicyUpdate{
+		AuthPolicyCreate: *newTestAuthPolicyCreate(name),
+	}
+	resp, err := session.newAuthenticatedRequest().
+		SetBody(authPolicyUpdate).
+		Put("/auth-policies/" + id)
 
 	ctx.Req.NoError(err)
 	ctx.Req.Equal(expected, resp.StatusCode(), string(resp.Body()))
