@@ -1059,6 +1059,7 @@ Thanks to the community members who contributed to this release.
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
+    * [Issue #4846](https://github.com/openziti/ziti/issues/4846) - Auth policy PATCH ignores minPasswordLength and sets requireNumberChar from requireMixedCase
     * [Issue #4845](https://github.com/openziti/ziti/issues/4845) - Non-admins with the auth-policy permission can weaken or block authentication for admins
     * [Issue #4780](https://github.com/openziti/ziti/issues/4780) - Non-admins with the ca permission can log in as an admin by externalId
     * [Issue #4778](https://github.com/openziti/ziti/issues/4778) - Non-admins with the external-jwt-signer permission can log in as an admin
