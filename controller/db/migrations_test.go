@@ -49,6 +49,9 @@ func Test_NamedMigrationsRerunWithoutChange(t *testing.T) {
 	attr := eid.New()
 	identity := newIdentity(eid.New(), "")
 	ctx.NoError(boltztest.Create(ctx, identity))
+	permitted := newIdentity(eid.New(), "")
+	permitted.Permissions = []string{"external-jwt-signer.read", "service"}
+	ctx.NoError(boltztest.Create(ctx, permitted))
 	ctx.NoError(boltztest.Create(ctx, newEdgeService(eid.New(), attr)))
 	fabricService := newEdgeService(eid.New())
 	fabricService.IsFabricOnly = true

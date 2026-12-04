@@ -342,6 +342,8 @@ func (store *identityStoreImpl) PersistEntity(entity *Identity, ctx *boltz.Persi
 	store.validateRoleAttributes(entity.RoleAttributes, ctx.Bucket)
 	ctx.SetStringList(FieldRoleAttributes, entity.RoleAttributes)
 
+	// a command replicated from a controller on an older version can still carry a retired name
+	entity.Permissions, _ = permissions.ReplaceRetired(entity.Permissions)
 	store.validatePermissions(entity.Permissions, ctx.Bucket)
 	ctx.SetStringList(FieldIdentityPermissions, entity.Permissions)
 	ctx.SetInt32(FieldIdentityDefaultHostingPrecedence, int32(entity.DefaultHostingPrecedence))

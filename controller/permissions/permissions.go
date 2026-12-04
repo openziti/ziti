@@ -16,6 +16,8 @@
 
 package permissions
 
+import "slices"
+
 const (
 	AdminPermission                 = "admin"
 	AdminReadOnlyPermission         = "admin_readonly"
@@ -98,12 +100,9 @@ var AllPermissions = map[string]struct{}{
 	"enrollment.update": {},
 	"enrollment.delete": {},
 
-	// external-jwt-signer permissions
-	"external-jwt-signer":        {},
-	"external-jwt-signer.read":   {},
-	"external-jwt-signer.create": {},
-	"external-jwt-signer.update": {},
-	"external-jwt-signer.delete": {},
+	// external-jwt-signer permissions: read only. a signer decides who its tokens authenticate, so
+	// changing one requires admin
+	"external-jwt-signer.read": {},
 
 	// identity permissions
 	"identity":        {},
@@ -160,6 +159,43 @@ var AllPermissions = map[string]struct{}{
 	"terminator.create": {},
 	"terminator.update": {},
 	"terminator.delete": {},
+}
+
+// retiredPermissions maps permission names that can no longer be granted to the name that takes
+// their place. A name mapped to "" has no replacement.
+var retiredPermissions = map[string]string{
+	"external-jwt-signer":        "external-jwt-signer.read",
+	"external-jwt-signer.create": "",
+	"external-jwt-signer.update": "",
+	"external-jwt-signer.delete": "",
+}
+
+// ReplaceRetired returns perms with each retired permission name replaced by the name that takes
+// its place, or dropped if it has none, and reports whether anything changed. Order is kept, and a
+// replacement is not added if perms already holds it. Names that are not retired, valid or not, are
+// returned as they are.
+func ReplaceRetired(perms []string) ([]string, bool) {
+	isRetired := func(perm string) bool {
+		_, retired := retiredPermissions[perm]
+		return retired
+	}
+	if !slices.ContainsFunc(perms, isRetired) {
+		return perms, false
+	}
+
+	result := make([]string, 0, len(perms))
+	for _, perm := range perms {
+		if replacement, retired := retiredPermissions[perm]; retired {
+			if replacement == "" {
+				continue
+			}
+			perm = replacement
+		}
+		if !slices.Contains(result, perm) {
+			result = append(result, perm)
+		}
+	}
+	return result, true
 }
 
 type Context interface {
