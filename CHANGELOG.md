@@ -22,7 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
-* [Authentication Configuration Is Admin-Only](#authentication-configuration-is-admin-only) - Only admins can create, change or delete external JWT signers. **The permissions that delegated this are removed.**
+* [Authentication Configuration Is Admin-Only](#authentication-configuration-is-admin-only) - Only admins can create, change or delete external JWT signers and CAs. **The permissions that delegated this are removed.**
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -870,6 +870,10 @@ in. Managing them now requires admin.
   signer with a key of their own and sign a token naming an admin identity
   ([#4778](https://github.com/openziti/ziti/issues/4778)). Creating, updating and deleting a signer now
   requires admin.
+* **CAs** - A non-admin holding the `ca` permission could add and verify a CA of their own, then
+  issue a certificate carrying the `externalId` of an admin identity
+  ([#4780](https://github.com/openziti/ziti/issues/4780)). A CA also gives its `identityRoles` to the
+  identities it enrolls. Creating, updating, verifying and deleting a CA now requires admin.
 
 ### Permission Changes
 
@@ -878,6 +882,7 @@ The permissions that delegated this can no longer be granted. Read access can st
 | Removed | Still available |
 |---|---|
 | `external-jwt-signer`, `external-jwt-signer.create`, `external-jwt-signer.update`, `external-jwt-signer.delete` | `external-jwt-signer.read` |
+| `ca`, `ca.create`, `ca.update`, `ca.delete` | `ca.read` |
 
 On upgrade, an identity holding one of the removed entity permissions keeps read access: the
 permission becomes its `.read` form. The `.create`, `.update` and `.delete` forms are dropped.
@@ -953,8 +958,10 @@ Thanks to the community members who contributed to this release.
 * [@msbusk](https://github.com/msbusk) diagnosed the circuit leak in
   [#4184](https://github.com/openziti/ziti/issues/4184) and validated the fix against a
   production workload.
-* [@dmuensterer](https://github.com/dmuensterer) reported that the `external-jwt-signer` permission
-  let a non-admin sign in as an admin ([#4778](https://github.com/openziti/ziti/issues/4778)).
+* [@dmuensterer](https://github.com/dmuensterer) reported that the `external-jwt-signer` and `ca`
+  permissions let a non-admin sign in as an admin
+  ([#4778](https://github.com/openziti/ziti/issues/4778),
+  [#4780](https://github.com/openziti/ziti/issues/4780)).
 
 ## Component Updates and Bug Fixes
 
@@ -1046,6 +1053,7 @@ Thanks to the community members who contributed to this release.
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
+    * [Issue #4780](https://github.com/openziti/ziti/issues/4780) - Non-admins with the ca permission can log in as an admin by externalId
     * [Issue #4778](https://github.com/openziti/ziti/issues/4778) - Non-admins with the external-jwt-signer permission can log in as an admin
     * [Issue #4840](https://github.com/openziti/ziti/issues/4840) - Forwarder reads a payload after forwarding it
     * [Issue #4529](https://github.com/openziti/ziti/issues/4529) - Dials to terminators whose host is gone fail as ROUTER_ERR_GENERIC and keep being selected

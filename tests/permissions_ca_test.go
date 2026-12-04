@@ -42,14 +42,9 @@ func Test_Permissions_Ca(t *testing.T) {
 		testCaAdminReadOnlyPermissions(ctx)
 	})
 
-	t.Run("entity-level ca permission allows all CRUD for cas", func(t *testing.T) {
+	t.Run("ca.read permission allows only read ca operations", func(t *testing.T) {
 		ctx.testContextChanged(t)
-		testCaEntityLevelPermissions(ctx)
-	})
-
-	t.Run("ca-action permissions allow specific operations", func(t *testing.T) {
-		ctx.testContextChanged(t)
-		testCaEntityActionPermissions(ctx)
+		testCaReadPermission(ctx)
 	})
 
 	t.Run("no permissions deny all ca operations", func(t *testing.T) {
@@ -114,27 +109,8 @@ func testCaAdminReadOnlyPermissions(ctx *TestContext) {
 	testHelper.deleteCa(ctx, ctx.AdminManagementSession, testCaId, http.StatusOK)
 }
 
-// testCaEntityLevelPermissions tests that entity-level ca permission allows all CRUD for cas
-func testCaEntityLevelPermissions(ctx *TestContext) {
-	testHelper := permissionTestHelper{}
-
-	// Create an identity with ca entity permission
-	caPermSession := testHelper.newIdentityWithPermissions(ctx, []string{"ca"})
-
-	// Test ca CRUD - should all succeed
-	testCaId := testHelper.createCa(ctx, caPermSession, "entity-perm-test-ca", http.StatusCreated)
-	testHelper.getCa(ctx, caPermSession, testCaId, http.StatusOK)
-	testHelper.patchCa(ctx, caPermSession, testCaId, &rest_model.CaPatch{
-		Tags: ToPtr(rest_model.Tags{SubTags: rest_model.SubTags{"updated": true}}),
-	}, http.StatusOK)
-	testHelper.deleteCa(ctx, caPermSession, testCaId, http.StatusOK)
-
-	// Test identity operations - should fail (no identity permission)
-	testHelper.createIdentity(ctx, caPermSession, "ca-perm-identity", http.StatusUnauthorized)
-}
-
-// testCaEntityActionPermissions tests that entity-action permissions allow specific operations
-func testCaEntityActionPermissions(ctx *TestContext) {
+// testCaReadPermission tests that ca.read allows only read operations
+func testCaReadPermission(ctx *TestContext) {
 	testHelper := permissionTestHelper{}
 
 	// Create test ca as admin
@@ -157,50 +133,8 @@ func testCaEntityActionPermissions(ctx *TestContext) {
 	// Read-only should not allow delete
 	testHelper.deleteCa(ctx, readCaSession, testCaId, http.StatusUnauthorized)
 
-	// Test ca.create permission
-	createCaSession := testHelper.newIdentityWithPermissions(ctx, []string{"ca.create"})
-
-	newCaId := testHelper.createCa(ctx, createCaSession, "create-only-ca", http.StatusCreated)
-
-	// Create-only should not allow read
-	testHelper.getCa(ctx, createCaSession, newCaId, http.StatusUnauthorized)
-
-	// Create-only should not allow update
-	testHelper.patchCa(ctx, createCaSession, newCaId, &rest_model.CaPatch{
-		Tags: ToPtr(rest_model.Tags{SubTags: rest_model.SubTags{"create-only": true}}),
-	}, http.StatusUnauthorized)
-
-	// Create-only should not allow delete
-	testHelper.deleteCa(ctx, createCaSession, newCaId, http.StatusUnauthorized)
-
-	// Test ca.update permission
-	updateCaSession := testHelper.newIdentityWithPermissions(ctx, []string{"ca.update"})
-	testHelper.patchCa(ctx, updateCaSession, newCaId, &rest_model.CaPatch{
-		Tags: ToPtr(rest_model.Tags{SubTags: rest_model.SubTags{"update-only": true}}),
-	}, http.StatusOK)
-
-	// Update-only should not allow read
-	testHelper.getCa(ctx, updateCaSession, testCaId, http.StatusUnauthorized)
-
-	// Update-only should not allow create
-	testHelper.createCa(ctx, updateCaSession, "update-only-create", http.StatusUnauthorized)
-
-	// Update-only should not allow delete
-	testHelper.deleteCa(ctx, updateCaSession, testCaId, http.StatusUnauthorized)
-
-	// Test ca.delete permission
-	deleteCaSession := testHelper.newIdentityWithPermissions(ctx, []string{"ca.delete"})
-
-	testHelper.deleteCa(ctx, deleteCaSession, testCaId, http.StatusOK)
-
-	// Delete-only should not allow read
-	testHelper.getCa(ctx, deleteCaSession, testCaId, http.StatusUnauthorized)
-
-	// Delete-only should not allow create
-	testHelper.createCa(ctx, deleteCaSession, "delete-only-create", http.StatusUnauthorized)
-
 	// Cleanup
-	testHelper.deleteCa(ctx, ctx.AdminManagementSession, newCaId, http.StatusOK)
+	testHelper.deleteCa(ctx, ctx.AdminManagementSession, testCaId, http.StatusOK)
 }
 
 // testCaNoPermissions tests that no permissions deny all operations

@@ -61,12 +61,9 @@ var AllPermissions = map[string]struct{}{
 	//"authenticator.update": {},
 	//"authenticator.delete": {},
 
-	// ca permissions
-	"ca":        {},
-	"ca.read":   {},
-	"ca.create": {},
-	"ca.update": {},
-	"ca.delete": {},
+	// ca permissions: read only. a ca decides who its certificates authenticate, so changing one
+	// requires admin
+	"ca.read": {},
 
 	// config permissions
 	"config":        {},
@@ -164,6 +161,11 @@ var AllPermissions = map[string]struct{}{
 // retiredPermissions maps permission names that can no longer be granted to the name that takes
 // their place. A name mapped to "" has no replacement.
 var retiredPermissions = map[string]string{
+	"ca":        "ca.read",
+	"ca.create": "",
+	"ca.update": "",
+	"ca.delete": "",
+
 	"external-jwt-signer":        "external-jwt-signer.read",
 	"external-jwt-signer.create": "",
 	"external-jwt-signer.update": "",
