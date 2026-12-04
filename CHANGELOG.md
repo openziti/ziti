@@ -991,6 +991,7 @@ Thanks to the community members who contributed to this release.
     * [Issue #4639](https://github.com/openziti/ziti/issues/4639) - Metrics event filtering builds and maps every metric before discarding the ones it filters out
     * [Issue #4753](https://github.com/openziti/ziti/issues/4753) - Routers drop controllers on a stale member list from a leader restarted after a snapshot install
     * [Issue #4705](https://github.com/openziti/ziti/issues/4705) - Version built-in config types independently of the database version
+    * [Issue #4745](https://github.com/openziti/ziti/issues/4745) - Track edge datastore migrations by name instead of a single version
     * [Issue #4102](https://github.com/openziti/ziti/issues/4102) - Controller RouterDataModel rebuild (BuildAll) drops all existing revocations
     * [Issue #4712](https://github.com/openziti/ziti/issues/4712) - Identity PUT re-enables a disabled identity
     * [Issue #4713](https://github.com/openziti/ziti/issues/4713) - Terminator PUT clears hostId, peerData and sourceCtrl
