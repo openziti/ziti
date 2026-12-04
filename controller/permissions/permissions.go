@@ -47,12 +47,9 @@ var AllPermissions = map[string]struct{}{
 	// Base permissions
 	AdminReadOnlyPermission: {},
 
-	// auth-policy permissions
-	"auth-policy":        {},
-	"auth-policy.read":   {},
-	"auth-policy.create": {},
-	"auth-policy.update": {},
-	"auth-policy.delete": {},
+	// auth-policy permissions: read only. an auth policy decides how the identities under it may
+	// authenticate, so changing one requires admin
+	"auth-policy.read": {},
 
 	// authenticator permissions - for now, lock down authenticator to admin and admin readonly
 	//"authenticator":      {},
@@ -161,6 +158,11 @@ var AllPermissions = map[string]struct{}{
 // retiredPermissions maps permission names that can no longer be granted to the name that takes
 // their place. A name mapped to "" has no replacement.
 var retiredPermissions = map[string]string{
+	"auth-policy":        "auth-policy.read",
+	"auth-policy.create": "",
+	"auth-policy.update": "",
+	"auth-policy.delete": "",
+
 	"ca":        "ca.read",
 	"ca.create": "",
 	"ca.update": "",

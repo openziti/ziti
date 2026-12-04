@@ -43,7 +43,7 @@ func Test_ReplaceRetiredPermissions(t *testing.T) {
 		{"an entity permission becomes its read permission", []string{"service", "external-jwt-signer"}, []string{"service", "external-jwt-signer.read"}},
 		{"write permissions are dropped", []string{"external-jwt-signer.create", "external-jwt-signer.update", "external-jwt-signer.delete", "identity.read"}, []string{"identity.read"}},
 		{"only retired write permissions leaves none", []string{"external-jwt-signer.delete"}, nil},
-		{"each retired entity type is handled", []string{"ca", "ca.update", "external-jwt-signer.create"}, []string{"ca.read"}},
+		{"each retired entity type is handled", []string{"ca", "ca.update", "auth-policy", "auth-policy.delete", "external-jwt-signer.create"}, []string{"ca.read", "auth-policy.read"}},
 		{"current permissions are kept", []string{"external-jwt-signer.read", "service"}, []string{"external-jwt-signer.read", "service"}},
 		{"no permissions stays that way", nil, nil},
 	}
