@@ -83,6 +83,7 @@ func (m *Migrations) registerMigrations() {
 	m.migrateRollbackSafe("policy.role-attribute-indexes", "2.1", m.backfillPolicyRoleAttributeIndexes)
 	m.migrate("service.collapse-fabric-edge", "2.1", m.collapseEdgeServices)
 	m.migrate("posture-check.service-links", "2.1", m.rebuildPostureCheckServiceLinks)
+	m.migrateRollbackSafe("identity.disabled-until-index", "2.1", m.rebuildIdentityDisabledUntilIndex)
 }
 
 // migrate registers a named migration. version is the major.minor of the release line it originated on.

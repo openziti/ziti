@@ -216,6 +216,14 @@ func (c *Controller) Initialize() {
 			Errorf("could not add revocation enforcer")
 	}
 
+	identityDisableEnforcer := policy.NewIdentityDisableEnforcer(c.AppEnv, revocationFreq, c.AppEnv.GetCommandDispatcher())
+	if err := c.policyEngine.AddOperation(identityDisableEnforcer); err != nil {
+		log.WithField("cause", err).
+			WithField("enforcerName", identityDisableEnforcer.GetName()).
+			WithField("enforcerId", identityDisableEnforcer.GetId()).
+			Errorf("could not add identity disable enforcer")
+	}
+
 	if err := c.AppEnv.GetStores().EventualEventer.Start(c.AppEnv.GetHostController().GetCloseNotifyChannel()); err != nil {
 		log.WithError(err).Panic("could not start EventualEventer")
 	}

@@ -81,6 +81,7 @@ func NewIdentityManager(env Env) *IdentityManager {
 	RegisterCommand(env, &CreateIdentityWithEnrollmentsCmd{}, &edge_cmd_pb.CreateIdentityWithEnrollmentsCmd{})
 	RegisterCommand(env, &CreateIdentityWithAuthenticatorsCmd{}, &edge_cmd_pb.CreateIdentityWithAuthenticatorsCmd{})
 	RegisterCommand(env, &UpdateServiceConfigsCmd{}, &edge_cmd_pb.UpdateServiceConfigsCmd{})
+	RegisterCommand(env, &EnableExpiredIdentitiesCmd{}, &edge_cmd_pb.EnableExpiredIdentitiesCmd{})
 
 	// Revoke a deleted or disabled identity's live OIDC sessions atomically with
 	// the identity change itself, so the revocation cannot be skipped. The db-level
