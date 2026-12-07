@@ -69,6 +69,7 @@ the upgrade are still in place.
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4868](https://github.com/openziti/ziti/issues/4868) - [Backport-2.0] Auth policy PATCH ignores minPasswordLength and sets requireNumberChar from requireMixedCase
     * [Issue #4867](https://github.com/openziti/ziti/issues/4867) - [Backport-2.0] Non-admins with the auth-policy permission can weaken or block authentication for admins
     * [Issue #4866](https://github.com/openziti/ziti/issues/4866) - [Backport-2.0] Non-admins with the ca permission can log in as an admin by externalId
     * [Issue #4865](https://github.com/openziti/ziti/issues/4865) - [Backport-2.0] Non-admins with the external-jwt-signer permission can log in as an admin
