@@ -62,6 +62,13 @@ func NewCmdPKICreateKey(out io.Writer, errOut io.Writer) *cobra.Command {
 	return cmd
 }
 
+func addKeyFlags(cmd *cobra.Command, options *PKIOptions) {
+	cmd.Flags().IntVarP(&options.Flags.CAPrivateKeySize, "private-key-size", "", 0,
+		"if set generate RSA private key with the given size")
+	cmd.Flags().StringVarP(&options.Flags.EcCurve, "curve", "", "P384",
+		"EC curve to generate private key, options: P224, P256, P384, P521, ignored if -private-key-size is set")
+}
+
 func (options *PKICreateKeyOptions) addPKICreateKeyFlags(cmd *cobra.Command) {
 	cmd.PersistentFlags().StringVarP(&options.Flags.PKIRoot, "pki-root", "", "", "Directory in which to store CA")
 	err := options.viper.BindPFlag("pki_root", cmd.PersistentFlags().Lookup("pki-root"))
@@ -70,8 +77,7 @@ func (options *PKICreateKeyOptions) addPKICreateKeyFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&options.Flags.PKIRoot, "pki-root", "", "", "Directory in which PKI resides")
 	cmd.Flags().StringVarP(&options.Flags.CAName, "ca-name", "", "intermediate", "Name of Intermediate CA (within PKI_ROOT) to use to sign the new Client certificate")
 	cmd.Flags().StringVarP(&options.Flags.KeyFile, "key-file", "", "key", "Name of file (under chosen CA) in which to store new private key")
-	cmd.Flags().IntVarP(&options.Flags.CAPrivateKeySize, "private-key-size", "", 4096, "Size of the RSA private key, ignored if -curve is set")
-	cmd.Flags().StringVarP(&options.Flags.EcCurve, "curve", "", "", "If set an EC private key is generated and -private-key-size is ignored, options: P224, P256, P384, P521")
+	addKeyFlags(cmd, &options.PKIOptions)
 }
 
 // Run implements this command

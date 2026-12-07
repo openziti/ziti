@@ -112,7 +112,7 @@ func NewEnrollIdentityCommand(p common.OptionsProvider) *cobra.Command {
 	enrollSubCmd.Flags().BoolVar(&action.RemoveJwt, "rm", false, "Remove the JWT on success")
 	enrollSubCmd.Flags().BoolVarP(&action.Verbose, "verbose", "v", false, "Enable verbose logging")
 
-	if err := action.KeyAlg.Set("RSA"); err != nil { // set default
+	if err := action.KeyAlg.Set("EC"); err != nil { // set default
 		panic(err)
 	}
 	enrollSubCmd.Flags().VarP(&action.KeyAlg, "keyAlg", "a", "Crypto algorithm to use when generating private key")
