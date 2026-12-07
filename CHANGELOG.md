@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [Authentication Configuration Is Admin-Only](#authentication-configuration-is-admin-only) - Only admins can create, change or delete external JWT signers, CAs and auth policies. **The permissions that delegated this are removed.**
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -859,6 +860,47 @@ quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
 
+## Authentication Configuration Is Admin-Only
+
+Some entities decide what counts as proof of identity, for admins as well as everyone else. 2.0 let
+them be managed through entity permissions, so a non-admin holding one could change how admins sign
+in. Managing them now requires admin.
+
+* **External JWT signers** - A non-admin holding the `external-jwt-signer` permission could add a
+  signer with a key of their own and sign a token naming an admin identity
+  ([#4778](https://github.com/openziti/ziti/issues/4778)). Creating, updating and deleting a signer now
+  requires admin.
+* **CAs** - A non-admin holding the `ca` permission could add and verify a CA of their own, then
+  issue a certificate carrying the `externalId` of an admin identity
+  ([#4780](https://github.com/openziti/ziti/issues/4780)). A CA also gives its `identityRoles` to the
+  identities it enrolls. Creating, updating, verifying and deleting a CA now requires admin.
+* **Auth policies** - A non-admin holding the `auth-policy` permission could change the `default`
+  policy, which covers every identity not given another, admins included: remove its lockout and
+  password rules, drop a signer allow list or a required second factor, or require TOTP and shut out
+  every identity without it ([#4845](https://github.com/openziti/ziti/issues/4845)). Creating, updating
+  and deleting an auth policy now requires admin.
+
+### Permission Changes
+
+The permissions that delegated this can no longer be granted. Read access can still be delegated.
+
+| Removed | Still available |
+|---|---|
+| `external-jwt-signer`, `external-jwt-signer.create`, `external-jwt-signer.update`, `external-jwt-signer.delete` | `external-jwt-signer.read` |
+| `ca`, `ca.create`, `ca.update`, `ca.delete` | `ca.read` |
+| `auth-policy`, `auth-policy.create`, `auth-policy.update`, `auth-policy.delete` | `auth-policy.read` |
+
+On upgrade, an identity holding one of the removed entity permissions keeps read access: the
+permission becomes its `.read` form. The `.create`, `.update` and `.delete` forms are dropped.
+Granting a removed permission fails validation. Rolling back to an earlier release doesn't restore
+them: the earlier controller starts on the upgraded datastore, with the rewritten permissions in
+place, so re-grant any that are still needed.
+
+### After Upgrading
+
+Review the entities listed above on your network. Any that a non-admin created or changed before
+the upgrade are still in place.
+
 ## Current Beta Features
 
 Beta features are still under development and are subject to change. They should
@@ -922,6 +964,10 @@ Thanks to the community members who contributed to this release.
 * [@msbusk](https://github.com/msbusk) diagnosed the circuit leak in
   [#4184](https://github.com/openziti/ziti/issues/4184) and validated the fix against a
   production workload.
+* [@dmuensterer](https://github.com/dmuensterer) reported that the `external-jwt-signer` and `ca`
+  permissions let a non-admin sign in as an admin
+  ([#4778](https://github.com/openziti/ziti/issues/4778),
+  [#4780](https://github.com/openziti/ziti/issues/4780)).
 
 ## Component Updates and Bug Fixes
 
@@ -1013,6 +1059,10 @@ Thanks to the community members who contributed to this release.
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
+    * [Issue #4846](https://github.com/openziti/ziti/issues/4846) - Auth policy PATCH ignores minPasswordLength and sets requireNumberChar from requireMixedCase
+    * [Issue #4845](https://github.com/openziti/ziti/issues/4845) - Non-admins with the auth-policy permission can weaken or block authentication for admins
+    * [Issue #4780](https://github.com/openziti/ziti/issues/4780) - Non-admins with the ca permission can log in as an admin by externalId
+    * [Issue #4778](https://github.com/openziti/ziti/issues/4778) - Non-admins with the external-jwt-signer permission can log in as an admin
     * [Issue #4840](https://github.com/openziti/ziti/issues/4840) - Forwarder reads a payload after forwarding it
     * [Issue #4529](https://github.com/openziti/ziti/issues/4529) - Dials to terminators whose host is gone fail as ROUTER_ERR_GENERIC and keep being selected
     * [Issue #4663](https://github.com/openziti/ziti/issues/4663) - Add metrics for the router data model subscriber goroutine

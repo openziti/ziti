@@ -65,9 +65,11 @@ import (
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller"
 	"github.com/openziti/ziti/v2/controller/config"
+	"github.com/openziti/ziti/v2/controller/db"
 	restClientRouter "github.com/openziti/ziti/v2/controller/rest_client/router"
 	fabricRestModel "github.com/openziti/ziti/v2/controller/rest_model"
 	"github.com/openziti/ziti/v2/controller/server"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/controller/xt_smartrouting"
 	"github.com/openziti/ziti/v2/router"
 	"github.com/openziti/ziti/v2/router/enroll"
@@ -1071,6 +1073,21 @@ func (ctx *TestContext) NewAdminCredentials() *edgeApis.UpdbCredentials {
 	creds := edgeApis.NewUpdbCredentials(ctx.AdminAuthenticator.Username, ctx.AdminAuthenticator.Password)
 	creds.CaPool = ctx.ControllerCaPool()
 	return creds
+}
+
+// StoreIdentityPermissions writes permissions straight into an identity's record in the controller's
+// datastore, with none of the checks the API and the store apply. It stands in for a datastore last
+// written by a controller that still granted them.
+func (ctx *TestContext) StoreIdentityPermissions(identityId string, permissions []string) error {
+	ae := ctx.EdgeController.AppEnv
+	return ae.GetDb().Update(nil, func(mctx boltz.MutateContext) error {
+		bucket := ae.GetStores().Identity.GetEntityBucket(mctx.Tx(), []byte(identityId))
+		if bucket == nil {
+			return fmt.Errorf("identity %s not found", identityId)
+		}
+		bucket.SetStringList(db.FieldIdentityPermissions, permissions, nil)
+		return bucket.GetError()
+	})
 }
 
 func (ctx *TestContext) EnrollFabricRouter(id string, name string, certFile string) {
