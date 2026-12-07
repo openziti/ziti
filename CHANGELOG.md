@@ -3,7 +3,7 @@
 ## What's New
 
 * [Named Datastore Migrations](#named-datastore-migrations) - The controller tracks datastore migrations by name. A datastore it converts can't be opened by 2.0.9 or earlier
-* [Authentication Configuration Is Admin-Only](#authentication-configuration-is-admin-only) - Only admins can create, change or delete external JWT signers and CAs. **The permissions that delegated this no longer allow changes.**
+* [Authentication Configuration Is Admin-Only](#authentication-configuration-is-admin-only) - Only admins can create, change or delete external JWT signers, CAs and auth policies. **The permissions that delegated this no longer allow changes.**
 
 ## Named Datastore Migrations
 
@@ -34,6 +34,11 @@ in. Managing them now requires admin.
   issue a certificate carrying the `externalId` of an admin identity
   ([#4780](https://github.com/openziti/ziti/issues/4780)). A CA also gives its `identityRoles` to the
   identities it enrolls. Creating, updating, verifying and deleting a CA now requires admin.
+* **Auth policies** - A non-admin holding the `auth-policy` permission could change the `default`
+  policy, which covers every identity not given another, admins included: remove its lockout and
+  password rules, drop a signer allow list or a required second factor, or require TOTP and shut out
+  every identity without it ([#4845](https://github.com/openziti/ziti/issues/4845)). Creating, updating
+  and deleting an auth policy now requires admin.
 
 ### Permission Changes
 
@@ -46,6 +51,8 @@ anything. 2.1 removes all but the `.read` forms.
 | `external-jwt-signer.create`, `external-jwt-signer.update`, `external-jwt-signer.delete` | nothing |
 | `ca`, `ca.read` | reading CAs |
 | `ca.create`, `ca.update`, `ca.delete` | nothing |
+| `auth-policy`, `auth-policy.read` | reading auth policies |
+| `auth-policy.create`, `auth-policy.update`, `auth-policy.delete` | nothing |
 
 ### After Upgrading
 
@@ -62,6 +69,7 @@ the upgrade are still in place.
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4867](https://github.com/openziti/ziti/issues/4867) - [Backport-2.0] Non-admins with the auth-policy permission can weaken or block authentication for admins
     * [Issue #4866](https://github.com/openziti/ziti/issues/4866) - [Backport-2.0] Non-admins with the ca permission can log in as an admin by externalId
     * [Issue #4865](https://github.com/openziti/ziti/issues/4865) - [Backport-2.0] Non-admins with the external-jwt-signer permission can log in as an admin
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
