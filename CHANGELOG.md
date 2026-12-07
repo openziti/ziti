@@ -21,7 +21,7 @@
 * [Logging Now Uses slog with an Async Handler](#logging-now-uses-slog-with-an-async-handler) - Logging moves to Go's `log/slog` behind an asynchronous sink; output is unchanged by default, with new flags to tune buffering
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
-* [EC Keys by Default for ziti pki and Router Enrollment](#ec-keys-by-default-for-ziti-pki-and-router-enrollment) - `ziti pki create` and `ziti router enroll` now generate EC keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -830,7 +830,7 @@ routers out into their own policy without posture checks. `ziti edge list servic
 Identity Roles and Posture Check Roles of each policy; `#all` in Identity Roles includes every router
 identity.
 
-## EC Keys by Default for ziti pki and Router Enrollment
+## EC Keys by Default for ziti pki and Enrollment
 
 `ziti pki create ca`, `intermediate`, `server`, `client` and `key` now generate EC P-384 private keys
 by default. They previously generated RSA-4096 keys unless `--curve` was given. See
@@ -848,10 +848,14 @@ P-256. A router whose key file already exists must match the requested algorithm
 a router that already has an RSA key needs `--keyAlg RSA`, and a router with a P-256 key from an
 earlier `--keyAlg EC` needs its key file removed so enrollment generates a new one.
 
+`ziti edge enroll` (also `ziti enroll identity`) now generates an EC P-384 private key by default
+instead of RSA-4096, and `--keyAlg RSA` keeps generating RSA keys. `--keyAlg EC` already generated
+P-384. This applies only when enrollment generates the key; a key supplied with `--key` is used as is.
+
 Existing keys and certificates are unchanged, and an RSA CA can sign the new EC certificates, so EC
-certificates can be added to an existing PKI without replacing it. Anything that calls `pki create` or
-`router enroll` without key flags, including `ziti edge quickstart` and the docker quickstart scripts,
-now gets EC keys.
+certificates can be added to an existing PKI without replacing it. Anything that calls `pki create`,
+`router enroll` or `edge enroll` without key flags, including `ziti edge quickstart` and the docker
+quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
 
