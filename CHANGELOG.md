@@ -3,6 +3,7 @@
 ## What's New
 
 * [Named Datastore Migrations](#named-datastore-migrations) - The controller tracks datastore migrations by name. A datastore it converts can't be opened by 2.0.9 or earlier
+* [Authentication Configuration Is Admin-Only](#authentication-configuration-is-admin-only) - Only admins can create, change or delete external JWT signers. **The permissions that delegated this no longer allow changes.**
 
 ## Named Datastore Migrations
 
@@ -19,9 +20,41 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## Authentication Configuration Is Admin-Only
+
+Some entities decide what counts as proof of identity, for admins as well as everyone else. 2.0 let
+them be managed through entity permissions, so a non-admin holding one could change how admins sign
+in. Managing them now requires admin.
+
+* **External JWT signers** - A non-admin holding the `external-jwt-signer` permission could add a
+  signer with a key of their own and sign a token naming an admin identity
+  ([#4778](https://github.com/openziti/ziti/issues/4778)). Creating, updating and deleting a signer now
+  requires admin.
+
+### Permission Changes
+
+The permissions below can still be granted, but no longer allow creating, changing or deleting
+anything. 2.1 removes all but the `.read` forms.
+
+| Permission | Allows |
+|---|---|
+| `external-jwt-signer`, `external-jwt-signer.read` | reading signers |
+| `external-jwt-signer.create`, `external-jwt-signer.update`, `external-jwt-signer.delete` | nothing |
+
+### After Upgrading
+
+Review the entities listed above on your network. Any that a non-admin created or changed before
+the upgrade are still in place.
+
+## Contributors
+
+* [@dmuensterer](https://github.com/dmuensterer) reported that the `external-jwt-signer` permission
+  let a non-admin sign in as an admin ([#4778](https://github.com/openziti/ziti/issues/4778)).
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4865](https://github.com/openziti/ziti/issues/4865) - [Backport-2.0] Non-admins with the external-jwt-signer permission can log in as an admin
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
 
 

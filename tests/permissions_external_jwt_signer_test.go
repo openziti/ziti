@@ -42,14 +42,9 @@ func Test_Permissions_ExternalJwtSigner(t *testing.T) {
 		testExternalJwtSignerAdminReadOnlyPermissions(ctx)
 	})
 
-	t.Run("entity-level external-jwt-signer permission allows all CRUD for external-jwt-signers", func(t *testing.T) {
+	t.Run("external-jwt-signer.read permission allows only read external-jwt-signer operations", func(t *testing.T) {
 		ctx.testContextChanged(t)
-		testExternalJwtSignerEntityLevelPermissions(ctx)
-	})
-
-	t.Run("external-jwt-signer-action permissions allow specific operations", func(t *testing.T) {
-		ctx.testContextChanged(t)
-		testExternalJwtSignerEntityActionPermissions(ctx)
+		testExternalJwtSignerReadPermission(ctx)
 	})
 
 	t.Run("no permissions deny all external-jwt-signer operations", func(t *testing.T) {
@@ -114,27 +109,8 @@ func testExternalJwtSignerAdminReadOnlyPermissions(ctx *TestContext) {
 	testHelper.deleteExternalJwtSigner(ctx, ctx.AdminManagementSession, testSignerId, http.StatusOK)
 }
 
-// testExternalJwtSignerEntityLevelPermissions tests that entity-level external-jwt-signer permission allows all CRUD for external-jwt-signers
-func testExternalJwtSignerEntityLevelPermissions(ctx *TestContext) {
-	testHelper := permissionTestHelper{}
-
-	// Create an identity with external-jwt-signer entity permission
-	signerPermSession := testHelper.newIdentityWithPermissions(ctx, []string{"external-jwt-signer"})
-
-	// Test external-jwt-signer CRUD - should all succeed
-	testSignerId := testHelper.createExternalJwtSigner(ctx, signerPermSession, "entity-perm-test-external-jwt-signer", http.StatusCreated)
-	testHelper.getExternalJwtSigner(ctx, signerPermSession, testSignerId, http.StatusOK)
-	testHelper.patchExternalJwtSigner(ctx, signerPermSession, testSignerId, &rest_model.ExternalJWTSignerPatch{
-		Tags: ToPtr(rest_model.Tags{SubTags: rest_model.SubTags{"updated": true}}),
-	}, http.StatusOK)
-	testHelper.deleteExternalJwtSigner(ctx, signerPermSession, testSignerId, http.StatusOK)
-
-	// Test identity operations - should fail (no identity permission)
-	testHelper.createIdentity(ctx, signerPermSession, "external-jwt-signer-perm-identity", http.StatusUnauthorized)
-}
-
-// testExternalJwtSignerEntityActionPermissions tests that entity-action permissions allow specific operations
-func testExternalJwtSignerEntityActionPermissions(ctx *TestContext) {
+// testExternalJwtSignerReadPermission tests that external-jwt-signer.read allows only read operations
+func testExternalJwtSignerReadPermission(ctx *TestContext) {
 	testHelper := permissionTestHelper{}
 
 	// Create test external-jwt-signer as admin
@@ -157,50 +133,8 @@ func testExternalJwtSignerEntityActionPermissions(ctx *TestContext) {
 	// Read-only should not allow delete
 	testHelper.deleteExternalJwtSigner(ctx, readSession, testSignerId, http.StatusUnauthorized)
 
-	// Test external-jwt-signer.create permission
-	createSession := testHelper.newIdentityWithPermissions(ctx, []string{"external-jwt-signer.create"})
-
-	newSignerId := testHelper.createExternalJwtSigner(ctx, createSession, "create-only-external-jwt-signer", http.StatusCreated)
-
-	// Create-only should not allow read
-	testHelper.getExternalJwtSigner(ctx, createSession, newSignerId, http.StatusUnauthorized)
-
-	// Create-only should not allow update
-	testHelper.patchExternalJwtSigner(ctx, createSession, newSignerId, &rest_model.ExternalJWTSignerPatch{
-		Tags: ToPtr(rest_model.Tags{SubTags: rest_model.SubTags{"create-only": true}}),
-	}, http.StatusUnauthorized)
-
-	// Create-only should not allow delete
-	testHelper.deleteExternalJwtSigner(ctx, createSession, newSignerId, http.StatusUnauthorized)
-
-	// Test external-jwt-signer.update permission
-	updateSession := testHelper.newIdentityWithPermissions(ctx, []string{"external-jwt-signer.update"})
-	testHelper.patchExternalJwtSigner(ctx, updateSession, newSignerId, &rest_model.ExternalJWTSignerPatch{
-		Tags: ToPtr(rest_model.Tags{SubTags: rest_model.SubTags{"update-only": true}}),
-	}, http.StatusOK)
-
-	// Update-only should not allow read
-	testHelper.getExternalJwtSigner(ctx, updateSession, testSignerId, http.StatusUnauthorized)
-
-	// Update-only should not allow create
-	testHelper.createExternalJwtSigner(ctx, updateSession, "update-only-create", http.StatusUnauthorized)
-
-	// Update-only should not allow delete
-	testHelper.deleteExternalJwtSigner(ctx, updateSession, testSignerId, http.StatusUnauthorized)
-
-	// Test external-jwt-signer.delete permission
-	deleteSession := testHelper.newIdentityWithPermissions(ctx, []string{"external-jwt-signer.delete"})
-
-	testHelper.deleteExternalJwtSigner(ctx, deleteSession, testSignerId, http.StatusOK)
-
-	// Delete-only should not allow read
-	testHelper.getExternalJwtSigner(ctx, deleteSession, testSignerId, http.StatusUnauthorized)
-
-	// Delete-only should not allow create
-	testHelper.createExternalJwtSigner(ctx, deleteSession, "delete-only-create", http.StatusUnauthorized)
-
 	// Cleanup
-	testHelper.deleteExternalJwtSigner(ctx, ctx.AdminManagementSession, newSignerId, http.StatusOK)
+	testHelper.deleteExternalJwtSigner(ctx, ctx.AdminManagementSession, testSignerId, http.StatusOK)
 }
 
 // testExternalJwtSignerNoPermissions tests that no permissions deny all operations
