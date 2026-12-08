@@ -170,6 +170,23 @@ func (module *AuthModuleCert) Process(context AuthContext) (AuthResult, error) {
 		return nil, apierror.NewInvalidAuth()
 	}
 
+	fingerprint := module.env.GetFingerprintGenerator().FromCert(clientCert)
+	logger = logger.WithField("fingerprint", fingerprint)
+
+	if isRevoked, err := module.env.GetManagers().Revocation.IsCertRevoked(fingerprint); err != nil || isRevoked {
+		reason := "client certificate is revoked"
+		if err != nil {
+			reason = "failed to check the client certificate for revocation"
+			logger = logger.WithError(err)
+		}
+		failEvent := module.NewAuthEventFailure(context, bundle, reason)
+		module.env.GetEventDispatcher().AcceptAuthenticationEvent(failEvent)
+
+		logger.Error(reason)
+
+		return nil, apierror.NewInvalidAuth()
+	}
+
 	externalId := ""
 	if targetThirdPartyCa != nil {
 		externalId, err = targetThirdPartyCa.GetExternalId(clientCert)
@@ -198,9 +215,6 @@ func (module *AuthModuleCert) Process(context AuthContext) (AuthResult, error) {
 		authenticator = module.authenticatorExternalId(identity.Id, clientCert)
 
 	} else {
-		fingerprint := module.env.GetFingerprintGenerator().FromCert(clientCert)
-		logger = logger.WithField("fingerprint", fingerprint)
-
 		authenticator, _ = module.env.GetManagers().Authenticator.ReadByFingerprint(fingerprint)
 
 		if authenticator == nil {

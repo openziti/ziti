@@ -17,7 +17,6 @@
 package routes
 
 import (
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
 	"net/http"
@@ -351,19 +350,7 @@ func (ro *EnrollRouter) extendRouterEnrollment(ae *env.AppEnv, rc *response.Requ
 		return
 	}
 
-	var cert *x509.Certificate
-	for _, peerCert := range peerCerts {
-		if !peerCert.IsCA {
-			cert = peerCert
-		}
-	}
-
-	if cert == nil {
-		rc.RespondWithApiError(errorz.NewUnauthorized())
-		return
-	}
-
-	fingerprint := ae.GetFingerprintGenerator().FromCert(cert)
+	fingerprint := ae.GetFingerprintGenerator().FromCert(peerCerts[0])
 
 	if fingerprint == "" {
 		rc.RespondWithApiError(errorz.NewUnauthorized())
@@ -516,6 +503,7 @@ func (ro *EnrollRouter) caHandler(ae *env.AppEnv, rc *response.RequestContext, _
 	changeCtx := rc.NewChangeContext()
 
 	enrollContext := &model.EnrollmentContextHttp{
+		Data:          &model.EnrollmentData{},
 		Certs:         rc.Request.TLS.PeerCertificates,
 		Method:        "ca",
 		ChangeContext: changeCtx,

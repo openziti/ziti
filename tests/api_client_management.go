@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"time"
 
@@ -426,6 +427,38 @@ func (helper *ManagementHelperClient) CreateOttCaEnabledCa(name string) (*rest_m
 	}
 
 	return resp.Payload.Data, nil
+}
+
+// CreateVerifiedCa creates a third-party CA from caCert with authentication, auto CA enrollment,
+// and ott-ca enrollment enabled, then verifies it with caKey.
+func (helper *ManagementHelperClient) CreateVerifiedCa(caCert *x509.Certificate, caKey crypto.Signer) (*rest_model.CaDetail, error) {
+	caPem := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caCert.Raw})
+
+	resp, err := helper.API.CertificateAuthority.CreateCa(&certificate_authority.CreateCaParams{
+		Ca: &rest_model.CaCreate{
+			CertPem:                   ToPtr(string(caPem)),
+			IdentityRoles:             rest_model.Roles{},
+			IsAuthEnabled:             ToPtr(true),
+			IsAutoCaEnrollmentEnabled: ToPtr(true),
+			IsOttCaEnrollmentEnabled:  ToPtr(true),
+			Name:                      ToPtr(uuid.NewString()),
+		},
+	}, nil)
+
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	caDetail, err := helper.GetCa(resp.Payload.Data.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = helper.VerifyCa(*caDetail.ID, caDetail.VerificationToken.String(), caCert, caKey); err != nil {
+		return nil, err
+	}
+
+	return caDetail, nil
 }
 
 func (helper *ManagementHelperClient) CreateCa(testCa *ca) (*rest_model.CreateLocation, error) {
@@ -981,11 +1014,45 @@ func (helper *ManagementHelperClient) CreateUpdbIdentityWithAuthPolicy(authPolic
 
 // CreateRevocation creates a new revocation entry for the given id and type via the Management API.
 func (helper *ManagementHelperClient) CreateRevocation(id string, revocationType rest_model.RevocationTypeEnum) (*rest_model.CreateLocation, error) {
-	params := managementRevocation.NewCreateRevocationParams()
-	params.Revocation = &rest_model.RevocationCreate{
+	return helper.CreateRevocationWithRequest(&rest_model.RevocationCreate{
 		ID:   &id,
 		Type: &revocationType,
+	})
+}
+
+// CreateRevocationWithCertPem revokes the certificate in certPem via the Management API.
+func (helper *ManagementHelperClient) CreateRevocationWithCertPem(certPem string) (*rest_model.CreateLocation, error) {
+	return helper.CreateRevocationWithRequest(&rest_model.RevocationCreate{
+		CertPem: certPem,
+		Type:    ToPtr(rest_model.RevocationTypeEnumCERTFP),
+	})
+}
+
+// CreateRevocationWithCredentials revokes the leaf certificate of creds via the Management API.
+func (helper *ManagementHelperClient) CreateRevocationWithCredentials(creds *edgeApis.CertCredentials) (*rest_model.CreateLocation, error) {
+	tlsCerts := creds.TlsCerts()
+	if len(tlsCerts) == 0 || len(tlsCerts[0].Certificate) == 0 {
+		return nil, errors.New("credentials hold no certificate")
 	}
+
+	certPem := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsCerts[0].Certificate[0]})
+
+	return helper.CreateRevocationWithCertPem(string(certPem))
+}
+
+// CreateRevocationWithFingerprint revokes the certificate with the given SHA-1 fingerprint until the given time via the Management API.
+func (helper *ManagementHelperClient) CreateRevocationWithFingerprint(fingerprint string, expiresAt time.Time) (*rest_model.CreateLocation, error) {
+	return helper.CreateRevocationWithRequest(&rest_model.RevocationCreate{
+		ID:        &fingerprint,
+		Type:      ToPtr(rest_model.RevocationTypeEnumCERTFP),
+		ExpiresAt: strfmt.DateTime(expiresAt),
+	})
+}
+
+// CreateRevocationWithRequest submits create as-is to the Management API.
+func (helper *ManagementHelperClient) CreateRevocationWithRequest(create *rest_model.RevocationCreate) (*rest_model.CreateLocation, error) {
+	params := managementRevocation.NewCreateRevocationParams()
+	params.Revocation = create
 
 	resp, err := helper.API.Revocation.CreateRevocation(params, nil)
 	if err != nil {

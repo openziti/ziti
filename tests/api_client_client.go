@@ -461,22 +461,50 @@ func (helper *ClientHelperClient) GetCurrentApiSessionDetail() (*rest_model.Curr
 // CreateCurrentApiSessionCertificate generates a new key and CSR, then submits it to
 // create an API session certificate for the currently authenticated API Session.
 func (helper *ClientHelperClient) CreateCurrentApiSessionCertificate() (*rest_model.CurrentAPISessionCertificateCreateResponse, error) {
+	resp, _, err := helper.CreateCurrentApiSessionCertificateWithKey()
+	return resp, err
+}
+
+// CreateCurrentApiSessionCertificateWithKey generates a new key and CSR, then submits it to
+// create an API session certificate for the currently authenticated API Session. It returns
+// the response and the TLS certificate built from the issued certificate and the new key.
+func (helper *ClientHelperClient) CreateCurrentApiSessionCertificateWithKey() (*rest_model.CurrentAPISessionCertificateCreateResponse, []tls.Certificate, error) {
+	resp, privateKey, err := helper.createCurrentApiSessionCertificate()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	keyDer, err := x509.MarshalECPrivateKey(privateKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not marshal private key: %w", err)
+	}
+	keyPem := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDer})
+
+	tlsCert, err := tls.X509KeyPair([]byte(*resp.Certificate), keyPem)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not build TLS certificate: %w", err)
+	}
+
+	return resp, []tls.Certificate{tlsCert}, nil
+}
+
+func (helper *ClientHelperClient) createCurrentApiSessionCertificate() (*rest_model.CurrentAPISessionCertificateCreateResponse, *ecdsa.PrivateKey, error) {
 	request, err := certtools.NewCertRequest(map[string]string{
 		"C": "US", "O": "NetFoundry-API-Test", "CN": uuid.NewString(),
 	}, nil)
 
 	if err != nil {
-		return nil, fmt.Errorf("could not create base CSR values: %w", err)
+		return nil, nil, fmt.Errorf("could not create base CSR values: %w", err)
 	}
 
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, fmt.Errorf("could not generate private key: %w", err)
+		return nil, nil, fmt.Errorf("could not generate private key: %w", err)
 	}
 
 	csr, err := x509.CreateCertificateRequest(rand.Reader, request, privateKey)
 	if err != nil {
-		return nil, fmt.Errorf("could not create CSR: %w", err)
+		return nil, nil, fmt.Errorf("could not create CSR: %w", err)
 	}
 
 	csrPem := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csr}))
@@ -490,10 +518,10 @@ func (helper *ClientHelperClient) CreateCurrentApiSessionCertificate() (*rest_mo
 	resp, err := helper.API.CurrentAPISession.CreateCurrentAPISessionCertificate(params, nil)
 
 	if err != nil {
-		return nil, fmt.Errorf("could not create current api session certificate: %w", rest_util.WrapErr(err))
+		return nil, nil, fmt.Errorf("could not create current api session certificate: %w", rest_util.WrapErr(err))
 	}
 
-	return resp.Payload.Data, nil
+	return resp.Payload.Data, privateKey, nil
 }
 
 // ListCurrentApiSessionCertificates returns the API session certificates visible to the
@@ -720,6 +748,117 @@ func (helper *ClientHelperClient) RawLegacyAuthRequest(credentials edgeApis.Cred
 	return helper.API.Authentication.Authenticate(params, func(operation *runtime.ClientOperation) {
 		operation.AuthInfo = credentials
 	})
+}
+
+// CompleteCaEnrollment performs an auto CA enrollment with the given client certificate chain and
+// key through POST /enroll/ca.
+func (helper *ClientHelperClient) CompleteCaEnrollment(clientCert []*x509.Certificate, clientKey crypto.PrivateKey) (*edgeApis.CertCredentials, error) {
+	certCreds, err := helper.useClientCert(clientCert, clientKey)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err = helper.API.Enroll.EnrollCa(clientEnroll.NewEnrollCaParams()); err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return certCreds, nil
+}
+
+// CompleteCaGenericEnrollment performs an auto CA enrollment with the given client certificate
+// chain and key through POST /enroll?method=ca.
+func (helper *ClientHelperClient) CompleteCaGenericEnrollment(clientCert []*x509.Certificate, clientKey crypto.PrivateKey) (*edgeApis.CertCredentials, error) {
+	certCreds, err := helper.useClientCert(clientCert, clientKey)
+
+	if err != nil {
+		return nil, err
+	}
+
+	params := clientEnroll.NewEnrollParams()
+	params.Method = ToPtr("ca")
+
+	if _, err = helper.API.Enroll.Enroll(params); err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return certCreds, nil
+}
+
+// useClientCert makes the client present the given certificate chain on new TLS connections and
+// returns the matching credentials.
+func (helper *ClientHelperClient) useClientCert(clientCert []*x509.Certificate, clientKey crypto.PrivateKey) (*edgeApis.CertCredentials, error) {
+	if len(clientCert) == 0 {
+		return nil, errors.New("no client certificates supplied for enrollment")
+	}
+
+	var rawCerts [][]byte
+
+	for _, cert := range clientCert {
+		rawCerts = append(rawCerts, cert.Raw)
+	}
+
+	newTlsConfig := helper.TlsAwareTransport.GetTlsClientConfig().Clone()
+	newTlsConfig.Certificates = []tls.Certificate{
+		{
+			Certificate: rawCerts,
+			PrivateKey:  clientKey,
+			Leaf:        clientCert[0],
+		},
+	}
+	helper.TlsAwareTransport.CloseIdleConnections()
+	newTransport := edgeApis.NewTlsAwareHttpTransport(nil)
+	newTransport.SetTlsClientConfig(newTlsConfig)
+	helper.TlsAwareTransport = newTransport
+	helper.HttpClient.Transport = newTransport
+
+	certCreds := &edgeApis.CertCredentials{
+		BaseCredentials: edgeApis.BaseCredentials{},
+		Certs:           clientCert,
+		Key:             clientKey,
+	}
+
+	helper.Credentials = certCreds
+
+	return certCreds, nil
+}
+
+// newCaKeyPair generates a self-signed CA certificate and its key.
+func newCaKeyPair() (*x509.Certificate, crypto.Signer, error) {
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not generate CA key: %w", err)
+	}
+
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not generate CA serial: %w", err)
+	}
+
+	template := &x509.Certificate{
+		SerialNumber: serial,
+		Subject: pkix.Name{
+			CommonName:   "API Test CA " + uuid.NewString(),
+			Organization: []string{"Ziti CLI Generated API Test CA"},
+		},
+		NotBefore:             time.Now().Add(-time.Minute),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+
+	caDer, err := x509.CreateCertificate(rand.Reader, template, template, caKey.Public(), caKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not self-sign CA certificate: %w", err)
+	}
+
+	caCert, err := x509.ParseCertificate(caDer)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not parse CA certificate: %w", err)
+	}
+
+	return caCert, caKey, nil
 }
 
 func generateCaSignedClientCert(caCert *x509.Certificate, caSigner crypto.Signer, commonName string) (*x509.Certificate, crypto.Signer, error) {

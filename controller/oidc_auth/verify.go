@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/michaelquigley/pfxlog"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 )
 
@@ -87,6 +88,36 @@ func verifyBySpiffeId(leafCert *x509.Certificate, apiSessionId, identityId strin
 	}
 
 	return oidc.ErrAccessDenied().WithDescription("peer certificate SPIFFE ID does not match API session")
+}
+
+// verifyCertsNotRevoked returns an access denied error when the certificate that authenticated the
+// API session, or the presented leaf certificate, is revoked. Either argument may be empty.
+func (s *HybridStorage) verifyCertsNotRevoked(authCertFingerprint string, leafCert *x509.Certificate) error {
+	if authCertFingerprint != "" {
+		isRevoked, err := s.env.GetManagers().Revocation.IsCertRevoked(authCertFingerprint)
+		if err != nil {
+			return oidc.ErrServerError().WithParent(err)
+		}
+		if isRevoked {
+			pfxlog.Logger().WithField("fingerprint", authCertFingerprint).Warn("OIDC token request rejected: the certificate that authenticated the API session is revoked")
+			return oidc.ErrAccessDenied()
+		}
+	}
+
+	if leafCert != nil {
+		fingerprint := s.env.GetFingerprintGenerator().FromCert(leafCert)
+
+		isRevoked, err := s.env.GetManagers().Revocation.IsCertRevoked(fingerprint)
+		if err != nil {
+			return oidc.ErrServerError().WithParent(err)
+		}
+		if isRevoked {
+			pfxlog.Logger().WithField("fingerprint", fingerprint).Warn("OIDC token request rejected: the client certificate presented is revoked")
+			return oidc.ErrAccessDenied()
+		}
+	}
+
+	return nil
 }
 
 // tlsLeafCert returns the leaf TLS peer certificate from the HTTP request, or nil if unavailable.
