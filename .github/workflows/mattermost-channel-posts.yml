@@ -1,6 +1,7 @@
 name: mattermost-ziti-py-webhook
 on:
   issues:
+    types: [ opened, closed, reopened ]
   issue_comment:
   pull_request_review:
     types: [ submitted ]
