@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openziti/edge-api/rest_client_api_client/current_api_session"
 	clientEnroll "github.com/openziti/edge-api/rest_client_api_client/enroll"
+	"github.com/openziti/edge-api/rest_management_api_client/auth_policy"
 	"github.com/openziti/edge-api/rest_management_api_client/certificate_authority"
 	managementConfig "github.com/openziti/edge-api/rest_management_api_client/config"
 	managementCurrentApiSession "github.com/openziti/edge-api/rest_management_api_client/current_api_session"
@@ -378,6 +379,34 @@ func (helper *ManagementHelperClient) CreateEnrollmentUpdb(identityId *string, u
 	}
 
 	resp, err := helper.API.Enrollment.CreateEnrollment(createParams, nil)
+
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data, nil
+}
+
+// CreateAuthPolicy creates authPolicy and returns it as read back.
+func (helper *ManagementHelperClient) CreateAuthPolicy(authPolicy *rest_model.AuthPolicyCreate) (*rest_model.AuthPolicyDetail, error) {
+	params := auth_policy.NewCreateAuthPolicyParams()
+	params.AuthPolicy = authPolicy
+
+	resp, err := helper.API.AuthPolicy.CreateAuthPolicy(params, nil)
+
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return helper.GetAuthPolicy(resp.Payload.Data.ID)
+}
+
+// GetAuthPolicy reads the auth policy with the given id.
+func (helper *ManagementHelperClient) GetAuthPolicy(id string) (*rest_model.AuthPolicyDetail, error) {
+	params := auth_policy.NewDetailAuthPolicyParams()
+	params.ID = id
+
+	resp, err := helper.API.AuthPolicy.DetailAuthPolicy(params, nil)
 
 	if err != nil {
 		return nil, rest_util.WrapErr(err)
