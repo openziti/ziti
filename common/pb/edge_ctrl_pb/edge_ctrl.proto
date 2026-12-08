@@ -341,6 +341,7 @@ message ApiSession {
   repeated string certFingerprints = 2;
   string id = 3;
   string identityId = 4;
+  string authCertFingerprint = 5;
 }
 
 message ApiSessionAdded {

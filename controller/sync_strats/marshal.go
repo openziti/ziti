@@ -39,11 +39,17 @@ func apiSessionToProtoWithTx(tx *bbolt.Tx, ae *env.AppEnv, token, identityId, ap
 		return nil, err
 	}
 
+	authCertFingerprint, err := ae.Managers.ApiSession.ReadAuthCertFingerprint(tx, identityId, apiSessionId)
+	if err != nil {
+		return nil, err
+	}
+
 	return &edge_ctrl_pb.ApiSession{
-		Token:            token,
-		CertFingerprints: fingerprints,
-		Id:               apiSessionId,
-		IdentityId:       identityId,
+		Token:               token,
+		CertFingerprints:    fingerprints,
+		Id:                  apiSessionId,
+		IdentityId:          identityId,
+		AuthCertFingerprint: authCertFingerprint,
 	}, nil
 }
 

@@ -460,3 +460,12 @@ func NewTransferLeadershipError(err error) *errorz.ApiError {
 		AppendCause: true,
 	}
 }
+
+// NewCertRevoked represents a request that supplied a revoked certificate.
+func NewCertRevoked() *errorz.ApiError {
+	return &errorz.ApiError{
+		AppCode: CertRevokedCode,
+		Message: CertRevokedMessage,
+		Status:  CertRevokedStatus,
+	}
+}

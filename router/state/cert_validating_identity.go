@@ -26,6 +26,7 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/identity"
 	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/common/cert"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 )
 
@@ -128,7 +129,7 @@ func requiresClientCert(clientAuth tls.ClientAuthType) bool {
 }
 
 // verifyConnection is a TLS VerifyConnection callback that verifies client certificates against
-// the CA pool built from RDM PublicKeys.
+// the CA pool built from RDM PublicKeys and rejects a revoked client certificate.
 func (self *certValidatingIdentity) verifyConnection(state tls.ConnectionState) error {
 	if len(state.PeerCertificates) == 0 {
 		// The listener requires a client cert, so the handshake should not have gotten this far
@@ -162,8 +163,8 @@ func (self *certValidatingIdentity) verifyConnection(state tls.ConnectionState) 
 	}
 
 	// Also add any additional certs from the TLS peer chain as intermediates.
-	for _, cert := range state.PeerCertificates[1:] {
-		intermediatePool.AddCert(cert)
+	for _, peerCert := range state.PeerCertificates[1:] {
+		intermediatePool.AddCert(peerCert)
 	}
 
 	// Shallow-copy the leaf cert so we can override time fields without mutating the original.
@@ -181,6 +182,10 @@ func (self *certValidatingIdentity) verifyConnection(state tls.ConnectionState) 
 
 	if _, err := leafCopy.Verify(opts); err != nil {
 		return fmt.Errorf("client certificate not issued by a trusted CA: %w", err)
+	}
+
+	if rdm.IsCertRevoked(cert.NewFingerprintGenerator().FromCert(state.PeerCertificates[0])) {
+		return ErrClientCertRevoked
 	}
 
 	return nil

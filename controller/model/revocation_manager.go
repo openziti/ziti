@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/pb/cmd_pb"
 	"github.com/openziti/ziti/v2/common/pb/edge_cmd_pb"
 	"github.com/openziti/ziti/v2/controller/change"
@@ -120,6 +121,19 @@ func (self *RevocationManager) Read(id string) (*Revocation, error) {
 		return nil, err
 	}
 	return modelEntity, nil
+}
+
+// IsCertRevoked reports whether the certificate with the given SHA-1 fingerprint has been revoked.
+func (self *RevocationManager) IsCertRevoked(fingerprint string) (bool, error) {
+	revocation, err := self.Read(fingerprint)
+	if err != nil {
+		if boltz.IsErrNotFoundErr(err) {
+			return false, nil
+		}
+		return false, err
+	}
+
+	return revocation.Type == common.RevocationTypeCertFp, nil
 }
 
 func (self *RevocationManager) Marshall(entity *Revocation) ([]byte, error) {
