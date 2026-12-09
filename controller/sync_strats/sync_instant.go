@@ -183,6 +183,8 @@ func (strategy *InstantStrategy) Initialize(logSize uint64, bufferSize uint) err
 	}
 	strategy.ae.GetStores().PostureCheck.AddEntityConstraint(postureCheckHandler)
 
+	strategy.ae.GetStores().PostureProvider.AddEntityConstraint(&postureProviderEvents{strategy: strategy})
+
 	//configType create/delete/update
 	configTypeHandler := &constraintToIndexedEvents[*db.ConfigType]{
 		indexProvider: strategy.indexProvider,
@@ -1128,6 +1130,10 @@ func (strategy *InstantStrategy) BuildAll(rdm *common.RouterDataModelSender) err
 			return err
 		}
 
+		if err := strategy.BuildPostureProviders(tx, rdm); err != nil {
+			return err
+		}
+
 		rdm.SetCurrentIndex(index)
 		pfxlog.Logger().WithField("index", index).Info("initialized router data model from db")
 		return nil
@@ -1608,6 +1614,10 @@ func (strategy *InstantStrategy) ValidateAll(rdm *common.RouterDataModelSender) 
 		}
 
 		if errs := strategy.ValidateRevocations(tx, rdm); len(errs) != 0 {
+			result = append(result, errs...)
+		}
+
+		if errs := strategy.ValidatePostureProviders(tx, rdm); len(errs) != 0 {
 			result = append(result, errs...)
 		}
 

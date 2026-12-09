@@ -70,6 +70,11 @@ func (x *DataState_Event) Summarize() string {
 	case *DataState_Event_ServicePolicyChange:
 		return fmt.Sprintf("%s service-policy-change %s add: %v, type: %s",
 			x.Action.String(), v.ServicePolicyChange.PolicyId, v.ServicePolicyChange.Add, v.ServicePolicyChange.RelatedEntityType.String())
+	case *DataState_Event_PostureProvider:
+		return fmt.Sprintf("%s posture-provider %s", x.Action.String(), v.PostureProvider.Id)
+	case *DataState_Event_PostureProviderChange:
+		return fmt.Sprintf("%s posture-provider-change %s add: %v, identities: %d",
+			x.Action.String(), v.PostureProviderChange.ProviderId, v.PostureProviderChange.Add, len(v.PostureProviderChange.IdentityIds))
 
 	default:
 		return fmt.Sprintf("%s %T", x.Action.String(), x.Model)

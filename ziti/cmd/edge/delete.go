@@ -91,6 +91,7 @@ func addDeleteCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	cmd.AddCommand(newDeleteCmdForEntityType("transit-router", newOptions()))
 	cmd.AddCommand(newDeleteCmdForEntityType("auth-policy", newOptions()))
 	cmd.AddCommand(newDeleteCmdForEntityType("external-jwt-signer", newOptions(), "ext-jwt-signer", "ext-jwt-signers", "external-jwt-signers"))
+	cmd.AddCommand(newDeleteCmdForEntityType("posture-provider", newOptions(), "posture-providers"))
 }
 
 // newDeleteCmdForEntityType creates the delete command for the given entity type

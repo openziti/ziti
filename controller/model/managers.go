@@ -69,6 +69,7 @@ type Managers struct {
 	Enrollment              *EnrollmentManager
 	PostureCheck            *PostureCheckManager
 	PostureCheckType        *PostureCheckTypeManager
+	PostureProvider         *PostureProviderManager
 	PostureResponse         *PostureResponseManager
 	Mfa                     *MfaManager
 	AuthPolicy              *AuthPolicyManager
@@ -116,6 +117,7 @@ func (managers *Managers) Init(env Env) *Managers {
 	managers.TransitRouter = NewTransitRouterManager(env)
 	managers.PostureCheck = NewPostureCheckManager(env)
 	managers.PostureCheckType = NewPostureCheckTypeManager(env)
+	managers.PostureProvider = NewPostureProviderManager(env)
 	managers.PostureResponse = NewPostureResponseManager(env)
 	managers.Mfa = NewMfaManager(env)
 

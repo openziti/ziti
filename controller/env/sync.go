@@ -95,6 +95,7 @@ type RouterSynchronizerEventHandler interface {
 	ApiSessionDeleted(apiSession *db.ApiSession)
 	SessionDeleted(session *db.Session)
 	HandleServicePolicyChange(ctx boltz.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange)
+	HandlePostureProviderChange(ctx boltz.MutateContext, change *edge_ctrl_pb.DataState_PostureProviderChange)
 }
 
 // RouterState provides a thread save mechanism to access and set router status information that may be influx

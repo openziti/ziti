@@ -74,6 +74,7 @@ type RouterDataModelSender struct {
 	PostureChecks    cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PostureCheck] `json:"postureChecks"`
 	PublicKeys       cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PublicKey]    `json:"publicKeys"`
 	Revocations      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Revocation]   `json:"revocations"`
+	PostureProviders cmap.ConcurrentMap[string, *PostureProvider]                     `json:"postureProviders"`
 	cachedPublicKeys concurrenz.AtomicValue[map[string]crypto.PublicKey]
 
 	listenerBufferSize uint
@@ -97,6 +98,7 @@ func NewRouterDataModelSender(timelineSrc TimelineIdSource, logSize uint64, list
 		PostureChecks:      cmap.New[*edge_ctrl_pb.DataState_PostureCheck](),
 		PublicKeys:         cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:        cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		PostureProviders:   cmap.New[*PostureProvider](),
 		listenerBufferSize: listenerBufferSize,
 		timelineSource:     timelineSrc,
 	}
@@ -182,6 +184,10 @@ func (rdm *RouterDataModelSender) Handle(event *edge_ctrl_pb.DataState_Event) {
 		rdm.HandleServicePolicyChange(typedModel.ServicePolicyChange)
 	case *edge_ctrl_pb.DataState_Event_Router:
 		rdm.HandleRouterEvent(event, typedModel)
+	case *edge_ctrl_pb.DataState_Event_PostureProvider:
+		rdm.HandlePostureProviderEvent(event, typedModel)
+	case *edge_ctrl_pb.DataState_Event_PostureProviderChange:
+		rdm.HandlePostureProviderChange(typedModel.PostureProviderChange)
 	}
 }
 
@@ -680,6 +686,8 @@ func (rdm *RouterDataModelSender) getDataStateAlreadyLocked(index uint64) *edge_
 		events = append(events, newEvent)
 	})
 
+	events = append(events, postureProviderStateEvents(rdm.PostureProviders)...)
+
 	identityToPolicyCount := 0
 	for _, change := range servicePolicyIdentities {
 		identityToPolicyCount += len(change.RelatedEntityIds)
@@ -712,6 +720,7 @@ func (rdm *RouterDataModelSender) GetEntityCounts() map[string]uint32 {
 		"posture-checks":     uint32(rdm.PostureChecks.Count()),
 		"public-keys":        uint32(rdm.PublicKeys.Count()),
 		"revocations":        uint32(rdm.Revocations.Count()),
+		"posture-providers":  uint32(rdm.PostureProviders.Count()),
 		"cached-public-keys": uint32(rdm.getPublicKeysAsCmap().Count()),
 	}
 	return result
@@ -754,6 +763,7 @@ func (rdm *RouterDataModelSender) Diff(o *RouterDataModelSender, sink DiffSink) 
 		edge_ctrl_pb.DataState_PostureCheck_ProcessMulti_{}, edge_ctrl_pb.DataState_PostureCheck_ProcessMulti{})
 	diffType("public-keys", rdm.PublicKeys, o.PublicKeys, sink, edge_ctrl_pb.DataState_PublicKey{})
 	diffType("revocations", rdm.Revocations, o.Revocations, sink, edge_ctrl_pb.DataState_Revocation{}, timestamppb.Timestamp{})
+	diffPostureProviders(rdm.PostureProviders, o.PostureProviders, sink)
 	diffMaps("cached-public-keys", rdm.getPublicKeysAsCmap(), o.getPublicKeysAsCmap(), sink, func(a, b crypto.PublicKey) []string {
 		if a == nil || b == nil {
 			return []string{fmt.Sprintf("cached public key is nil: orig: %v, dest: %v", a, b)}

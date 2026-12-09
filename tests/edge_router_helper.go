@@ -17,6 +17,7 @@
 package tests
 
 import (
+	"slices"
 	"time"
 
 	"github.com/openziti/ziti/v2/router"
@@ -81,4 +82,25 @@ func (h *EdgeRouterHelper) WaitForIdentityWithServices(identityId string, timeou
 		time.Sleep(100 * time.Millisecond)
 	}
 	return false
+}
+
+// WaitForPostureProviderIdentities polls the router's RDM until the posture provider exists with
+// exactly identityIds mapped, in any order, or timeout elapses. It returns the sorted ids the provider
+// last mapped (none if the router doesn't hold it) and whether they matched.
+func (h *EdgeRouterHelper) WaitForPostureProviderIdentities(providerId string, timeout time.Duration, identityIds ...string) ([]string, bool) {
+	expected := slices.Sorted(slices.Values(identityIds))
+	deadline := time.Now().Add(timeout)
+	for {
+		var mapped []string
+		if provider, found := h.GetRouterDataModel().GetPostureProvider(providerId); found {
+			mapped = slices.Sorted(slices.Values(provider.Identities.Keys()))
+			if slices.Equal(mapped, expected) {
+				return mapped, true
+			}
+		}
+		if !time.Now().Before(deadline) {
+			return mapped, false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }

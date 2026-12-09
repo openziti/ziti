@@ -595,7 +595,11 @@ type RouterDataModel struct {
 	PostureChecks    cmap.ConcurrentMap[string, *PostureCheck]                      `json:"postureChecks"`
 	PublicKeys       cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PublicKey]  `json:"publicKeys"`
 	Revocations      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Revocation] `json:"revocations"`
+	PostureProviders cmap.ConcurrentMap[string, *PostureProvider]                   `json:"postureProviders"`
 	cachedPublicKeys concurrenz.AtomicValue[map[string]crypto.PublicKey]
+
+	// modelFeatures names the RDM features the model was built with; see RouterDataModelFeatures.
+	modelFeatures []string
 
 	// serviceNameIndex maps service name -> service id, kept in sync with Services.
 	// Controller enforces unique service names, so this is a 1:1 mapping.
@@ -660,6 +664,7 @@ func NewBareRouterDataModel(routerId string) *RouterDataModel {
 		PostureChecks:     cmap.New[*PostureCheck](),
 		PublicKeys:        cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:       cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		PostureProviders:  cmap.New[*PostureProvider](),
 		terminatorIdCache: cmap.New[string](),
 		subscriptions:     cmap.New[*IdentitySubscription](),
 		selfRouterId:      routerId,
@@ -681,6 +686,7 @@ func NewReceiverRouterDataModel(routerId string, closeNotify <-chan struct{}) *R
 		PostureChecks:            cmap.New[*PostureCheck](),
 		PublicKeys:               cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:              cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		PostureProviders:         cmap.New[*PostureProvider](),
 		subscriptions:            cmap.New[*IdentitySubscription](),
 		updatedIdentities:        cmap.New[byte](),
 		subscriptionUpdateNotify: make(chan struct{}, 1),
@@ -709,6 +715,7 @@ func NewReceiverRouterDataModelFromDataState(routerId string, dataState *edge_ct
 		PostureChecks:            cmap.New[*PostureCheck](),
 		PublicKeys:               cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:              cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		PostureProviders:         cmap.New[*PostureProvider](),
 		subscriptions:            cmap.New[*IdentitySubscription](),
 		updatedIdentities:        cmap.New[byte](),
 		subscriptionUpdateNotify: make(chan struct{}, 1),
@@ -717,6 +724,7 @@ func NewReceiverRouterDataModelFromDataState(routerId string, dataState *edge_ct
 		closeNotify:              closeNotify,
 		stopNotify:               make(chan struct{}),
 		timelineId:               dataState.TimelineId,
+		modelFeatures:            dataState.ModelFeatures,
 		terminatorIdCache:        cmap.New[string](),
 		selfRouterId:             routerId,
 		serviceNameIndex:         cmap.New[string](),
@@ -754,6 +762,8 @@ func NewReceiverRouterDataModelFromExisting(routerId string, existing *RouterDat
 		PublicKeys:               existing.PublicKeys,
 		cachedPublicKeys:         existing.cachedPublicKeys,
 		Revocations:              existing.Revocations,
+		PostureProviders:         existing.PostureProviders,
+		modelFeatures:            existing.modelFeatures,
 		subscriptions:            cmap.New[*IdentitySubscription](),
 		updatedIdentities:        cmap.New[byte](),
 		subscriptionUpdateNotify: make(chan struct{}, 1),
@@ -1001,6 +1011,10 @@ func (rdm *RouterDataModel) Handle(index uint64, event *edge_ctrl_pb.DataState_E
 		rdm.HandleServicePolicyChange(index, typedModel.ServicePolicyChange)
 	case *edge_ctrl_pb.DataState_Event_Router:
 		rdm.HandleRouterEvent(event, typedModel)
+	case *edge_ctrl_pb.DataState_Event_PostureProvider:
+		rdm.HandlePostureProviderEvent(event, typedModel)
+	case *edge_ctrl_pb.DataState_Event_PostureProviderChange:
+		rdm.HandlePostureProviderChange(typedModel.PostureProviderChange)
 	}
 }
 
@@ -2023,6 +2037,8 @@ func (rdm *RouterDataModel) getDataStateAlreadyLocked(index uint64) *edge_ctrl_p
 		events = append(events, newEvent)
 	})
 
+	events = append(events, postureProviderStateEvents(rdm.PostureProviders)...)
+
 	var caches map[string]*edge_ctrl_pb.Cache
 
 	if !rdm.terminatorIdCache.IsEmpty() {
@@ -2042,10 +2058,11 @@ func (rdm *RouterDataModel) getDataStateAlreadyLocked(index uint64) *edge_ctrl_p
 	}
 
 	return &edge_ctrl_pb.DataState{
-		Events:     events,
-		EndIndex:   index,
-		TimelineId: rdm.timelineId,
-		Caches:     caches,
+		Events:        events,
+		EndIndex:      index,
+		TimelineId:    rdm.timelineId,
+		Caches:        caches,
+		ModelFeatures: rdm.modelFeatures,
 	}
 }
 
@@ -2490,6 +2507,7 @@ func (rdm *RouterDataModel) GetEntityCounts() map[string]uint32 {
 		"posture-checks":     uint32(rdm.PostureChecks.Count()),
 		"public-keys":        uint32(rdm.PublicKeys.Count()),
 		"revocations":        uint32(rdm.Revocations.Count()),
+		"posture-providers":  uint32(rdm.PostureProviders.Count()),
 		"cached-public-keys": uint32(rdm.getPublicKeysAsCmap().Count()),
 	}
 	return result
@@ -2762,6 +2780,7 @@ func (rdm *RouterDataModel) Diff(o *RouterDataModel, sink DiffSink) {
 		edge_ctrl_pb.DataState_PostureCheck_ProcessMulti_{}, edge_ctrl_pb.DataState_PostureCheck_ProcessMulti{})
 	diffType("public-keys", rdm.PublicKeys, o.PublicKeys, sink, edge_ctrl_pb.DataState_PublicKey{})
 	diffType("revocations", rdm.Revocations, o.Revocations, sink, edge_ctrl_pb.DataState_Revocation{}, timestamppb.Timestamp{})
+	diffPostureProviders(rdm.PostureProviders, o.PostureProviders, sink)
 	diffMaps("cached-public-keys", rdm.getPublicKeysAsCmap(), o.getPublicKeysAsCmap(), sink, func(a, b crypto.PublicKey) []string {
 		if a == nil || b == nil {
 			return []string{fmt.Sprintf("cached public key is nil: orig: %v, dest: %v", a, b)}
