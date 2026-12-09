@@ -540,6 +540,10 @@ func (ae *AppEnv) HandleServicePolicyChange(ctx boltz.MutateContext, policyChang
 	ae.Broker.GetRouterSyncStrategy().HandleServicePolicyChange(ctx, policyChange)
 }
 
+func (ae *AppEnv) HandlePostureProviderChange(ctx boltz.MutateContext, change *edge_ctrl_pb.DataState_PostureProviderChange) {
+	ae.Broker.GetRouterSyncStrategy().HandlePostureProviderChange(ctx, change)
+}
+
 type HostController interface {
 	GetConfig() *config.Config
 	GetEnv() *AppEnv
@@ -764,6 +768,8 @@ func NewAppEnv(host HostController) (*AppEnv, error) {
 	}
 
 	ae.timelineId.Store(timelineId)
+
+	logPostureProviderCredentialProblems(&c.PostureProviders)
 
 	ae.identityRefreshMeter = host.GetMetricsRegistry().Meter("identity.refresh")
 
@@ -1131,4 +1137,20 @@ func WriteHttpError(w http.ResponseWriter, err error) {
 
 	apiErr = errorz.NewUnhandled(err)
 	WriteHttpApiError(w, apiErr)
+}
+
+// logPostureProviderCredentialProblems warns about credentials that won't resolve, before this
+// controller is assigned a provider that uses them. It logs references, never values.
+func logPostureProviderCredentialProblems(postureProviders *config.PostureProviders) {
+	for _, problem := range postureProviders.CheckCredentials() {
+		log := pfxlog.Logger().
+			WithField("credentialRef", problem.CredentialRef).
+			WithField("field", problem.Field).
+			WithField("ref", problem.Ref.String())
+		if problem.Err != nil {
+			log.WithError(problem.Err).Warn("posture provider credential does not resolve; providers using it will not poll from this controller")
+		} else {
+			log.Warn("posture provider credential is a literal value in controller configuration; use file: or env: instead")
+		}
+	}
 }

@@ -17,8 +17,11 @@
 package model
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -112,4 +115,66 @@ func narrowJsonValue(path string, v interface{}) (interface{}, error) {
 		return val, narrowJsonMap(path, val)
 	}
 	return v, nil
+}
+
+// UnmarshalJsonMap decodes a JSON object, as written by MarshalJsonMap, with numbers narrowed as
+// NarrowJsonTypesMap does, so integers keep their exact value and type. A number outside float64 is a
+// *JsonNumberError.
+func UnmarshalJsonMap(data []byte) (map[string]interface{}, error) {
+	var result map[string]interface{}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&result); err != nil {
+		return nil, err
+	}
+	if err := NarrowJsonTypesMap(result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// MarshalJsonMap encodes m as JSON with every float written in float form, with a '.' or an
+// exponent, so UnmarshalJsonMap reads it back as a float64 rather than an int64. Integers are written
+// as integer literals. NaN and infinities are an error, as with json.Marshal.
+func MarshalJsonMap(m map[string]interface{}) ([]byte, error) {
+	return json.Marshal(floatsAsJsonNumbers(m))
+}
+
+func floatsAsJsonNumbers(v interface{}) interface{} {
+	switch val := v.(type) {
+	case map[string]interface{}:
+		if val == nil {
+			return val
+		}
+		result := make(map[string]interface{}, len(val))
+		for k, item := range val {
+			result[k] = floatsAsJsonNumbers(item)
+		}
+		return result
+	case []interface{}:
+		if val == nil {
+			return val
+		}
+		result := make([]interface{}, len(val))
+		for i, item := range val {
+			result[i] = floatsAsJsonNumbers(item)
+		}
+		return result
+	case float64:
+		return floatJsonNumber(val, 64)
+	case float32:
+		return floatJsonNumber(float64(val), 32)
+	}
+	return v
+}
+
+func floatJsonNumber(f float64, bitSize int) interface{} {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return f
+	}
+	s := strconv.FormatFloat(f, 'g', -1, bitSize)
+	if !strings.ContainsAny(s, ".eE") {
+		s += ".0"
+	}
+	return json.Number(s)
 }

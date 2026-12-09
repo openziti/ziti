@@ -126,6 +126,14 @@ var AllPermissions = map[string]struct{}{
 	"posture-check.update": {},
 	"posture-check.delete": {},
 
+	// posture-provider permissions. create and update are equivalent to holding the provider's
+	// credentials, since they can direct them to any endpoint.
+	"posture-provider":        {},
+	"posture-provider.read":   {},
+	"posture-provider.create": {},
+	"posture-provider.update": {},
+	"posture-provider.delete": {},
+
 	// router permissions
 	"router":        {},
 	"router.read":   {},

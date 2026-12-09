@@ -150,6 +150,14 @@ enum ServicePolicyRelatedEntityType {
   RelatedPostureCheck = 3;
 }
 
+// PostureProviderEnforcement selects whether a failing check backed by the provider denies access
+// (Enforce) or is only reported (Observe). It is fail-closed at its zero value: an unset field means
+// enforce.
+enum PostureProviderEnforcement {
+  Enforce = 0;
+  Observe = 1;
+}
+
 message Cache {
   map<string, bytes> data = 1;
 }
@@ -159,6 +167,9 @@ message DataState {
   uint64 endIndex = 2;
   string timelineId = 3;
   map<string, Cache> caches = 4;
+  // modelFeatures names the RDM features the model was built with. A router that loads a persisted
+  // model whose set differs from its own requests a full sync.
+  repeated string modelFeatures = 5;
 
   enum Action {
     Create = 0;
@@ -236,6 +247,33 @@ message DataState {
     bool add = 4;
   }
 
+  // PostureProvider is the router's projection of a posture provider: enough to decide whether
+  // posture data from it is current. A generation is one poller's tenure, and posture data carries
+  // the generation it was written under. It never carries anything an adapter needs to reach the
+  // provider.
+  message PostureProvider {
+    string id = 1;
+    string name = 2;
+    bool enabled = 3;
+    PostureProviderEnforcement enforcement = 4;
+    uint32 generationFloor = 5; // the generation of the last disable; data from older generations is refused
+    repeated PostureProviderGenerationEnd generationEnds = 6;
+  }
+
+  // PostureProviderGenerationEnd records when a generation ended. Data from that generation fetched
+  // after it ended came from a superseded poller and is refused.
+  message PostureProviderGenerationEnd {
+    uint32 generation = 1;
+    int64 endedAt = 2; // unix nanoseconds
+  }
+
+  // PostureProviderChange adds identities to, or removes them from, a provider's mapped set.
+  message PostureProviderChange {
+    string providerId = 1;
+    repeated string identityIds = 2;
+    bool add = 3;
+  }
+
   message ChangeSet {
     uint64 index = 1;
     bool isSynthetic = 2;
@@ -260,6 +298,8 @@ message DataState {
       ConfigType configType = 17;
       Config config = 18;
       Router router = 19;
+      PostureProvider postureProvider = 20;
+      PostureProviderChange postureProviderChange = 21;
     }
   }
 

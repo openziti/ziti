@@ -45,6 +45,7 @@ const (
 	EntityTypeAuthenticators            = "authenticators"
 	EntityTypePostureChecks             = "postureChecks"
 	EntityTypePostureCheckTypes         = "postureCheckTypes"
+	EntityTypePostureProviders          = "postureProviders"
 	EdgeBucket                          = "edge"
 
 	FieldName           = "name"

@@ -19,7 +19,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/michaelquigley/pfxlog v1.0.0
 	github.com/openziti/channel/v5 v5.0.40
-	github.com/openziti/edge-api v0.36.1
+	github.com/openziti/edge-api v0.36.2-0.20261209015727-1c4c93d6ee6c
 	github.com/openziti/fablab v0.6.32
 	github.com/openziti/foundation/v2 v2.0.106
 	github.com/openziti/identity v1.0.145
