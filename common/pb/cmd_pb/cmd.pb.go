@@ -151,6 +151,7 @@ type ChangeContext struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Attributes    map[string]string      `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	RaftIndex     uint64                 `protobuf:"varint,2,opt,name=raftIndex,proto3" json:"raftIndex,omitempty"`
+	Timestamp     int64                  `protobuf:"varint,3,opt,name=timestamp,proto3" json:"timestamp,omitempty"` // unix nanoseconds; the time the command was encoded
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -195,6 +196,13 @@ func (x *ChangeContext) GetAttributes() map[string]string {
 func (x *ChangeContext) GetRaftIndex() uint64 {
 	if x != nil {
 		return x.RaftIndex
+	}
+	return 0
+}
+
+func (x *ChangeContext) GetTimestamp() int64 {
+	if x != nil {
+		return x.Timestamp
 	}
 	return 0
 }
@@ -1403,12 +1411,13 @@ var File_cmd_proto protoreflect.FileDescriptor
 
 const file_cmd_proto_rawDesc = "" +
 	"\n" +
-	"\tcmd.proto\x12\vziti.cmd.pb\"\xb8\x01\n" +
+	"\tcmd.proto\x12\vziti.cmd.pb\"\xd6\x01\n" +
 	"\rChangeContext\x12J\n" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2*.ziti.cmd.pb.ChangeContext.AttributesEntryR\n" +
 	"attributes\x12\x1c\n" +
-	"\traftIndex\x18\x02 \x01(\x04R\traftIndex\x1a=\n" +
+	"\traftIndex\x18\x02 \x01(\x04R\traftIndex\x12\x1c\n" +
+	"\ttimestamp\x18\x03 \x01(\x03R\ttimestamp\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"|\n" +

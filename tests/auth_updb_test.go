@@ -23,6 +23,7 @@ import (
 	"time"
 
 	edge_apis "github.com/openziti/sdk-golang/v2/edge-apis"
+	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/model"
 )
 
@@ -282,7 +283,7 @@ func Test_Authenticate_Updb_Lockout_Duration(t *testing.T) {
 
 		// Disable directly with a short duration to avoid a 60s wait from the policy's LockoutDurationMinutes.
 		// The re-enable mechanism only depends on DisabledUntil, not on how the lockout was triggered.
-		err := ctx.EdgeController.AppEnv.Managers.Identity.Disable(testUserIdentity.Id, 5*time.Second, nil)
+		err := ctx.EdgeController.AppEnv.Managers.Identity.Disable(testUserIdentity.Id, 5*time.Second, change.New())
 		ctx.Req.NoError(err)
 
 		identity, err := ctx.EdgeController.AppEnv.Managers.Identity.ReadByName(username)

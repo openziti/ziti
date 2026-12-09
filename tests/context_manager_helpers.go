@@ -18,6 +18,7 @@ package tests
 
 import (
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/controller/models"
@@ -31,19 +32,19 @@ type ManagerHelpers struct {
 
 // CreateAuthPolicy creates an auth policy via the manager. The policy's Id field is populated on success.
 func (m *ManagerHelpers) CreateAuthPolicy(policy *model.AuthPolicy) error {
-	return m.ctx.EdgeController.AppEnv.Managers.AuthPolicy.Create(policy, nil)
+	return m.ctx.EdgeController.AppEnv.Managers.AuthPolicy.Create(policy, change.New())
 }
 
 // CreateController seeds a controller entity in the cluster store. Non-HA test controllers do not
 // register themselves, so this is how a test populates the controller list returned by listControllers
 // and enrollment responses.
 func (m *ManagerHelpers) CreateController(controller *model.Controller) error {
-	return m.ctx.EdgeController.AppEnv.Managers.Controller.Create(controller, nil)
+	return m.ctx.EdgeController.AppEnv.Managers.Controller.Create(controller, change.New())
 }
 
 // CreateIdentity creates an identity via the manager. The identity's Id field is populated on success.
 func (m *ManagerHelpers) CreateIdentity(identity *model.Identity) error {
-	return m.ctx.EdgeController.AppEnv.Managers.Identity.Create(identity, nil)
+	return m.ctx.EdgeController.AppEnv.Managers.Identity.Create(identity, change.New())
 }
 
 // CreateUpdbAuthenticator creates a username/password authenticator for the given identity.
@@ -57,7 +58,7 @@ func (m *ManagerHelpers) CreateUpdbAuthenticator(identityId, username, password 
 			Password: password,
 		},
 	}
-	return m.ctx.EdgeController.AppEnv.Managers.Authenticator.Create(authenticator, nil)
+	return m.ctx.EdgeController.AppEnv.Managers.Authenticator.Create(authenticator, change.New())
 }
 
 // NewIdentityWithUpdb creates a non-admin identity with random credentials attached to the given

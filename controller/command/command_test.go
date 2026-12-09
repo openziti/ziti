@@ -82,3 +82,7 @@ func TestLocalDispatcherRequestDeadline(t *testing.T) {
 		req.True(cmd.applied)
 	})
 }
+
+func TestSyncSnapshotCommand_HasChangeContext(t *testing.T) {
+	require.NoError(t, CheckChangeContext(&SyncSnapshotCommand{}))
+}
