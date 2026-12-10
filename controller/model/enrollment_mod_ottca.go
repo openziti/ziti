@@ -20,6 +20,7 @@ import (
 	"crypto/x509"
 	"time"
 
+	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/ziti/v2/common/cert"
 	"github.com/openziti/ziti/v2/controller/apierror"
@@ -129,6 +130,17 @@ func (module *EnrollModuleOttCa) Process(ctx EnrollmentContext) (*EnrollmentResu
 	}
 
 	fingerprint := module.fingerprintGenerator.FromCert(peer)
+
+	isRevoked, err := module.env.GetManagers().Revocation.IsCertRevoked(fingerprint)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if isRevoked {
+		pfxlog.Logger().WithField("method", module.method).WithField("fingerprint", fingerprint).Error("enrollment failed, client certificate is revoked")
+		return nil, apierror.NewCertRevoked()
+	}
 
 	existing, _ := module.env.GetManagers().Authenticator.ReadByFingerprint(fingerprint)
 

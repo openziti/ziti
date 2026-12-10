@@ -17,9 +17,13 @@
 package edge
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"time"
 
+	"github.com/go-openapi/strfmt"
 	"github.com/openziti/edge-api/rest_management_api_client/revocation"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/ziti/v2/ziti/cmd/api"
@@ -28,7 +32,7 @@ import (
 )
 
 // newCreateRevocationCmd returns the parent "create revocation" command with
-// identity, api-session, and jti sub-commands.
+// identity, api-session, jti, and cert sub-commands.
 func newCreateRevocationCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "revocation",
@@ -39,6 +43,7 @@ func newCreateRevocationCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.AddCommand(newCreateRevocationIdentityCmd(out, errOut))
 	cmd.AddCommand(newCreateRevocationApiSessionCmd(out, errOut))
 	cmd.AddCommand(newCreateRevocationJtiCmd(out, errOut))
+	cmd.AddCommand(newCreateRevocationCertCmd(out, errOut))
 
 	return cmd
 }
@@ -54,7 +59,8 @@ func newCreateRevocationIdentityCmd(out io.Writer, errOut io.Writer) *cobra.Comm
 		RunE: func(cmd *cobra.Command, args []string) error {
 			options.Cmd = cmd
 			options.Args = args
-			return runCreateRevocation(&options, args[0], rest_model.RevocationTypeEnumIDENTITY)
+			revocationType := rest_model.RevocationTypeEnumIDENTITY
+			return runCreateRevocation(&options, &rest_model.RevocationCreate{ID: &args[0], Type: &revocationType})
 		},
 	}
 
@@ -73,7 +79,8 @@ func newCreateRevocationApiSessionCmd(out io.Writer, errOut io.Writer) *cobra.Co
 		RunE: func(cmd *cobra.Command, args []string) error {
 			options.Cmd = cmd
 			options.Args = args
-			return runCreateRevocation(&options, args[0], rest_model.RevocationTypeEnumAPISESSION)
+			revocationType := rest_model.RevocationTypeEnumAPISESSION
+			return runCreateRevocation(&options, &rest_model.RevocationCreate{ID: &args[0], Type: &revocationType})
 		},
 	}
 
@@ -92,7 +99,8 @@ func newCreateRevocationJtiCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			options.Cmd = cmd
 			options.Args = args
-			return runCreateRevocation(&options, args[0], rest_model.RevocationTypeEnumJTI)
+			revocationType := rest_model.RevocationTypeEnumJTI
+			return runCreateRevocation(&options, &rest_model.RevocationCreate{ID: &args[0], Type: &revocationType})
 		},
 	}
 
@@ -100,17 +108,95 @@ func newCreateRevocationJtiCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	return cmd
 }
 
-func runCreateRevocation(options *api.EntityOptions, id string, revocationType rest_model.RevocationTypeEnum) error {
+func newCreateRevocationCertCmd(out io.Writer, errOut io.Writer) *cobra.Command {
+	options := api.NewEntityOptions(out, errOut)
+
+	var pemFile string
+	var fingerprint string
+	var expiresAt string
+
+	cmd := &cobra.Command{
+		Use:   "cert (--pem <file> [--expires-at <time>] | --fingerprint <sha1> --expires-at <time>)",
+		Short: "revokes a certificate by its SHA-1 fingerprint",
+		Long: "Creates a revocation entry for a certificate. With --pem the controller computes the SHA-1 fingerprint and keeps the " +
+			"entry until the certificate expires, or until the --expires-at time when it is given. With --fingerprint the entry is kept " +
+			"until the --expires-at time. Give --expires-at a time after the certificate expires when an auth policy allows expired certificates.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			options.Cmd = cmd
+			options.Args = args
+
+			create, err := newCertRevocationCreate(pemFile, fingerprint, expiresAt)
+			if err != nil {
+				return err
+			}
+
+			return runCreateRevocation(&options, create)
+		},
+	}
+
+	cmd.Flags().StringVar(&pemFile, "pem", "", "path to a PEM file holding the one certificate to revoke")
+	cmd.Flags().StringVar(&fingerprint, "fingerprint", "", "SHA-1 fingerprint of the certificate to revoke, requires --expires-at")
+	cmd.Flags().StringVar(&expiresAt, "expires-at", "", "RFC 3339 time the revocation expires, e.g. 2030-01-02T15:04:05Z, required with --fingerprint and optional with --pem")
+
+	options.AddCommonFlags(cmd)
+	return cmd
+}
+
+// newCertRevocationCreate builds the create request for a certificate revocation from either the
+// PEM file at pemFile or a fingerprint and an RFC 3339 expiresAt time. The expiresAt time is
+// optional with pemFile.
+func newCertRevocationCreate(pemFile string, fingerprint string, expiresAt string) (*rest_model.RevocationCreate, error) {
+	revocationType := rest_model.RevocationTypeEnumCERTFP
+	create := &rest_model.RevocationCreate{
+		Type: &revocationType,
+	}
+
+	if pemFile == "" && fingerprint == "" {
+		return nil, errors.New("one of --pem or --fingerprint is required")
+	}
+
+	if pemFile != "" && fingerprint != "" {
+		return nil, errors.New("--pem and --fingerprint cannot be used together")
+	}
+
+	if expiresAt != "" {
+		expiresAtTime, err := time.Parse(time.RFC3339, expiresAt)
+		if err != nil {
+			return nil, fmt.Errorf("--expires-at must be an RFC 3339 time: %w", err)
+		}
+
+		create.ExpiresAt = strfmt.DateTime(expiresAtTime)
+	}
+
+	if pemFile != "" {
+		certPem, err := os.ReadFile(pemFile)
+		if err != nil {
+			return nil, fmt.Errorf("--pem must be a readable file: %w", err)
+		}
+
+		create.CertPem = string(certPem)
+
+		return create, nil
+	}
+
+	if expiresAt == "" {
+		return nil, errors.New("--expires-at is required with --fingerprint")
+	}
+
+	create.ID = &fingerprint
+
+	return create, nil
+}
+
+func runCreateRevocation(options *api.EntityOptions, create *rest_model.RevocationCreate) error {
 	managementClient, err := util.NewEdgeManagementClient(options)
 	if err != nil {
 		return err
 	}
 
 	params := revocation.NewCreateRevocationParams()
-	params.Revocation = &rest_model.RevocationCreate{
-		ID:   &id,
-		Type: &revocationType,
-	}
+	params.Revocation = create
 
 	resp, err := managementClient.Revocation.CreateRevocation(params, nil)
 	if err != nil {

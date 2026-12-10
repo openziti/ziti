@@ -230,4 +230,8 @@ const (
 	ClusterHasNoLeaderCode    string = "CLUSTER_NO_LEADER"
 	ClusterHasNoLeaderMessage string = "Cluster has no leader, unable to make model updates."
 	ClusterHasNoLeaderStatus  int    = http.StatusServiceUnavailable
+
+	CertRevokedCode    string = "CERTIFICATE_REVOKED"
+	CertRevokedMessage string = "The supplied certificate is revoked"
+	CertRevokedStatus  int    = http.StatusBadRequest
 )
