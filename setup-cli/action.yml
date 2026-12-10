@@ -86,7 +86,7 @@ runs:
         mkdir -p ziti-cli/bin
         if [[ ${{ runner.os }} == "Windows" ]]; then
           mkdir -p ziti-cli/bin
-          unzip -d 'ziti-cli\bin' ziti.bundle
+          "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf ziti.bundle -C 'ziti-cli\bin'
         else
           tar -xpf ziti.bundle -C ziti-cli/bin
         fi
