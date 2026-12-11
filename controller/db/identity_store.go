@@ -142,6 +142,10 @@ type IdentityStore interface {
 	LoadServiceConfigsByServiceAndType(tx *bbolt.Tx, identityId string, configTypes map[string]struct{}) map[string]map[string]map[string]interface{}
 	GetIdentityServicesCursorProvider(identityId string) ast.SetCursorProvider
 	GetExternalIdIndex() boltz.ReadIndex
+
+	// GetDisabledUntilIndex returns the index of identities by disabledUntil, which holds only
+	// identities with a timed disable. Its keys walk in time order.
+	GetDisabledUntilIndex() boltz.ValueReadIndex
 }
 
 func newIdentityStore(stores *stores) *identityStoreImpl {
@@ -174,6 +178,7 @@ type identityStoreImpl struct {
 	dialServicesCollection boltz.RefCountedLinkCollection
 	symbolExternalId       boltz.EntitySymbol
 	externalIdIndex        boltz.ReadIndex
+	disabledUntilIndex     boltz.ValueReadIndex
 }
 
 func (store *identityStoreImpl) GetRoleAttributesIndex() boltz.SetReadIndex {
@@ -182,6 +187,10 @@ func (store *identityStoreImpl) GetRoleAttributesIndex() boltz.SetReadIndex {
 
 func (store *identityStoreImpl) GetExternalIdIndex() boltz.ReadIndex {
 	return store.externalIdIndex
+}
+
+func (store *identityStoreImpl) GetDisabledUntilIndex() boltz.ValueReadIndex {
+	return store.disabledUntilIndex
 }
 
 func (store *identityStoreImpl) initializeLocal() {
@@ -208,6 +217,7 @@ func (store *identityStoreImpl) initializeLocal() {
 
 	store.AddSymbol(FieldIdentityIsAdmin, ast.NodeTypeBool)
 	store.AddSymbol(FieldIdentityIsDefaultAdmin, ast.NodeTypeBool)
+	store.disabledUntilIndex = store.AddValueIndex(store.AddSymbol(FieldIdentityDisabledUntil, ast.NodeTypeDatetime))
 
 	store.indexRoleAttributes.AddListener(store.rolesChanged)
 }

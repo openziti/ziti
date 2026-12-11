@@ -116,12 +116,7 @@ func (indexer *Indexer) addUniqueIndex(symbol EntitySymbol, nullable bool) ReadI
 }
 
 func (indexer *Indexer) AddSetIndex(symbol EntitySetSymbol) SetReadIndex {
-	index := &setIndex{
-		symbol:    symbol,
-		indexPath: indexer.getIndexPath(symbol),
-	}
-	indexer.constraints = append(indexer.constraints, index)
-	return index
+	return indexer.AddSetIndexWithTransform(symbol, nil)
 }
 
 // SetIndexValueTransform filters and/or rewrites a symbol value as the index is
@@ -145,9 +140,46 @@ type SetIndexValueTransform func(fieldType FieldType, value []byte) (include boo
 // symbol's values via transform. See SetIndexValueTransform.
 func (indexer *Indexer) AddSetIndexWithTransform(symbol EntitySetSymbol, transform SetIndexValueTransform) SetReadIndex {
 	index := &setIndex{
+		nonUniqueIndex: &nonUniqueIndex{
+			kind:      "set",
+			symbol:    symbol,
+			indexPath: indexer.getIndexPath(symbol),
+			transform: transform,
+			values: func(tx *bbolt.Tx, id []byte, f func(fieldType FieldType, value []byte)) {
+				rtSymbol := symbol.GetRuntimeSymbol()
+				for cursor := rtSymbol.OpenCursor(tx, id); cursor.IsValid(); cursor.Next() {
+					f(rtSymbol.Eval(tx, id))
+				}
+			},
+		},
+		setSymbol: symbol,
+	}
+	indexer.constraints = append(indexer.constraints, index)
+	return index
+}
+
+// AddValueIndex creates a non-unique index on a single-valued symbol: each key is a value, holding
+// the ids of the entities with that value. An entity whose value is unset or empty isn't indexed. Keys are the
+// stored value bytes, so a cursor over them follows the encoding's byte order; for a datetime that
+// is time order.
+func (indexer *Indexer) AddValueIndex(symbol EntitySymbol) ValueReadIndex {
+	return indexer.AddValueIndexWithTransform(symbol, nil)
+}
+
+// AddValueIndexWithTransform creates a value index, as AddValueIndex does, whose keys are derived
+// from the symbol's value via transform, which can also leave a value out. See
+// SetIndexValueTransform.
+func (indexer *Indexer) AddValueIndexWithTransform(symbol EntitySymbol, transform SetIndexValueTransform) ValueReadIndex {
+	index := &nonUniqueIndex{
+		kind:      "value",
 		symbol:    symbol,
 		indexPath: indexer.getIndexPath(symbol),
 		transform: transform,
+		values: func(tx *bbolt.Tx, id []byte, f func(fieldType FieldType, value []byte)) {
+			if fieldType, value := symbol.Eval(tx, id); len(value) > 0 {
+				f(fieldType, value)
+			}
+		},
 	}
 	indexer.constraints = append(indexer.constraints, index)
 	return index
@@ -295,6 +327,14 @@ type SetReadIndex interface {
 	OpenValueCursor(tx *bbolt.Tx, key []byte, forward bool) ast.SetCursor
 	OpenKeyCursor(tx *bbolt.Tx, forward bool) ast.SetCursor
 	AddListener(listener SetChangeListener)
+}
+
+// ValueReadIndex reads a value index, created with AddValueIndex: Read calls f with the id of each
+// entity holding key, ReadKeys calls f with each key, and OpenKeyCursor walks the keys in byte order.
+type ValueReadIndex interface {
+	Read(tx *bbolt.Tx, key []byte, f func(id []byte))
+	ReadKeys(tx *bbolt.Tx, f func(key []byte))
+	OpenKeyCursor(tx *bbolt.Tx, forward bool) ast.SetCursor
 }
 
 type Constraint interface {
@@ -457,24 +497,36 @@ func (index *uniqueIndex) CheckIntegrity(ctx MutateContext, fix bool, errorSink 
 	return nil
 }
 
-type setIndex struct {
-	symbol    EntitySetSymbol
+// nonUniqueIndex maps each value of a symbol to the ids of the entities holding it, listing an
+// entity's values with values. setIndex builds on it for set symbols; a value index, on a
+// single-valued symbol, is a nonUniqueIndex as it stands.
+type nonUniqueIndex struct {
+	kind      string
+	symbol    EntitySymbol
 	indexPath []string
 	listeners []SetChangeListener
 	transform SetIndexValueTransform
+	// values calls f with each of an entity's values for symbol, before any transform
+	values func(tx *bbolt.Tx, id []byte, f func(fieldType FieldType, value []byte))
+}
+
+// setIndex is a nonUniqueIndex on a set symbol, keyed by every element of each entity's set.
+type setIndex struct {
+	*nonUniqueIndex
+	setSymbol EntitySetSymbol
 }
 
 // applyTransform runs the index's value transform, if configured. When no
 // transform is set the value passes through unchanged and is always included.
-func (index *setIndex) applyTransform(fieldType FieldType, value []byte) (bool, FieldType, []byte) {
+func (index *nonUniqueIndex) applyTransform(fieldType FieldType, value []byte) (bool, FieldType, []byte) {
 	if index.transform == nil {
 		return true, fieldType, value
 	}
 	return index.transform(fieldType, value)
 }
 
-func (index *setIndex) Label() string {
-	return fmt.Sprintf("set index on %s.%s", index.symbol.GetStore().GetEntityType(), index.symbol.GetName())
+func (index *nonUniqueIndex) Label() string {
+	return fmt.Sprintf("%s index on %s.%s", index.kind, index.symbol.GetStore().GetEntityType(), index.symbol.GetName())
 }
 
 func (index *setIndex) AddListener(listener SetChangeListener) {
@@ -482,10 +534,10 @@ func (index *setIndex) AddListener(listener SetChangeListener) {
 }
 
 func (index *setIndex) GetSymbol() EntitySetSymbol {
-	return index.symbol
+	return index.setSymbol
 }
 
-func (index *setIndex) OpenValueCursor(tx *bbolt.Tx, key []byte, forward bool) ast.SetCursor {
+func (index *nonUniqueIndex) OpenValueCursor(tx *bbolt.Tx, key []byte, forward bool) ast.SetCursor {
 	indexBaseBucket := Path(tx, index.indexPath...)
 	if indexBaseBucket == nil {
 		return ast.OpenEmptyCursor(tx, forward)
@@ -501,7 +553,7 @@ func (index *setIndex) OpenValueCursor(tx *bbolt.Tx, key []byte, forward bool) a
 	return NewTypedReverseBoltCursor(cursor, TypeString)
 }
 
-func (index *setIndex) Read(tx *bbolt.Tx, key []byte, f func(val []byte)) {
+func (index *nonUniqueIndex) Read(tx *bbolt.Tx, key []byte, f func(val []byte)) {
 	indexBaseBucket := Path(tx, index.indexPath...)
 	if indexBaseBucket == nil {
 		return
@@ -517,7 +569,7 @@ func (index *setIndex) Read(tx *bbolt.Tx, key []byte, f func(val []byte)) {
 	}
 }
 
-func (index *setIndex) OpenKeyCursor(tx *bbolt.Tx, forward bool) ast.SetCursor {
+func (index *nonUniqueIndex) OpenKeyCursor(tx *bbolt.Tx, forward bool) ast.SetCursor {
 	indexBucket := Path(tx, index.indexPath...)
 	if indexBucket == nil {
 		return ast.OpenEmptyCursor(tx, forward)
@@ -526,7 +578,7 @@ func (index *setIndex) OpenKeyCursor(tx *bbolt.Tx, forward bool) ast.SetCursor {
 	return NewBoltCursor(cursor, forward)
 }
 
-func (index *setIndex) ReadKeys(tx *bbolt.Tx, f func(val []byte)) {
+func (index *nonUniqueIndex) ReadKeys(tx *bbolt.Tx, f func(val []byte)) {
 	indexBucket := Path(tx, index.indexPath...)
 	if indexBucket == nil {
 		return
@@ -537,19 +589,15 @@ func (index *setIndex) ReadKeys(tx *bbolt.Tx, f func(val []byte)) {
 	}
 }
 
-func (index *setIndex) visitCurrent(ctx *IndexingContext, f func(fieldType FieldType, value []byte)) {
-	rtSymbol := index.symbol.GetRuntimeSymbol()
-	cursor := rtSymbol.OpenCursor(ctx.Tx(), ctx.RowId)
-	for cursor.IsValid() {
-		fieldType, value := rtSymbol.Eval(ctx.Tx(), ctx.RowId)
+func (index *nonUniqueIndex) visitCurrent(ctx *IndexingContext, f func(fieldType FieldType, value []byte)) {
+	index.values(ctx.Tx(), ctx.RowId, func(fieldType FieldType, value []byte) {
 		if include, outType, outValue := index.applyTransform(fieldType, value); include {
 			f(outType, outValue)
 		}
-		cursor.Next()
-	}
+	})
 }
 
-func (index *setIndex) getCurrentValues(ctx *IndexingContext) []FieldTypeAndValue {
+func (index *nonUniqueIndex) getCurrentValues(ctx *IndexingContext) []FieldTypeAndValue {
 	var result []FieldTypeAndValue
 	index.visitCurrent(ctx, func(fieldType FieldType, value []byte) {
 		result = append(result, FieldTypeAndValue{
@@ -560,13 +608,13 @@ func (index *setIndex) getCurrentValues(ctx *IndexingContext) []FieldTypeAndValu
 	return result
 }
 
-func (index *setIndex) ProcessBeforeUpdate(ctx *IndexingContext) {
+func (index *nonUniqueIndex) ProcessBeforeUpdate(ctx *IndexingContext) {
 	if !ctx.ErrHolder.HasError() {
 		ctx.SetStates[index] = index.getCurrentValues(ctx)
 	}
 }
 
-func (index *setIndex) ProcessAfterUpdate(ctx *IndexingContext) {
+func (index *nonUniqueIndex) ProcessAfterUpdate(ctx *IndexingContext) {
 	if !ctx.ErrHolder.HasError() {
 		oldValues := ctx.SetStates[index]
 		newValues := index.getCurrentValues(ctx)
@@ -605,7 +653,7 @@ func (index *setIndex) ProcessAfterUpdate(ctx *IndexingContext) {
 	}
 }
 
-func (index *setIndex) ProcessBeforeDelete(ctx *IndexingContext) {
+func (index *nonUniqueIndex) ProcessBeforeDelete(ctx *IndexingContext) {
 	if !ctx.ErrHolder.HasError() {
 		values := index.getCurrentValues(ctx)
 		for _, val := range values {
@@ -618,14 +666,14 @@ func (index *setIndex) ProcessBeforeDelete(ctx *IndexingContext) {
 	}
 }
 
-func (index *setIndex) Initialize(tx *bbolt.Tx, errorHolder errorz.ErrorHolder) {
+func (index *nonUniqueIndex) Initialize(tx *bbolt.Tx, errorHolder errorz.ErrorHolder) {
 	if !errorHolder.HasError() {
 		bucket := GetOrCreatePath(tx, index.indexPath...)
 		errorHolder.SetError(bucket.Err)
 	}
 }
 
-func (index *setIndex) getIndexBucket(tx *bbolt.Tx, key []byte) *TypedBucket {
+func (index *nonUniqueIndex) getIndexBucket(tx *bbolt.Tx, key []byte) *TypedBucket {
 	indexBucket := Path(tx, index.indexPath...)
 	if indexBucket == nil {
 		return ErrBucket(errors.Errorf("bucket at %+v for index not created", index.indexPath))
@@ -633,7 +681,7 @@ func (index *setIndex) getIndexBucket(tx *bbolt.Tx, key []byte) *TypedBucket {
 	return indexBucket.GetOrCreateBucket(string(key))
 }
 
-func (index *setIndex) deleteIndexKey(tx *bbolt.Tx, key []byte) error {
+func (index *nonUniqueIndex) deleteIndexKey(tx *bbolt.Tx, key []byte) error {
 	indexBucket := Path(tx, index.indexPath...)
 	if indexBucket == nil {
 		return errors.Errorf("bucket at %+v for index not created", index.indexPath)
@@ -641,7 +689,7 @@ func (index *setIndex) deleteIndexKey(tx *bbolt.Tx, key []byte) error {
 	return indexBucket.DeleteBucket(key)
 }
 
-func (index *setIndex) CheckIntegrity(ctx MutateContext, fix bool, errorSink func(error, bool)) error {
+func (index *nonUniqueIndex) CheckIntegrity(ctx MutateContext, fix bool, errorSink func(error, bool)) error {
 	tx := ctx.Tx()
 	if indexBaseBucket := Path(tx, index.indexPath...); indexBaseBucket != nil {
 		var toDelete []string
@@ -664,18 +712,15 @@ func (index *setIndex) CheckIntegrity(ctx MutateContext, fix bool, errorSink fun
 							referenceCount--
 						}
 						errorSink(errors.Errorf("for index on %v.%v, val %v references id %v, which doesn't exist",
-							index.symbol.GetStore().GetEntityType(), index.GetSymbol().GetName(),
+							index.symbol.GetStore().GetEntityType(), index.symbol.GetName(),
 							string(key), string(id)), fix)
 					} else {
-						rtSymbol := index.symbol.GetRuntimeSymbol()
 						found := false
-						for setCursor := rtSymbol.OpenCursor(tx, id); setCursor.IsValid(); setCursor.Next() {
-							fieldType, value := rtSymbol.Eval(tx, id)
+						index.values(tx, id, func(fieldType FieldType, value []byte) {
 							if include, _, transformed := index.applyTransform(fieldType, value); include && bytes.Equal(transformed, key) {
 								found = true
-								break
 							}
-						}
+						})
 						if !found {
 							if fix {
 								if err := idsCursor.Delete(); err != nil {
@@ -684,7 +729,7 @@ func (index *setIndex) CheckIntegrity(ctx MutateContext, fix bool, errorSink fun
 								referenceCount--
 							}
 							errorSink(errors.Errorf("for index on %v.%v, val %v references id %v, which doesn't contain the value",
-								index.symbol.GetStore().GetEntityType(), index.GetSymbol().GetName(),
+								index.symbol.GetStore().GetEntityType(), index.symbol.GetName(),
 								string(key), string(id)), fix)
 						}
 					}
@@ -695,7 +740,7 @@ func (index *setIndex) CheckIntegrity(ctx MutateContext, fix bool, errorSink fun
 					}
 					if !hadRefs {
 						errorSink(errors.Errorf("for index on %s.%s, index value %s has no referenced values",
-							index.symbol.GetStore().GetEntityType(), index.GetSymbol().GetName(), string(key)), fix)
+							index.symbol.GetStore().GetEntityType(), index.symbol.GetName(), string(key)), fix)
 					}
 				}
 			} else {
@@ -715,29 +760,29 @@ func (index *setIndex) CheckIntegrity(ctx MutateContext, fix bool, errorSink fun
 
 	for idsCursor := index.symbol.GetStore().IterateValidIds(tx, ast.BoolNodeTrue); idsCursor.IsValid(); idsCursor.Next() {
 		id := idsCursor.Current()
-		entityBucket := index.symbol.GetStore().GetEntityBucket(tx, id)
-		setBucket := entityBucket.GetPath(index.symbol.GetPath()...)
-		if setBucket == nil {
-			continue
-		}
-		valuesCursor := setBucket.Cursor()
-		for val, _ := valuesCursor.First(); val != nil; val, _ = valuesCursor.Next() {
-			fieldType, value := GetTypeAndValue(val)
+		var err error
+		index.values(tx, id, func(fieldType FieldType, value []byte) {
+			if err != nil {
+				return
+			}
 			include, _, transformed := index.applyTransform(fieldType, value)
 			if !include {
-				continue
+				return
 			}
 			idxBucket := index.getIndexBucket(tx, transformed)
 			key := PrependFieldType(TypeString, id)
 			if !idxBucket.IsKeyPresent(key) {
 				if fix {
-					if err := idxBucket.Put(key, nil); err != nil {
-						return err
+					if err = idxBucket.Put(key, nil); err != nil {
+						return
 					}
 				}
 				errorSink(errors.Errorf("for index on %v.%v, id %v has val %v, but is not in the index",
-					index.symbol.GetStore().GetEntityType(), index.GetSymbol().GetName(), string(id), string(transformed)), fix)
+					index.symbol.GetStore().GetEntityType(), index.symbol.GetName(), string(id), string(transformed)), fix)
 			}
+		})
+		if err != nil {
+			return err
 		}
 	}
 

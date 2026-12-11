@@ -18,6 +18,7 @@ enum CommandType {
   DeleteRevocationsBatchType = 1008;
   CreateRevocationsBatchType = 1009;
   RemoveMfaForIdentityType = 1010;
+  EnableExpiredIdentitiesType = 1011;
 }
 
 message ChangeContext {
@@ -532,4 +533,13 @@ message UpdateServiceConfigsCmd {
   bool add = 2;
   repeated ServiceConfig serviceConfigs = 3;
   ChangeContext ctx = 4;
+}
+
+// EnableExpiredIdentitiesCmd clears the timed disable of each listed identity whose disabledUntil is
+// at or before asOf, the time the dispatching controller judged them expired. Every replica compares
+// against asOf, so all clear the same identities; one disabled again since keeps its new disable.
+message EnableExpiredIdentitiesCmd {
+  repeated string identityIds = 1;
+  google.protobuf.Timestamp asOf = 2;
+  ChangeContext ctx = 3;
 }

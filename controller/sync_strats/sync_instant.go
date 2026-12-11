@@ -1680,7 +1680,10 @@ func newIdentity(identityModel *db.Identity) *edge_ctrl_pb.DataState_Identity {
 		ServiceHostingCosts:       hostingCosts,
 		AppDataJson:               appDataJson,
 		ServiceConfigs:            serviceConfigsMap,
-		Disabled:                  identityModel.Disabled,
+		// the stored disable, not db.Identity.Disabled, which compares disabledUntil with the clock
+		// when loaded and would differ between controllers. IdentityDisableEnforcer clears a timed
+		// disable once it ends.
+		Disabled: identityModel.DisabledAt != nil,
 	}
 }
 

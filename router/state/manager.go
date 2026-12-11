@@ -1922,8 +1922,8 @@ func (sm *ManagerImpl) startConnectionVerification(resolution time.Duration) {
 	}
 }
 
-// CheckConnections iterates over tracked channels and closes connections with expired or invalid API session tokens.
-// This only inspections connections backed by JWTs. It will end connections that have no inspectable API Session.
+// CheckConnections closes each tracked channel whose API session is missing, has expired, or is refused by
+// ApiSessionDenial. Expiry is checked only for JWT-backed sessions.
 func (sm *ManagerImpl) CheckConnections() {
 	connections := sm.connectionTracker.GetChannels()
 	rdm := sm.routerDataModel.Load()
@@ -1946,12 +1946,6 @@ func (sm *ManagerImpl) CheckConnections() {
 					continue
 				}
 
-				// Revoked api-session (e.g. OIDC end-session): close the channel.
-				if rdm != nil && rdm.IsApiSessionRevoked(apiSession.Id) {
-					_ = ch.Close()
-					continue
-				}
-
 				if apiSession.Type == ApiSessionTokenJwt {
 					if apiSession.Claims == nil {
 						_ = ch.Close()
@@ -1964,14 +1958,11 @@ func (sm *ManagerImpl) CheckConnections() {
 						_ = ch.Close()
 						continue
 					}
+				}
 
-					// Revoked identity (e.g. disabled/deleted identity, or an
-					// identity-scoped revocation): close sessions issued before
-					// the revocation's cutoff.
-					if rdm != nil && rdm.IsIdentityRevoked(apiSession.IdentityId, apiSession.Claims.IssuedAt.AsTime()) {
-						_ = ch.Close()
-						continue
-					}
+				if ApiSessionDenial(rdm, apiSession) != "" {
+					_ = ch.Close()
+					continue
 				}
 			}
 		}

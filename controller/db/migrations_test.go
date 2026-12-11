@@ -49,6 +49,11 @@ func Test_NamedMigrationsRerunWithoutChange(t *testing.T) {
 	attr := eid.New()
 	identity := newIdentity(eid.New(), "")
 	ctx.NoError(boltztest.Create(ctx, identity))
+	timedDisable := newIdentity(eid.New(), "")
+	disabledAt := time.Now().UTC()
+	disabledUntil := disabledAt.Add(time.Hour)
+	timedDisable.DisabledAt, timedDisable.DisabledUntil = &disabledAt, &disabledUntil
+	ctx.NoError(boltztest.Create(ctx, timedDisable))
 	ctx.NoError(boltztest.Create(ctx, newEdgeService(eid.New(), attr)))
 	fabricService := newEdgeService(eid.New())
 	fabricService.IsFabricOnly = true
