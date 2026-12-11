@@ -56,6 +56,8 @@ type jwksServer struct {
 	requestCount int
 	listener     net.Listener
 	tlsCert      *tls.Certificate
+	release      chan struct{}
+	held         chan struct{}
 }
 
 func newJwksServer(certificates []*x509.Certificate) *jwksServer {
@@ -128,7 +130,42 @@ func (js *jwksServer) Stop() error {
 	return js.server.Close()
 }
 
-func (js *jwksServer) handleJWKS(w http.ResponseWriter, _ *http.Request) {
+// Hold makes JWKS requests wait for Release before they're answered. The returned channel
+// receives when a request starts waiting, unless it already holds a value.
+func (js *jwksServer) Hold() <-chan struct{} {
+	js.mutex.Lock()
+	defer js.mutex.Unlock()
+	js.release = make(chan struct{})
+	js.held = make(chan struct{}, 1)
+	return js.held
+}
+
+// Release answers the requests waiting since Hold, and stops holding new ones.
+func (js *jwksServer) Release() {
+	js.mutex.Lock()
+	defer js.mutex.Unlock()
+	if js.release != nil {
+		close(js.release)
+		js.release = nil
+	}
+}
+
+func (js *jwksServer) handleJWKS(w http.ResponseWriter, r *http.Request) {
+	js.mutex.Lock()
+	release, held := js.release, js.held
+	js.mutex.Unlock()
+	if release != nil {
+		select {
+		case held <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+	}
+
 	js.mutex.Lock()
 	defer js.mutex.Unlock()
 

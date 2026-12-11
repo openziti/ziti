@@ -131,3 +131,11 @@ func (request *ValidateControllerDialersResponse) GetContentType() int32 {
 func (request *ControllerDialerDetails) GetContentType() int32 {
 	return int32(ContentType_ValidateControllerDialersResultType)
 }
+
+func (request *UpdateTokenRequest) GetContentType() int32 {
+	return int32(ContentType_UpdateTokenRequestType)
+}
+
+func (request *UpdateTokenResponse) GetContentType() int32 {
+	return int32(ContentType_UpdateTokenResponseType)
+}

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/michaelquigley/pfxlog"
@@ -35,7 +36,6 @@ import (
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/handler_mgmt"
 	"github.com/openziti/ziti/v2/controller/network"
-	"github.com/openziti/ziti/v2/controller/permissions"
 	"github.com/openziti/ziti/v2/controller/response"
 	"github.com/openziti/ziti/v2/controller/rest_client"
 	"github.com/openziti/ziti/v2/controller/xmgmt"
@@ -78,7 +78,18 @@ func (factory *FabricManagementApiFactory) New(serverConfig *xweb.ServerConfig, 
 		return nil, err
 	}
 
-	managementApiHandler.bindHandler = handler_mgmt.NewBindHandler(factory.env, factory.network, factory.xmgmts)
+	callerCheckInterval := handler_mgmt.DefaultCallerCheckInterval
+	if val, ok := options["callerCheckInterval"]; ok && val != nil {
+		str, isString := val.(string)
+		interval, parseErr := time.ParseDuration(str)
+		if !isString || parseErr != nil || interval < handler_mgmt.MinCallerCheckInterval {
+			return nil, fmt.Errorf("callerCheckInterval for the %s binding must be a duration of at least %v, got %v",
+				FabricApiBinding, handler_mgmt.MinCallerCheckInterval, val)
+		}
+		callerCheckInterval = interval
+	}
+
+	managementApiHandler.bindHandler = handler_mgmt.NewBindHandler(factory.env, factory.network, factory.xmgmts, callerCheckInterval)
 
 	if factory.InitFunc != nil {
 		if err := factory.InitFunc(managementApiHandler); err != nil {
@@ -109,7 +120,7 @@ type FabricManagementApiHandler struct {
 	wsHandler    http.Handler
 	wsUrl        string
 	options      map[interface{}]interface{}
-	bindHandler  channel.BindHandler
+	bindHandler  *handler_mgmt.BindHandler
 	isDefault    bool
 	ae           *env.AppEnv
 	serverConfig *xweb.ServerConfig
@@ -151,6 +162,18 @@ func (self *FabricManagementApiHandler) IsDefault() bool {
 func (self *FabricManagementApiHandler) handleWebSocket(writer http.ResponseWriter, request *http.Request) {
 	log := pfxlog.Logger()
 	log.Debug("handling mgmt channel websocket upgrade")
+
+	rc, err := env.GetRequestContextFromHttpContext(request)
+	if err != nil {
+		env.WriteHttpError(writer, err)
+		return
+	}
+	source, err := handler_mgmt.NewCallerSource(self.ae, rc)
+	if err != nil {
+		env.WriteHttpError(writer, err)
+		return
+	}
+
 	upgrader := websocket.Upgrader{}
 	conn, err := upgrader.Upgrade(writer, request, nil)
 	if err != nil {
@@ -166,7 +189,7 @@ func (self *FabricManagementApiHandler) handleWebSocket(writer http.ResponseWrit
 	id := &identity.TokenId{Token: "mgmt"}
 	underlayFactory := websockets.NewUnderlayFactory(id, conn, certs)
 
-	_, err = channel.NewSingleChannel("mgmt", underlayFactory, self.bindHandler, nil)
+	_, err = channel.NewSingleChannel("mgmt", underlayFactory, self.bindHandler.ForConnection(source), nil)
 	if err != nil {
 		log.WithError(err).Error("unable to create channel over websocket")
 		return
@@ -214,11 +237,7 @@ func (self *FabricManagementApiHandler) WrapWsHandler(handler http.Handler) http
 
 		api.AddRequestContextToHttpContext(r, rc)
 
-		check := permissions.HasOneOf(permissions.IsAdmin(), permissions.HasEntityAccess())
-
-		// require admin or full ops access to access websocket APIs
-		rc.InitPermissionsContext(permissions.Management, permissions.Ops, "")
-		if !check.IsAllowed(rc) {
+		if !handler_mgmt.IsAdmitted(rc) {
 			rc.RespondWithApiError(errorz.NewUnauthorized())
 			return
 		}
