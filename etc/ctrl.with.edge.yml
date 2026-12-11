@@ -552,6 +552,10 @@ web:
       #   - fabric-management
       - binding: health-checks
       - binding: fabric
+        # options:
+          # callerCheckInterval (optional, default 30s, minimum 1s): how often a management channel connection rechecks
+          # that its caller's session, identity and permissions still authorize it, closing the connection when not.
+          # callerCheckInterval: 30s
       - binding: edge-management
       - binding: edge-client
       - binding: edge-oidc

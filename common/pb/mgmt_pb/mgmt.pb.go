@@ -87,6 +87,9 @@ const (
 	ContentType_ValidateStaleLinksRequestType                  ContentType = 10125
 	ContentType_ValidateStaleLinksResponseType                 ContentType = 10126
 	ContentType_ValidateStaleLinksResultType                   ContentType = 10127
+	// Connection authorization. 10128-10134 are reserved for change sets.
+	ContentType_UpdateTokenRequestType  ContentType = 10135
+	ContentType_UpdateTokenResponseType ContentType = 10136
 )
 
 // Enum value maps for ContentType.
@@ -147,6 +150,8 @@ var (
 		10125: "ValidateStaleLinksRequestType",
 		10126: "ValidateStaleLinksResponseType",
 		10127: "ValidateStaleLinksResultType",
+		10135: "UpdateTokenRequestType",
+		10136: "UpdateTokenResponseType",
 	}
 	ContentType_value = map[string]int32{
 		"Zero":                                           0,
@@ -204,6 +209,8 @@ var (
 		"ValidateStaleLinksRequestType":                  10125,
 		"ValidateStaleLinksResponseType":                 10126,
 		"ValidateStaleLinksResultType":                   10127,
+		"UpdateTokenRequestType":                         10135,
+		"UpdateTokenResponseType":                        10136,
 	}
 )
 
@@ -3480,6 +3487,108 @@ func (x *ControllerDialerDetails) GetErrors() []string {
 	return nil
 }
 
+// UpdateTokenRequest replaces the bearer tokens an OIDC authenticated management channel connection
+// is authorized with, as an HTTP request would carry them in its Authorization headers. The access
+// token must belong to the same identity and API session as the connection's. The connection closes
+// when its access token expires, so a client holding a connection that long sends refreshed tokens
+// before then. A refused update is answered and closes the connection, as does an update on a
+// connection authorized with a legacy session.
+type UpdateTokenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tokens        []string               `protobuf:"bytes,1,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateTokenRequest) Reset() {
+	*x = UpdateTokenRequest{}
+	mi := &file_mgmt_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateTokenRequest) ProtoMessage() {}
+
+func (x *UpdateTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateTokenRequest.ProtoReflect.Descriptor instead.
+func (*UpdateTokenRequest) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *UpdateTokenRequest) GetTokens() []string {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
+}
+
+type UpdateTokenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateTokenResponse) Reset() {
+	*x = UpdateTokenResponse{}
+	mi := &file_mgmt_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateTokenResponse) ProtoMessage() {}
+
+func (x *UpdateTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateTokenResponse.ProtoReflect.Descriptor instead.
+func (*UpdateTokenResponse) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *UpdateTokenResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *UpdateTokenResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 type StreamMetricsRequest_MetricMatcher struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NameRegex     string                 `protobuf:"bytes,1,opt,name=nameRegex,proto3" json:"nameRegex,omitempty"`
@@ -3490,7 +3599,7 @@ type StreamMetricsRequest_MetricMatcher struct {
 
 func (x *StreamMetricsRequest_MetricMatcher) Reset() {
 	*x = StreamMetricsRequest_MetricMatcher{}
-	mi := &file_mgmt_proto_msgTypes[43]
+	mi := &file_mgmt_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3502,7 +3611,7 @@ func (x *StreamMetricsRequest_MetricMatcher) String() string {
 func (*StreamMetricsRequest_MetricMatcher) ProtoMessage() {}
 
 func (x *StreamMetricsRequest_MetricMatcher) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[43]
+	mi := &file_mgmt_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3544,7 +3653,7 @@ type StreamMetricsEvent_IntervalMetric struct {
 
 func (x *StreamMetricsEvent_IntervalMetric) Reset() {
 	*x = StreamMetricsEvent_IntervalMetric{}
-	mi := &file_mgmt_proto_msgTypes[47]
+	mi := &file_mgmt_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3556,7 +3665,7 @@ func (x *StreamMetricsEvent_IntervalMetric) String() string {
 func (*StreamMetricsEvent_IntervalMetric) ProtoMessage() {}
 
 func (x *StreamMetricsEvent_IntervalMetric) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[47]
+	mi := &file_mgmt_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3611,7 +3720,7 @@ type InspectResponse_InspectValue struct {
 
 func (x *InspectResponse_InspectValue) Reset() {
 	*x = InspectResponse_InspectValue{}
-	mi := &file_mgmt_proto_msgTypes[50]
+	mi := &file_mgmt_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3623,7 +3732,7 @@ func (x *InspectResponse_InspectValue) String() string {
 func (*InspectResponse_InspectValue) ProtoMessage() {}
 
 func (x *InspectResponse_InspectValue) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[50]
+	mi := &file_mgmt_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3932,7 +4041,12 @@ const file_mgmt_proto_rawDesc = "" +
 	"\vcomponentId\x18\x01 \x01(\tR\vcomponentId\x12$\n" +
 	"\rcomponentName\x18\x02 \x01(\tR\rcomponentName\x12(\n" +
 	"\x0fvalidateSuccess\x18\x03 \x01(\bR\x0fvalidateSuccess\x12\x16\n" +
-	"\x06errors\x18\x04 \x03(\tR\x06errors*\xe1\x0f\n" +
+	"\x06errors\x18\x04 \x03(\tR\x06errors\",\n" +
+	"\x12UpdateTokenRequest\x12\x16\n" +
+	"\x06tokens\x18\x01 \x03(\tR\x06tokens\"I\n" +
+	"\x13UpdateTokenResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage*\x9c\x10\n" +
 	"\vContentType\x12\b\n" +
 	"\x04Zero\x10\x00\x12\x1c\n" +
 	"\x17StreamEventsRequestType\x10\xb8N\x12\x1a\n" +
@@ -3988,7 +4102,9 @@ const file_mgmt_proto_rawDesc = "" +
 	"#ValidateControllerDialersResultType\x10\x8cO\x12\"\n" +
 	"\x1dValidateStaleLinksRequestType\x10\x8dO\x12#\n" +
 	"\x1eValidateStaleLinksResponseType\x10\x8eO\x12!\n" +
-	"\x1cValidateStaleLinksResultType\x10\x8fO*S\n" +
+	"\x1cValidateStaleLinksResultType\x10\x8fO\x12\x1b\n" +
+	"\x16UpdateTokenRequestType\x10\x97O\x12\x1c\n" +
+	"\x17UpdateTokenResponseType\x10\x98O*S\n" +
 	"\x06Header\x12\x0e\n" +
 	"\n" +
 	"NoneHeader\x10\x00\x12\x13\n" +
@@ -4037,7 +4153,7 @@ func file_mgmt_proto_rawDescGZIP() []byte {
 }
 
 var file_mgmt_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_mgmt_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
+var file_mgmt_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
 var file_mgmt_proto_goTypes = []any{
 	(ContentType)(0),                                   // 0: ziti.mgmt_pb.ContentType
 	(Header)(0),                                        // 1: ziti.mgmt_pb.Header
@@ -4090,30 +4206,32 @@ var file_mgmt_proto_goTypes = []any{
 	(*ValidateControllerDialersRequest)(nil),           // 48: ziti.mgmt_pb.ValidateControllerDialersRequest
 	(*ValidateControllerDialersResponse)(nil),          // 49: ziti.mgmt_pb.ValidateControllerDialersResponse
 	(*ControllerDialerDetails)(nil),                    // 50: ziti.mgmt_pb.ControllerDialerDetails
-	(*StreamMetricsRequest_MetricMatcher)(nil),         // 51: ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
-	nil, // 52: ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
-	nil, // 53: ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
-	nil, // 54: ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
-	(*StreamMetricsEvent_IntervalMetric)(nil), // 55: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
-	nil,                                  // 56: ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
-	nil,                                  // 57: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
-	(*InspectResponse_InspectValue)(nil), // 58: ziti.mgmt_pb.InspectResponse.InspectValue
-	nil,                                  // 59: ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
-	nil,                                  // 60: ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
-	(*timestamppb.Timestamp)(nil),        // 61: google.protobuf.Timestamp
+	(*UpdateTokenRequest)(nil),                         // 51: ziti.mgmt_pb.UpdateTokenRequest
+	(*UpdateTokenResponse)(nil),                        // 52: ziti.mgmt_pb.UpdateTokenResponse
+	(*StreamMetricsRequest_MetricMatcher)(nil),         // 53: ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
+	nil, // 54: ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
+	nil, // 55: ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
+	nil, // 56: ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
+	(*StreamMetricsEvent_IntervalMetric)(nil), // 57: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
+	nil,                                  // 58: ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
+	nil,                                  // 59: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
+	(*InspectResponse_InspectValue)(nil), // 60: ziti.mgmt_pb.InspectResponse.InspectValue
+	nil,                                  // 61: ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
+	nil,                                  // 62: ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
+	(*timestamppb.Timestamp)(nil),        // 63: google.protobuf.Timestamp
 }
 var file_mgmt_proto_depIdxs = []int32{
-	51, // 0: ziti.mgmt_pb.StreamMetricsRequest.matchers:type_name -> ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
-	61, // 1: ziti.mgmt_pb.StreamMetricsEvent.timestamp:type_name -> google.protobuf.Timestamp
-	52, // 2: ziti.mgmt_pb.StreamMetricsEvent.tags:type_name -> ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
-	53, // 3: ziti.mgmt_pb.StreamMetricsEvent.intMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
-	54, // 4: ziti.mgmt_pb.StreamMetricsEvent.floatMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
-	55, // 5: ziti.mgmt_pb.StreamMetricsEvent.intervalMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
-	56, // 6: ziti.mgmt_pb.StreamMetricsEvent.metricGroup:type_name -> ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
+	53, // 0: ziti.mgmt_pb.StreamMetricsRequest.matchers:type_name -> ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
+	63, // 1: ziti.mgmt_pb.StreamMetricsEvent.timestamp:type_name -> google.protobuf.Timestamp
+	54, // 2: ziti.mgmt_pb.StreamMetricsEvent.tags:type_name -> ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
+	55, // 3: ziti.mgmt_pb.StreamMetricsEvent.intMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
+	56, // 4: ziti.mgmt_pb.StreamMetricsEvent.floatMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
+	57, // 5: ziti.mgmt_pb.StreamMetricsEvent.intervalMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
+	58, // 6: ziti.mgmt_pb.StreamMetricsEvent.metricGroup:type_name -> ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
 	2,  // 7: ziti.mgmt_pb.StreamCircuitsEvent.eventType:type_name -> ziti.mgmt_pb.StreamCircuitEventType
 	10, // 8: ziti.mgmt_pb.StreamCircuitsEvent.path:type_name -> ziti.mgmt_pb.Path
 	3,  // 9: ziti.mgmt_pb.StreamTracesRequest.filterType:type_name -> ziti.mgmt_pb.TraceFilterType
-	58, // 10: ziti.mgmt_pb.InspectResponse.values:type_name -> ziti.mgmt_pb.InspectResponse.InspectValue
+	60, // 10: ziti.mgmt_pb.InspectResponse.values:type_name -> ziti.mgmt_pb.InspectResponse.InspectValue
 	16, // 11: ziti.mgmt_pb.RaftMemberListResponse.members:type_name -> ziti.mgmt_pb.RaftMember
 	4,  // 12: ziti.mgmt_pb.TerminatorDetail.state:type_name -> ziti.mgmt_pb.TerminatorState
 	25, // 13: ziti.mgmt_pb.RouterLinkDetails.linkDetails:type_name -> ziti.mgmt_pb.RouterLinkDetail
@@ -4126,11 +4244,11 @@ var file_mgmt_proto_depIdxs = []int32{
 	4,  // 20: ziti.mgmt_pb.RouterSdkTerminatorDetail.ctrlState:type_name -> ziti.mgmt_pb.TerminatorState
 	36, // 21: ziti.mgmt_pb.RouterErtTerminatorsDetails.details:type_name -> ziti.mgmt_pb.RouterErtTerminatorDetail
 	4,  // 22: ziti.mgmt_pb.RouterErtTerminatorDetail.ctrlState:type_name -> ziti.mgmt_pb.TerminatorState
-	59, // 23: ziti.mgmt_pb.RouterCircuitDetails.details:type_name -> ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
-	60, // 24: ziti.mgmt_pb.RouterCircuitDetail.destinations:type_name -> ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
-	61, // 25: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalStartUTC:type_name -> google.protobuf.Timestamp
-	61, // 26: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalEndUTC:type_name -> google.protobuf.Timestamp
-	57, // 27: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.values:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
+	61, // 23: ziti.mgmt_pb.RouterCircuitDetails.details:type_name -> ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
+	62, // 24: ziti.mgmt_pb.RouterCircuitDetail.destinations:type_name -> ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
+	63, // 25: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalStartUTC:type_name -> google.protobuf.Timestamp
+	63, // 26: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalEndUTC:type_name -> google.protobuf.Timestamp
+	59, // 27: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.values:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
 	47, // 28: ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry.value:type_name -> ziti.mgmt_pb.RouterCircuitDetail
 	29, // [29:29] is the sub-list for method output_type
 	29, // [29:29] is the sub-list for method input_type
@@ -4151,7 +4269,7 @@ func file_mgmt_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mgmt_proto_rawDesc), len(file_mgmt_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   53,
+			NumMessages:   55,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -17,6 +17,8 @@
 package handler_mgmt
 
 import (
+	"time"
+
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/foundation/v2/concurrenz"
 	"github.com/openziti/ziti/v2/common/trace"
@@ -25,18 +27,30 @@ import (
 	"github.com/openziti/ziti/v2/controller/xmgmt"
 )
 
+// BindHandler binds the management channel handlers every connection shares. ForConnection adds a
+// connection's own handlers.
 type BindHandler struct {
-	env     *env.AppEnv
-	network *network.Network
-	xmgmts  *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt]
+	env                 *env.AppEnv
+	network             *network.Network
+	xmgmts              *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt]
+	callerCheckInterval time.Duration
 }
 
-func NewBindHandler(env *env.AppEnv, network *network.Network, xmgmts *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt]) channel.BindHandler {
+// NewBindHandler returns a BindHandler whose connections recheck their caller every
+// callerCheckInterval.
+func NewBindHandler(env *env.AppEnv, network *network.Network, xmgmts *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt], callerCheckInterval time.Duration) *BindHandler {
 	return &BindHandler{
-		env:     env,
-		network: network,
-		xmgmts:  xmgmts,
+		env:                 env,
+		network:             network,
+		xmgmts:              xmgmts,
+		callerCheckInterval: callerCheckInterval,
 	}
+}
+
+// ForConnection returns the bind handler for one connection: the shared handlers, plus those that
+// keep the connection authorized as source's caller, closing it when the caller no longer is.
+func (bindHandler *BindHandler) ForConnection(source *CallerSource) channel.BindHandler {
+	return channel.BindHandlers(bindHandler, newCallerCheck(source, bindHandler.callerCheckInterval))
 }
 
 func (bindHandler *BindHandler) BindChannel(binding channel.Binding) error {
