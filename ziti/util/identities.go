@@ -182,8 +182,18 @@ func (self *RestClientEdgeIdentity) NewClient(timeout time.Duration, verbose boo
 	return self.NewClientByTerminator(timeout, verbose, "")
 }
 
+// terminator returns the identity hosting the addressable terminator the controller is reached
+// through, from the user part of the identity's URL, or "" if the URL has none.
+func (self *RestClientEdgeIdentity) terminator() string {
+	u, err := url.Parse(self.Url)
+	if err != nil || u.User == nil {
+		return ""
+	}
+	return u.User.Username()
+}
+
 func (self *RestClientEdgeIdentity) getHttpTransport(log *log.Logger, verbose bool, terminator string) (*http.Transport, error) {
-	if ztFromEnv, ztFromEnvErr := ZitifiedTransportFromEnv(""); ztFromEnvErr != nil {
+	if ztFromEnv, ztFromEnvErr := ZitifiedTransportFromEnv(terminator); ztFromEnvErr != nil {
 		return &http.Transport{}, ztFromEnvErr
 	} else {
 		if ztFromEnv != nil {
@@ -215,7 +225,13 @@ func (self *RestClientEdgeIdentity) getHttpTransport(log *log.Logger, verbose bo
 	return &http.Transport{}, nil
 }
 
+// NewClientByTerminator returns a REST client for the controller that dials terminator, the identity
+// hosting an addressable terminator. An empty terminator means the one in the user part of the
+// identity's URL, which is where a login through an addressable terminator records it.
 func (self *RestClientEdgeIdentity) NewClientByTerminator(timeout time.Duration, verbose bool, terminator string) (*resty.Client, error) {
+	if terminator == "" {
+		terminator = self.terminator()
+	}
 	client := NewClient()
 	transport, err := self.getHttpTransport(client.Log, verbose, terminator)
 	if err != nil {
