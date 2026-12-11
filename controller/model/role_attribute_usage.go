@@ -109,6 +109,15 @@ func sourcesFor(env Env, kind RoleAttributeKind) []roleAttributeSource {
 	return nil
 }
 
+// Sources returns the sources QueryRoleAttributeUsage reports for kind, or nil for an unknown kind.
+func (kind RoleAttributeKind) Sources(env Env) []RoleAttributeSource {
+	var result []RoleAttributeSource
+	for _, src := range sourcesFor(env, kind) {
+		result = append(result, src.name)
+	}
+	return result
+}
+
 // QueryRoleAttributeUsage returns the set of distinct role-attribute values
 // that appear on any of the sources for kind, along with per-source counts
 // (and optionally the backing entity ids when includeIds is true). The
