@@ -85,7 +85,11 @@ enum ContentType {
   ValidateStaleLinksResponseType = 10126;
   ValidateStaleLinksResultType = 10127;
 
-  // next id 10128
+  // Connection authorization. 10128-10134 are reserved for change sets.
+  UpdateTokenRequestType = 10135;
+  UpdateTokenResponseType = 10136;
+
+  // next id 10137
 }
 
 enum Header {
@@ -469,4 +473,19 @@ message ControllerDialerDetails {
   string componentName = 2;
   bool validateSuccess = 3;
   repeated string errors = 4;
+}
+
+// UpdateTokenRequest replaces the bearer tokens an OIDC authenticated management channel connection
+// is authorized with, as an HTTP request would carry them in its Authorization headers. The access
+// token must belong to the same identity and API session as the connection's. The connection closes
+// when its access token expires, so a client holding a connection that long sends refreshed tokens
+// before then. A refused update is answered and closes the connection, as does an update on a
+// connection authorized with a legacy session.
+message UpdateTokenRequest {
+  repeated string tokens = 1;
+}
+
+message UpdateTokenResponse {
+  bool success = 1;
+  string message = 2;
 }

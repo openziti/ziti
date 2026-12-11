@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [Management Channel Authorization Follows the Caller](#management-channel-authorization-follows-the-caller) - Management channel websockets close when their OIDC access token expires or their caller loses access, and the CLI keeps long-running streams open by sending refreshed tokens
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -858,6 +859,29 @@ certificates can be added to an existing PKI without replacing it. Anything that
 quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
+
+## Management Channel Authorization Follows the Caller
+
+The management channel websocket (`/fabric/v1/ws-api`, used by `ziti fabric stream`, `ziti fabric validate`
+and similar commands) was authorized once, when the connection opened. A connection stayed open after its
+OIDC access token expired, and after its API session was revoked or its identity disabled, deleted or
+stripped of admin and ops access.
+
+The controller now keeps checking:
+
+* An OIDC authorized connection closes when its access token expires.
+* The controller rechecks each connection's caller every 30 seconds, the way it checks an HTTP request,
+  and closes the connection once the caller is no longer authorized. The `fabric` API binding's
+  `callerCheckInterval` option sets the interval (minimum `1s`).
+
+A client keeps an OIDC authorized connection open past its token's expiry by sending the refreshed access
+token in an `UpdateTokenRequest` on the connection. The token must belong to the connection's identity
+and API session; a refused update is answered and closes the connection. The `ziti` CLI does this on its
+own, refreshing its session before the token expires.
+
+**An older `ziti` CLI, or any other client that doesn't send token updates, will see an OIDC authorized
+management channel close when its access token expires**, which is 30 minutes after login by default.
+Connections authorized with a legacy session aren't affected by token expiry.
 
 ## Current Beta Features
 

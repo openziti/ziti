@@ -105,3 +105,11 @@ var WildcardOidcServer = ConfigSet{
 	Name:       "wildcard-oidc-server",
 	CtrlConfig: "testdata/configs/wildcard-oidc-server/ctrl.yml",
 }
+
+// MgmtCallerCheck is a controller-only config set identical to default-ats/ctrl.yml except the
+// fabric binding sets callerCheckInterval to 1s, so management channel connections recheck their
+// caller within a test's timeouts.
+var MgmtCallerCheck = ConfigSet{
+	Name:       "mgmt-caller-check",
+	CtrlConfig: "testdata/configs/mgmt-caller-check/ctrl.yml",
+}

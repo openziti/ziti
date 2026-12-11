@@ -17,6 +17,7 @@ import (
 
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/edge-api/rest_management_api_client"
 	"github.com/openziti/identity"
 	edge_apis "github.com/openziti/sdk-golang/v2/edge-apis"
@@ -98,6 +99,9 @@ type RestClientEdgeIdentity struct {
 	ReadOnly      bool                             `json:"readOnly"`
 	NetworkIdFile string                           `json:"networkId"`
 	ApiSession    *edge_apis.ApiSessionJsonWrapper `json:"apiSession"`
+
+	// configKey is the CLI config entry the identity was loaded from, empty if it wasn't.
+	configKey string
 }
 
 func (self *RestClientEdgeIdentity) IsReadOnly() bool {
@@ -263,19 +267,32 @@ const oidcTokenLeeway = 30 * time.Second
 // will expire within oidcTokenLeeway). Non-OIDC sessions always report false. An unreadable token is
 // treated as expired so the caller refreshes rather than sending a token it cannot validate.
 func OidcAccessTokenExpired(sess edge_apis.ApiSession) bool {
+	if _, ok := sess.(*edge_apis.ApiSessionOidc); !ok {
+		return false
+	}
+	expiresAt, ok := OidcAccessTokenExpiry(sess)
+	if !ok {
+		return true
+	}
+	return time.Now().Add(oidcTokenLeeway).After(expiresAt)
+}
+
+// OidcAccessTokenExpiry returns when sess's OIDC access token expires. It returns false for a
+// session that isn't OIDC or whose access token's expiry can't be read.
+func OidcAccessTokenExpiry(sess edge_apis.ApiSession) (time.Time, bool) {
 	oidcSess, ok := sess.(*edge_apis.ApiSessionOidc)
 	if !ok {
-		return false
+		return time.Time{}, false
 	}
 	claims, err := oidcSess.GetAccessClaims()
 	if err != nil {
-		return true
+		return time.Time{}, false
 	}
 	exp, err := claims.GetExpirationTime()
 	if err != nil || exp == nil {
-		return true
+		return time.Time{}, false
 	}
-	return time.Now().Add(oidcTokenLeeway).After(exp.Time)
+	return exp.Time, true
 }
 
 // OidcRefreshTokenValid reports whether sess carries an OIDC refresh token that is present and not
@@ -323,31 +340,86 @@ func (self *RestClientEdgeIdentity) refreshOidcTokenIfExpired() (bool, error) {
 		return false, errors.New("the cached access token has expired and the refresh token can no longer be used to re-authenticate, please login again")
 	}
 
+	_, _ = fmt.Fprintln(os.Stderr, "Access token has expired, refreshing it using the cached refresh token...")
+
+	refreshed, err := self.refreshOidcSession(self.ApiSession.ApiSession)
+	if err != nil {
+		return false, errors.Wrap(err, "failed to refresh the access token using the cached refresh token, please login again")
+	}
+
+	self.ApiSession = &edge_apis.ApiSessionJsonWrapper{ApiSession: refreshed}
+	_, _ = fmt.Fprintln(os.Stderr, "Successfully refreshed the access token")
+	return true, nil
+}
+
+// RefreshOidcSession exchanges session's refresh token for a new OIDC session, whether or not its
+// access token has expired, and saves the new session to the CLI config entry the identity was
+// loaded from, unless another login has since replaced that entry's session. session is the
+// identity's session or one an earlier call returned; the identity itself isn't changed, so this
+// is safe to call while the identity is in use.
+func (self *RestClientEdgeIdentity) RefreshOidcSession(session edge_apis.ApiSession) (edge_apis.ApiSession, error) {
+	refreshed, err := self.refreshOidcSession(session)
+	if err != nil {
+		return nil, err
+	}
+	if err = self.saveRefreshedOidcSession(session, refreshed); err != nil {
+		pfxlog.Logger().WithError(err).Warn("could not save the refreshed access token to the CLI config")
+	}
+	return refreshed, nil
+}
+
+// refreshOidcSession exchanges session's refresh token for a new OIDC session.
+func (self *RestClientEdgeIdentity) refreshOidcSession(session edge_apis.ApiSession) (edge_apis.ApiSession, error) {
 	ctrlUrl, err := url.Parse(self.Url)
 	if err != nil {
-		return false, errors.Wrapf(err, "could not parse controller url %v while refreshing token", self.Url)
+		return nil, errors.Wrapf(err, "could not parse controller url %v while refreshing token", self.Url)
 	}
 
 	tlsClientConfig, err := self.NewTlsClientConfig()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-
-	_, _ = fmt.Fprintln(os.Stderr, "Access token has expired, refreshing it using the cached refresh token...")
 
 	mgmtClient := edge_apis.NewManagementApiClientWithConfig(&edge_apis.ApiClientConfig{
 		ApiUrls:    []*url.URL{ctrlUrl},
 		CaPool:     tlsClientConfig.RootCAs,
 		Components: newComponentsWithTls(tlsClientConfig),
 	})
-	refreshed, refreshErr := mgmtClient.AuthenticateWithPreviousSession(&edge_apis.EmptyCredentials{}, self.ApiSession.ApiSession)
-	if refreshErr != nil || refreshed == nil {
-		return false, errors.Wrap(refreshErr, "failed to refresh the access token using the cached refresh token, please login again")
+	refreshed, err := mgmtClient.AuthenticateWithPreviousSession(&edge_apis.EmptyCredentials{}, session)
+	if err != nil {
+		return nil, err
 	}
+	if refreshed == nil {
+		return nil, errors.New("the controller returned no session")
+	}
+	return refreshed, nil
+}
 
-	self.ApiSession = &edge_apis.ApiSessionJsonWrapper{ApiSession: refreshed}
-	_, _ = fmt.Fprintln(os.Stderr, "Successfully refreshed the access token")
-	return true, nil
+// saveRefreshedOidcSession replaces previous with refreshed in the CLI config entry the identity
+// was loaded from. It leaves the config alone when the entry no longer holds previous.
+func (self *RestClientEdgeIdentity) saveRefreshedOidcSession(previous, refreshed edge_apis.ApiSession) error {
+	if self.configKey == "" {
+		return nil
+	}
+	config, _, err := LoadRestClientConfig()
+	if err != nil {
+		return err
+	}
+	entry := config.EdgeIdentities[self.configKey]
+	if entry == nil || entry.ApiSession == nil || oidcRefreshToken(entry.ApiSession.ApiSession) != oidcRefreshToken(previous) {
+		return nil
+	}
+	entry.ApiSession = &edge_apis.ApiSessionJsonWrapper{ApiSession: refreshed}
+	return PersistRestClientConfig(config)
+}
+
+// oidcRefreshToken returns sess's refresh token, or "" if it has none.
+func oidcRefreshToken(sess edge_apis.ApiSession) string {
+	oidcSess, ok := sess.(*edge_apis.ApiSessionOidc)
+	if !ok || oidcSess.OidcTokens == nil {
+		return ""
+	}
+	return oidcSess.OidcTokens.RefreshToken
 }
 
 func (self *RestClientEdgeIdentity) GetBaseUrlForApi(api API) (string, error) {
@@ -528,6 +600,8 @@ func LoadSelectedIdentity() (RestClientIdentity, error) {
 				return nil, errors.Errorf("no identity '%v' found in CLI config %v. You can select an existing identity using 'ziti edge use <identity_name>'", id, configFile)
 			}
 		}
+
+		clientIdentity.configKey = id
 
 		// refresh an expired OIDC access token before any request uses it, persisting the new tokens
 		if refreshed, err := clientIdentity.refreshOidcTokenIfExpired(); err != nil {
