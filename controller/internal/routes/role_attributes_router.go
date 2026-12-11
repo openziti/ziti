@@ -63,29 +63,61 @@ func (r *RoleAttributesRouter) Register(ae *env.AppEnv) {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "identity", permissions.Read)
 		return ae.IsAllowed(func(ae *env.AppEnv, rc *response.RequestContext) {
 			r.listRoleAttributeUsage(ae, rc, model.RoleAttributeKindIdentity, boolOrFalse(params.WithIds))
-		}, params.HTTPRequest, "", "", permissions.DefaultManagementAccess())
+		}, params.HTTPRequest, "", "", r.usageAccess(ae, model.RoleAttributeKindIdentity)...)
 	})
 
 	ae.ManagementApi.RoleAttributesListEdgeRouterRoleAttributeUsageHandler = role_attributes.ListEdgeRouterRoleAttributeUsageHandlerFunc(func(params role_attributes.ListEdgeRouterRoleAttributeUsageParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "router", permissions.Read)
 		return ae.IsAllowed(func(ae *env.AppEnv, rc *response.RequestContext) {
 			r.listRoleAttributeUsage(ae, rc, model.RoleAttributeKindEdgeRouter, boolOrFalse(params.WithIds))
-		}, params.HTTPRequest, "", "", permissions.DefaultManagementAccess())
+		}, params.HTTPRequest, "", "", r.usageAccess(ae, model.RoleAttributeKindEdgeRouter)...)
 	})
 
 	ae.ManagementApi.RoleAttributesListServiceRoleAttributeUsageHandler = role_attributes.ListServiceRoleAttributeUsageHandlerFunc(func(params role_attributes.ListServiceRoleAttributeUsageParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "service", permissions.Read)
 		return ae.IsAllowed(func(ae *env.AppEnv, rc *response.RequestContext) {
 			r.listRoleAttributeUsage(ae, rc, model.RoleAttributeKindService, boolOrFalse(params.WithIds))
-		}, params.HTTPRequest, "", "", permissions.DefaultManagementAccess())
+		}, params.HTTPRequest, "", "", r.usageAccess(ae, model.RoleAttributeKindService)...)
 	})
 
 	ae.ManagementApi.RoleAttributesListPostureCheckRoleAttributeUsageHandler = role_attributes.ListPostureCheckRoleAttributeUsageHandlerFunc(func(params role_attributes.ListPostureCheckRoleAttributeUsageParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "posture-check", permissions.Read)
 		return ae.IsAllowed(func(ae *env.AppEnv, rc *response.RequestContext) {
 			r.listRoleAttributeUsage(ae, rc, model.RoleAttributeKindPostureCheck, boolOrFalse(params.WithIds))
-		}, params.HTTPRequest, "", "", permissions.DefaultManagementAccess())
+		}, params.HTTPRequest, "", "", r.usageAccess(ae, model.RoleAttributeKindPostureCheck)...)
 	})
+}
+
+// usageAccess returns the resolvers a usage request for kind has to pass: management access, and read
+// access to the entity type of every source the response reports.
+func (r *RoleAttributesRouter) usageAccess(ae *env.AppEnv, kind model.RoleAttributeKind) []permissions.Resolver {
+	resolvers := []permissions.Resolver{permissions.DefaultManagementAccess()}
+	for _, source := range kind.Sources(ae) {
+		resolvers = append(resolvers, permissions.HasReadAccess(r.sourceEntityType(source)))
+	}
+	return resolvers
+}
+
+// sourceEntityType returns the entity type whose read permission covers source. An unknown source
+// gets "", which only admins and read-only admins can read.
+func (r *RoleAttributesRouter) sourceEntityType(source model.RoleAttributeSource) string {
+	switch source {
+	case model.RoleAttributeSourceIdentities:
+		return "identity"
+	case model.RoleAttributeSourceEdgeRouters:
+		return "router"
+	case model.RoleAttributeSourceServices:
+		return "service"
+	case model.RoleAttributeSourcePostureChecks:
+		return "posture-check"
+	case model.RoleAttributeSourceServicePolicies:
+		return "service-policy"
+	case model.RoleAttributeSourceEdgeRouterPolicies:
+		return "edge-router-policy"
+	case model.RoleAttributeSourceServiceEdgeRouterPolicies:
+		return "service-edge-router-policy"
+	}
+	return ""
 }
 
 func boolOrFalse(p *bool) bool {

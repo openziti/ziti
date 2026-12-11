@@ -28,6 +28,7 @@ import (
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/util"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/controller/permissions"
 )
 
 // usageFilter returns a filter restricting role-attribute usage results to
@@ -347,41 +348,88 @@ func Test_RoleAttributeUsageEndpoints(t *testing.T) {
 		ctx.Req.Equal([]string{sp.id}, ctx.usageFor(spOnly, "servicePolicies").Ids)
 	})
 
-	t.Run("usage endpoints require the same management auth as the sibling list endpoints", func(t *testing.T) {
+	t.Run("usage endpoints require read access to every entity type they report on", func(t *testing.T) {
 		ctx.testContextChanged(t)
-		// withIds returns cross-entity policy ids, which could tempt a future
-		// change toward per-source authorization. The intended behavior is that
-		// usage endpoints carry exactly the same management read permission as
-		// the existing *-role-attributes list endpoints. Lock that by proving an
-		// unauthenticated request is rejected identically on both, including the
-		// withIds variant. If the permission model ever diverges, this fails.
-		// Raw HTTP is deliberate here: status codes for anonymous requests are
-		// the point.
-		pairs := []struct {
+		// A usage endpoint reports its own entity type and the policies that reference each attribute,
+		// so it requires read access to all of them, with or without withIds. Its sibling list endpoint
+		// reports only its own type and needs read access to that alone. Raw HTTP is deliberate: status
+		// codes are the point.
+		testHelper := permissionTestHelper{}
+		readOnlyAdmin := testHelper.newIdentityWithPermissions(ctx, []string{permissions.AdminReadOnlyPermission})
+
+		endpoints := []struct {
 			usage string
 			list  string
+			types []string
 		}{
-			{"identity-role-attribute-usage", "identity-role-attributes"},
-			{"edge-router-role-attribute-usage", "edge-router-role-attributes"},
-			{"service-role-attribute-usage", "service-role-attributes"},
-			{"posture-check-role-attribute-usage", "posture-check-role-attributes"},
+			{"identity-role-attribute-usage", "identity-role-attributes", []string{"identity", "service-policy", "edge-router-policy"}},
+			{"edge-router-role-attribute-usage", "edge-router-role-attributes", []string{"router", "edge-router-policy", "service-edge-router-policy"}},
+			{"service-role-attribute-usage", "service-role-attributes", []string{"service", "service-policy", "service-edge-router-policy"}},
+			{"posture-check-role-attribute-usage", "posture-check-role-attributes", []string{"posture-check", "service-policy"}},
 		}
 
-		for _, p := range pairs {
-			listResp, err := ctx.newAnonymousManagementApiRequest().Get(p.list)
-			ctx.Req.NoError(err)
-			ctx.Req.Equal(http.StatusUnauthorized, listResp.StatusCode(),
-				"baseline: unauthenticated %s should be rejected", p.list)
+		for _, endpoint := range endpoints {
+			t.Run(endpoint.usage, func(t *testing.T) {
+				ctx.testContextChanged(t)
+				paths := []string{"/" + endpoint.usage, "/" + endpoint.usage + "?withIds=true"}
+				var reads []string
+				for _, entityType := range endpoint.types {
+					reads = append(reads, entityType+".read")
+				}
 
-			usageResp, err := ctx.newAnonymousManagementApiRequest().Get(p.usage)
-			ctx.Req.NoError(err)
-			ctx.Req.Equal(listResp.StatusCode(), usageResp.StatusCode(),
-				"%s must require the same auth as %s", p.usage, p.list)
+				t.Run("is allowed with read access to every type it reports", func(t *testing.T) {
+					ctx.testContextChanged(t)
+					caller := testHelper.newIdentityWithPermissions(ctx, reads)
 
-			usageIdsResp, err := ctx.newAnonymousManagementApiRequest().Get(p.usage + "?withIds=true")
-			ctx.Req.NoError(err)
-			ctx.Req.Equal(listResp.StatusCode(), usageIdsResp.StatusCode(),
-				"%s?withIds=true must require the same auth as %s; withIds does not relax authorization", p.usage, p.list)
+					for _, path := range paths {
+						resp, err := caller.newAuthenticatedRequest().Get(path)
+
+						ctx.Req.NoError(err)
+						ctx.Req.Equal(http.StatusOK, resp.StatusCode(), "%s with %v: %s", path, reads, resp.Body())
+					}
+				})
+
+				t.Run("is allowed for a read-only admin", func(t *testing.T) {
+					ctx.testContextChanged(t)
+
+					for _, path := range paths {
+						resp, err := readOnlyAdmin.newAuthenticatedRequest().Get(path)
+
+						ctx.Req.NoError(err)
+						ctx.Req.Equal(http.StatusOK, resp.StatusCode(), "%s as a read-only admin: %s", path, resp.Body())
+					}
+				})
+
+				for i, missing := range endpoint.types {
+					t.Run("is refused without "+missing+" read", func(t *testing.T) {
+						ctx.testContextChanged(t)
+						others := append(append([]string{}, reads[:i]...), reads[i+1:]...)
+						caller := testHelper.newIdentityWithPermissions(ctx, others)
+
+						for _, path := range paths {
+							resp, err := caller.newAuthenticatedRequest().Get(path)
+
+							ctx.Req.NoError(err)
+							ctx.Req.Equal(http.StatusUnauthorized, resp.StatusCode(),
+								"%s with only %v should be refused", path, others)
+						}
+					})
+				}
+
+				t.Run("the list endpoint needs read access to its own type alone", func(t *testing.T) {
+					ctx.testContextChanged(t)
+					caller := testHelper.newIdentityWithPermissions(ctx, reads[:1])
+
+					listResp, err := caller.newAuthenticatedRequest().Get("/" + endpoint.list)
+					ctx.Req.NoError(err)
+					usageResp, usageErr := caller.newAuthenticatedRequest().Get(paths[0])
+					ctx.Req.NoError(usageErr)
+
+					ctx.Req.Equal(http.StatusOK, listResp.StatusCode(), "%s with %v: %s", endpoint.list, reads[:1], listResp.Body())
+					ctx.Req.Equal(http.StatusUnauthorized, usageResp.StatusCode(),
+						"%s with only %v should be refused, since it also reports policies", paths[0], reads[:1])
+				})
+			})
 		}
 	})
 }
