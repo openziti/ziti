@@ -123,6 +123,7 @@ type Stores struct {
 	Authenticator           AuthenticatorStore
 	PostureCheck            PostureCheckStore
 	PostureCheckType        PostureCheckTypeStore
+	PostureProvider         PostureProviderStore
 	Mfa                     MfaStore
 	storeMap                map[reflect.Type]boltz.Store
 	lock                    sync.Mutex
@@ -223,6 +224,7 @@ type stores struct {
 	authenticator           *authenticatorStoreImpl
 	postureCheck            *postureCheckStoreImpl
 	postureCheckType        *postureCheckTypeStoreImpl
+	postureProvider         *postureProviderStoreImpl
 	apiSessionCertificate   *ApiSessionCertificateStoreImpl
 	mfa                     *MfaStoreImpl
 
@@ -277,6 +279,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 	internalStores.session = newSessionStore(internalStores)
 	internalStores.postureCheck = newPostureCheckStore(internalStores)
 	internalStores.postureCheckType = newPostureCheckTypeStore(internalStores)
+	internalStores.postureProvider = newPostureProviderStore(internalStores)
 	internalStores.mfa = newMfaStore(internalStores)
 
 	externalStores := &Stores{
@@ -308,6 +311,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 		Enrollment:              internalStores.enrollment,
 		PostureCheck:            internalStores.postureCheck,
 		PostureCheckType:        internalStores.postureCheckType,
+		PostureProvider:         internalStores.postureProvider,
 		Mfa:                     internalStores.mfa,
 
 		storeMap: make(map[reflect.Type]boltz.Store),

@@ -850,12 +850,7 @@ func (self *ManagerImpl) subscribeToDataModelUpdates(ch channel.Channel) {
 		self.dataModelSubscription.Store(currentSubscription)
 	}
 
-	var currentIndex uint64
-	if !self.resyncRouterDataModel.Load() {
-		if rdm := self.routerDataModel.Load(); rdm != nil {
-			currentIndex = rdm.CurrentIndex()
-		}
-	}
+	currentIndex := self.dataModelSubscriptionIndex()
 
 	timelineId := ""
 	if rdm := self.routerDataModel.Load(); rdm != nil {
@@ -885,6 +880,18 @@ func (self *ManagerImpl) subscribeToDataModelUpdates(ch channel.Channel) {
 		self.dataModelSubTimeout = subTimeout
 		self.resyncRouterDataModel.Store(false)
 	}
+}
+
+// dataModelSubscriptionIndex returns the index a data model subscription resumes from: the current
+// model's index, or 0 when a full sync is pending or there is no model.
+func (self *ManagerImpl) dataModelSubscriptionIndex() uint64 {
+	if self.resyncRouterDataModel.Load() {
+		return 0
+	}
+	if rdm := self.routerDataModel.Load(); rdm != nil {
+		return rdm.CurrentIndex()
+	}
+	return 0
 }
 
 // GetRouterDataModelPool returns the goroutine pool used for processing
@@ -997,8 +1004,9 @@ func (self *ManagerImpl) StartRouterModelSave(filePath string, duration time.Dur
 	}()
 }
 
-// LoadRouterModel initializes the router data model from a saved file,
-// falling back to an empty model if the file doesn't exist.
+// LoadRouterModel initializes the router data model from a saved file. It starts from an empty
+// model, which subscribes from index 0 and so gets a full sync, when the file doesn't exist, can't
+// be read, or was built with different RDM features than this build's.
 func (self *ManagerImpl) LoadRouterModel(filePath string) {
 	model, err := common.NewReceiverRouterDataModelFromFile(self.routerId(), filePath, self.env.GetCloseNotify())
 
@@ -1010,8 +1018,16 @@ func (self *ManagerImpl) LoadRouterModel(filePath string) {
 		}
 		model = common.NewReceiverRouterDataModel(self.routerId(), self.env.GetCloseNotify())
 	} else {
-		index := model.CurrentIndex()
-		pfxlog.Logger().WithField("path", filePath).WithField("index", index).Info("loaded router model from file")
+		log := pfxlog.Logger().WithField("path", filePath).WithField("index", model.CurrentIndex())
+		if common.ModelFeaturesMatch(model.ModelFeatures()) {
+			log.Info("loaded router model from file")
+		} else {
+			log.WithField("modelFeatures", model.ModelFeatures()).
+				WithField("buildFeatures", common.RouterDataModelFeatures).
+				Info("router model file was built with different features than this build, ignoring it")
+			model.Stop()
+			model = common.NewReceiverRouterDataModel(self.routerId(), self.env.GetCloseNotify())
+		}
 	}
 
 	self.SetRouterDataModel(model, false)

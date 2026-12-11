@@ -26,6 +26,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ import (
 	"github.com/openziti/identity"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/controller/command"
+	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/pkg/errors"
 	"golang.org/x/net/idna"
 )
@@ -223,6 +225,58 @@ type EdgeConfig struct {
 	caCertPool           *x509.CertPool
 	DisablePostureChecks bool
 	ExternalJwtSigners   ExternalJwtSigners
+	PostureProviders     PostureProviders
+}
+
+// PostureProviders holds controller-local settings for posture providers.
+type PostureProviders struct {
+	// Credentials maps a credentialRef, as named on a posture provider, to that provider's
+	// credential fields. Only the provider's adapter interprets the fields.
+	Credentials map[string]PostureProviderCredential
+}
+
+// PostureProviderCredential maps credential field names, such as clientId, to where each value is read from.
+type PostureProviderCredential map[string]SecretRef
+
+// CredentialProblem describes a credentials entry that may not work at poll time.
+type CredentialProblem struct {
+	CredentialRef string
+	Field         string
+	Ref           SecretRef
+	// Err is set when the value could not be resolved; otherwise the value is a literal.
+	Err error
+}
+
+// CheckCredentials resolves every credential once and reports each that fails, and each literal.
+// Resolved values are discarded.
+func (self *PostureProviders) CheckCredentials() []CredentialProblem {
+	var result []CredentialProblem
+	credentialRefs := make([]string, 0, len(self.Credentials))
+	for credentialRef := range self.Credentials {
+		credentialRefs = append(credentialRefs, credentialRef)
+	}
+	sort.Strings(credentialRefs)
+
+	for _, credentialRef := range credentialRefs {
+		credential := self.Credentials[credentialRef]
+		fieldNames := make([]string, 0, len(credential))
+		for field := range credential {
+			fieldNames = append(fieldNames, field)
+		}
+		sort.Strings(fieldNames)
+
+		for _, field := range fieldNames {
+			ref := credential[field]
+			if ref.Kind() == SecretRefLiteral {
+				result = append(result, CredentialProblem{CredentialRef: credentialRef, Field: field, Ref: ref})
+				continue
+			}
+			if _, err := ref.Resolve(); err != nil {
+				result = append(result, CredentialProblem{CredentialRef: credentialRef, Field: field, Ref: ref, Err: err})
+			}
+		}
+	}
+	return result
 }
 
 type HttpTimeouts struct {
@@ -906,6 +960,67 @@ func (c *EdgeConfig) loadExternalJwtSignersSection(edgeConfigMap map[any]any) er
 	return nil
 }
 
+// loadPostureProvidersSection loads [edge.postureProviders]. Credential values are parsed as
+// SecretRefs but not resolved.
+func (c *EdgeConfig) loadPostureProvidersSection(edgeConfigMap map[any]any) error {
+	value, found := edgeConfigMap["postureProviders"]
+	if !found || value == nil {
+		return nil
+	}
+
+	postureProvidersMap, ok := value.(map[any]any)
+	if !ok {
+		return errors.Errorf("invalid type %T for [edge.postureProviders], must be a map", value)
+	}
+
+	value, found = postureProvidersMap["credentials"]
+	if !found || value == nil {
+		return nil
+	}
+
+	credentialsMap, ok := value.(map[any]any)
+	if !ok {
+		return errors.Errorf("invalid type %T for [edge.postureProviders.credentials], must be a map", value)
+	}
+
+	c.PostureProviders.Credentials = map[string]PostureProviderCredential{}
+
+	for k, v := range credentialsMap {
+		credentialRef, ok := k.(string)
+		if !ok {
+			return errors.Errorf("invalid key type %T in [edge.postureProviders.credentials], must be a string", k)
+		}
+		if err := db.ValidatePostureProviderCredentialRef(credentialRef); err != nil {
+			return errors.Wrapf(err, "invalid entry name %q in [edge.postureProviders.credentials]", credentialRef)
+		}
+
+		fieldsMap, ok := v.(map[any]any)
+		if !ok {
+			return errors.Errorf("invalid type %T for [edge.postureProviders.credentials.%s], must be a map", v, credentialRef)
+		}
+
+		credential := PostureProviderCredential{}
+		for fk, fv := range fieldsMap {
+			field, ok := fk.(string)
+			if !ok {
+				return errors.Errorf("invalid key type %T in [edge.postureProviders.credentials.%s], must be a string", fk, credentialRef)
+			}
+			strVal, ok := fv.(string)
+			if !ok {
+				return errors.Errorf("invalid type %T for [edge.postureProviders.credentials.%s.%s], must be a string", fv, credentialRef, field)
+			}
+			ref, err := ParseSecretRef(strVal)
+			if err != nil {
+				return errors.Errorf("invalid value for [edge.postureProviders.credentials.%s.%s]: %v", credentialRef, field, err)
+			}
+			credential[field] = ref
+		}
+		c.PostureProviders.Credentials[credentialRef] = credential
+	}
+
+	return nil
+}
+
 // parseCidrList parses a list of CIDRs, accepting a bare IP address as a single address CIDR
 // (/32 for IPv4, /128 for IPv6). Hostnames are rejected: the address check happens at dial
 // time against the resolved IP, so a hostname entry could never be matched reliably.
@@ -1081,6 +1196,10 @@ func LoadEdgeConfigFromMap(configMap map[interface{}]interface{}) (*EdgeConfig, 
 	}
 
 	if err = edgeConfig.loadExternalJwtSignersSection(edgeConfigMap); err != nil {
+		return nil, err
+	}
+
+	if err = edgeConfig.loadPostureProvidersSection(edgeConfigMap); err != nil {
 		return nil, err
 	}
 

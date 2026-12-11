@@ -18,6 +18,9 @@ enum CommandType {
   DeleteRevocationsBatchType = 1008;
   CreateRevocationsBatchType = 1009;
   RemoveMfaForIdentityType = 1010;
+  PostureProviderAssignmentType = 1012;
+  PostureProviderPollerStartType = 1013;
+  PostureProviderMappingType = 1014;
 }
 
 message ChangeContext {
@@ -532,5 +535,67 @@ message UpdateServiceConfigsCmd {
   string identityId = 1;
   bool add = 2;
   repeated ServiceConfig serviceConfigs = 3;
+  ChangeContext ctx = 4;
+}
+
+// Posture Providers
+
+// PostureProvider is an external source of device posture, such as an EDR or MDM service, that a
+// controller polls for the identities mapped to it. It carries the API-managed fields only;
+// system-managed fields are written by the posture provider commands below, never by entity create
+// or update.
+message PostureProvider {
+  string id = 1;
+  string name = 2;
+  map<string, TagValue> tags = 3;
+  string type = 4;
+  bool enabled = 5;
+  string enforcement = 6;
+  string endpoint = 7;
+  string credentialRef = 8;
+  int64 pollIntervalSeconds = 9;
+  string pollMode = 10;
+  string source = 11;
+  repeated string keepPaths = 12;
+  bytes config = 13; // JSON
+}
+
+// PostureProviderAssignmentCmd sets which controller polls each provider. Each change of assignee
+// starts a new generation, so posture written by the previous poller can be told apart and refused.
+// Entries for missing or disabled providers are skipped.
+message PostureProviderAssignmentCmd {
+  // providerId -> controllerId; an empty controllerId unassigns the provider
+  map<string, string> assignments = 1;
+  ChangeContext ctx = 2;
+}
+
+// PostureProviderPollerStartCmd starts a new generation without changing the assignee, for an
+// assignee that can no longer tell which versions it has already published. Refused unless
+// controllerId is the assignee of an enabled provider.
+message PostureProviderPollerStartCmd {
+  string providerId = 1;
+  string controllerId = 2;
+  ChangeContext ctx = 3;
+}
+
+// PostureProviderMappingCmd changes which identities a provider covers and the external id, the
+// provider's own id for the device, that each is polled by. Set replaces the whole set, Add adds or
+// re-keys, and Remove drops the given identities.
+message PostureProviderMappingCmd {
+  enum Mode {
+    Unspecified = 0;
+    Set = 1;
+    Add = 2;
+    Remove = 3;
+  }
+
+  message Mapping {
+    string identityId = 1;
+    string externalId = 2;
+  }
+
+  string providerId = 1;
+  Mode mode = 2;
+  repeated Mapping mappings = 3; // remove uses only identityId
   ChangeContext ctx = 4;
 }

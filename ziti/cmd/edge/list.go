@@ -125,6 +125,8 @@ func addListCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writer
 
 	cmd.AddCommand(newListCmdForEntityType("posture-checks", runListPostureChecks, newOptions()))
 	cmd.AddCommand(newListCmdForEntityType("posture-check-types", runListPostureCheckTypes, newOptions()))
+	cmd.AddCommand(newListCmdForEntityType("posture-providers", runListPostureProviders, newOptions()))
+	cmd.AddCommand(newListPostureProviderMappingsCmd(out, errOut))
 	cmd.AddCommand(newListCmdForEntityType("revocations", runListRevocations, newOptions()))
 
 	configTypeListRootCmd := newEntityListRootCmd("config-type")

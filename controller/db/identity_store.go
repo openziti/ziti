@@ -633,6 +633,10 @@ func (store *identityStoreImpl) DeleteById(ctx boltz.MutateContext, id string) e
 		return err
 	}
 
+	if err := store.stores.postureProvider.removeIdentity(ctx, id); err != nil {
+		return err
+	}
+
 	return store.baseStore.DeleteById(ctx, id)
 }
 
