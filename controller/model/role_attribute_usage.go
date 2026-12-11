@@ -76,11 +76,9 @@ type roleAttributeSource struct {
 	policy bool
 }
 
-// sourcesFor returns the ordered list of (name, index) pairs that contribute
-// to the given RoleAttributeKind. The order is stable so that the response
-// shape is predictable across calls.
-func sourcesFor(env Env, kind RoleAttributeKind) []roleAttributeSource {
-	stores := env.GetStores()
+// sourceIndexes returns the sources that report usage for kind, each with the index that serves it,
+// or nil for an unknown kind.
+func (kind RoleAttributeKind) sourceIndexes(stores *db.Stores) []roleAttributeSource {
 	switch kind {
 	case RoleAttributeKindIdentity:
 		return []roleAttributeSource{
@@ -109,23 +107,23 @@ func sourcesFor(env Env, kind RoleAttributeKind) []roleAttributeSource {
 	return nil
 }
 
-// Sources returns the sources QueryRoleAttributeUsage reports for kind, or nil for an unknown kind.
+// Sources returns the sources QueryUsage reports for kind, or nil for an unknown kind.
 func (kind RoleAttributeKind) Sources(env Env) []RoleAttributeSource {
 	var result []RoleAttributeSource
-	for _, src := range sourcesFor(env, kind) {
+	for _, src := range kind.sourceIndexes(env.GetStores()) {
 		result = append(result, src.name)
 	}
 	return result
 }
 
-// QueryRoleAttributeUsage returns the set of distinct role-attribute values
+// QueryUsage returns the set of distinct role-attribute values
 // that appear on any of the sources for kind, along with per-source counts
 // (and optionally the backing entity ids when includeIds is true). The
 // predicate/sort/limit/offset semantics match the existing
 // QueryRoleAttributes endpoints: the predicate is evaluated against the
 // attribute value under the symbol name `id`.
-func QueryRoleAttributeUsage(env Env, kind RoleAttributeKind, queryString string, includeIds bool) ([]*RoleAttributeUsage, *models.QueryMetaData, error) {
-	sources := sourcesFor(env, kind)
+func (kind RoleAttributeKind) QueryUsage(env Env, queryString string, includeIds bool) ([]*RoleAttributeUsage, *models.QueryMetaData, error) {
+	sources := kind.sourceIndexes(env.GetStores())
 	if len(sources) == 0 {
 		return nil, nil, errors.Errorf("unknown role attribute kind: %s", kind)
 	}

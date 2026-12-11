@@ -25,11 +25,11 @@ import (
 	"github.com/openziti/ziti/v2/controller/db"
 )
 
-// TestQueryRoleAttributeUsage_Identity verifies the identity-kind aggregator
+// TestRoleAttributeKindQueryUsage_Identity verifies the identity-kind aggregator
 // covers three distinct cases: an attribute only declared on an identity, an
 // attribute only referenced by policies, and an attribute that appears in
 // both. Also verifies the withIds branch populates entity id arrays.
-func TestQueryRoleAttributeUsage_Identity(t *testing.T) {
+func TestRoleAttributeKindQueryUsage_Identity(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
 
@@ -48,7 +48,7 @@ func TestQueryRoleAttributeUsage_Identity(t *testing.T) {
 
 	// Use unique per-test identity attribute names to avoid contamination from
 	// identities created by other test setup paths.
-	results, qmd, err := QueryRoleAttributeUsage(ctx, RoleAttributeKindIdentity, `id contains "sale" or id contains "engineer" or id contains "market"`, true)
+	results, qmd, err := RoleAttributeKindIdentity.QueryUsage(ctx, `id contains "sale" or id contains "engineer" or id contains "market"`, true)
 	ctx.NoError(err)
 	ctx.NotNil(qmd)
 
@@ -86,9 +86,9 @@ func TestQueryRoleAttributeUsage_Identity(t *testing.T) {
 	ctx.Equal(int64(0), marketing.Usage[RoleAttributeSourceEdgeRouterPolicies].Count)
 }
 
-// TestQueryRoleAttributeUsage_WithoutIds verifies that includeIds=false omits
+// TestRoleAttributeKindQueryUsage_WithoutIds verifies that includeIds=false omits
 // entity id arrays but still reports accurate counts.
-func TestQueryRoleAttributeUsage_WithoutIds(t *testing.T) {
+func TestRoleAttributeKindQueryUsage_WithoutIds(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
 
@@ -99,7 +99,7 @@ func TestQueryRoleAttributeUsage_WithoutIds(t *testing.T) {
 	ctx.requireNewServicePolicy(db.PolicyTypeDialName, ss("#ops"), ss("#whatever"))
 	ctx.requireNewServicePolicy(db.PolicyTypeDialName, ss("#ops"), ss("#whatever"))
 
-	results, _, err := QueryRoleAttributeUsage(ctx, RoleAttributeKindIdentity, `id = "ops"`, false)
+	results, _, err := RoleAttributeKindIdentity.QueryUsage(ctx, `id = "ops"`, false)
 	ctx.NoError(err)
 	ctx.Len(results, 1)
 	ops := results[0]
@@ -110,26 +110,26 @@ func TestQueryRoleAttributeUsage_WithoutIds(t *testing.T) {
 	ctx.Nil(ops.Usage[RoleAttributeSourceServicePolicies].Ids)
 }
 
-// TestQueryRoleAttributeUsage_Empty verifies that a kind with no role
+// TestRoleAttributeKindQueryUsage_Empty verifies that a kind with no role
 // attributes anywhere returns an empty result rather than panicking. When no
 // source index has any key the merged TreeSet has a nil root, which
 // TreeSet.ToCursor would dereference; the aggregator must return an empty
 // cursor instead. A freshly-initialized context has no posture checks and no
 // posture-check role refs, so both posture-check sources are empty.
-func TestQueryRoleAttributeUsage_Empty(t *testing.T) {
+func TestRoleAttributeKindQueryUsage_Empty(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
 
-	results, qmd, err := QueryRoleAttributeUsage(ctx, RoleAttributeKindPostureCheck, "true", true)
+	results, qmd, err := RoleAttributeKindPostureCheck.QueryUsage(ctx, "true", true)
 	ctx.NoError(err)
 	ctx.NotNil(qmd)
 	ctx.Empty(results)
 	ctx.Equal(int64(0), qmd.Count)
 }
 
-// TestQueryRoleAttributeUsage_EdgeRouter exercises the edge-router kind with
+// TestRoleAttributeKindQueryUsage_EdgeRouter exercises the edge-router kind with
 // both home-entity and policy sources.
-func TestQueryRoleAttributeUsage_EdgeRouter(t *testing.T) {
+func TestRoleAttributeKindQueryUsage_EdgeRouter(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
 
@@ -141,7 +141,7 @@ func TestQueryRoleAttributeUsage_EdgeRouter(t *testing.T) {
 	ctx.requireNewEdgeRouterPolicy(ss("#ignored"), ss("#"+tag))
 	ctx.requireNewServiceNewEdgeRouterPolicy(ss("#irrelevant"), ss("#"+tag))
 
-	results, _, err := QueryRoleAttributeUsage(ctx, RoleAttributeKindEdgeRouter, `id = "`+tag+`"`, true)
+	results, _, err := RoleAttributeKindEdgeRouter.QueryUsage(ctx, `id = "`+tag+`"`, true)
 	ctx.NoError(err)
 	ctx.Len(results, 1)
 	r := results[0]
@@ -152,10 +152,10 @@ func TestQueryRoleAttributeUsage_EdgeRouter(t *testing.T) {
 	ctx.Equal(int64(1), r.Usage[RoleAttributeSourceServiceEdgeRouterPolicies].Count)
 }
 
-// TestQueryRoleAttributeUsage_Filter_Paging confirms the shared filter/sort/
+// TestRoleAttributeKindQueryUsage_Filter_Paging confirms the shared filter/sort/
 // paging pipeline still applies: a filter restricts the result set, and
 // limit/offset bound it.
-func TestQueryRoleAttributeUsage_Filter_Paging(t *testing.T) {
+func TestRoleAttributeKindQueryUsage_Filter_Paging(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
 
@@ -172,7 +172,7 @@ func TestQueryRoleAttributeUsage_Filter_Paging(t *testing.T) {
 	sort.Strings(expected)
 
 	// Broad filter: should match all four.
-	results, _, err := QueryRoleAttributeUsage(ctx, RoleAttributeKindIdentity, `id contains "`+tagPrefix+`" sort by id`, false)
+	results, _, err := RoleAttributeKindIdentity.QueryUsage(ctx, `id contains "`+tagPrefix+`" sort by id`, false)
 	ctx.NoError(err)
 	ctx.Len(results, 4)
 	got := make([]string, 0, len(results))
@@ -182,30 +182,30 @@ func TestQueryRoleAttributeUsage_Filter_Paging(t *testing.T) {
 	ctx.Equal(expected, got)
 
 	// Narrow filter: should match just alpha & gamma via contains pattern.
-	results, _, err = QueryRoleAttributeUsage(ctx, RoleAttributeKindIdentity, `id contains "`+tagPrefix+`" and (id contains "alpha" or id contains "gamma") sort by id`, false)
+	results, _, err = RoleAttributeKindIdentity.QueryUsage(ctx, `id contains "`+tagPrefix+`" and (id contains "alpha" or id contains "gamma") sort by id`, false)
 	ctx.NoError(err)
 	ctx.Len(results, 2)
 	ctx.Equal(tagPrefix+"alpha", results[0].RoleAttribute)
 	ctx.Equal(tagPrefix+"gamma", results[1].RoleAttribute)
 
 	// Limit + offset.
-	results, _, err = QueryRoleAttributeUsage(ctx, RoleAttributeKindIdentity, `id contains "`+tagPrefix+`" sort by id skip 1 limit 2`, false)
+	results, _, err = RoleAttributeKindIdentity.QueryUsage(ctx, `id contains "`+tagPrefix+`" sort by id skip 1 limit 2`, false)
 	ctx.NoError(err)
 	ctx.Len(results, 2)
 	ctx.Equal(expected[1], results[0].RoleAttribute)
 	ctx.Equal(expected[2], results[1].RoleAttribute)
 }
 
-// TestQueryRoleAttributeUsage_WildcardIsNotAnAttribute verifies a policy's #all wildcard neither
+// TestRoleAttributeKindQueryUsage_WildcardIsNotAnAttribute verifies a policy's #all wildcard neither
 // surfaces as an attribute named "all" nor counts as a policy reference to an entity attribute
 // that really is named "all".
-func TestQueryRoleAttributeUsage_WildcardIsNotAnAttribute(t *testing.T) {
+func TestRoleAttributeKindQueryUsage_WildcardIsNotAnAttribute(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
 
 	ctx.requireNewServicePolicy(db.PolicyTypeDialName, ss("#all"), ss("#public"))
 
-	results, _, err := QueryRoleAttributeUsage(ctx, RoleAttributeKindIdentity, `id = "all"`, true)
+	results, _, err := RoleAttributeKindIdentity.QueryUsage(ctx, `id = "all"`, true)
 	ctx.NoError(err)
 	ctx.Empty(results)
 
@@ -213,7 +213,7 @@ func TestQueryRoleAttributeUsage_WildcardIsNotAnAttribute(t *testing.T) {
 	identity.RoleAttributes = []string{"all"}
 	ctx.NoError(ctx.managers.Identity.Update(identity, nil, change.New()))
 
-	results, _, err = QueryRoleAttributeUsage(ctx, RoleAttributeKindIdentity, `id = "all"`, true)
+	results, _, err = RoleAttributeKindIdentity.QueryUsage(ctx, `id = "all"`, true)
 	ctx.NoError(err)
 	ctx.Len(results, 1)
 	ctx.Equal("all", results[0].RoleAttribute)
