@@ -74,10 +74,12 @@ func (self *IdentityRevocationConstraint) ProcessPreCommit(state *boltz.EntityCh
 func (self *IdentityRevocationConstraint) ProcessPostCommit(*boltz.EntityChangeState[*Identity]) {}
 
 // revoke creates, replacing any prior entry, an identity-scoped revocation within
-// the change's transaction. The cutoff is now, so a session re-authenticated
-// after a re-enable survives the still-lingering revocation.
+// the change's transaction. The cutoff is the change's mutation time, the same on
+// every replica, so a session re-authenticated after a re-enable survives the
+// still-lingering revocation.
 func (self *IdentityRevocationConstraint) revoke(state *boltz.EntityChangeState[*Identity], identityId string) error {
-	now := time.Now()
+	ctx := state.GetCtx()
+	now := boltz.MutationTime(ctx)
 	revocation := &Revocation{
 		BaseExtEntity: *boltz.NewExtEntity(identityId, nil),
 		ExpiresAt:     now.Add(self.revocationTtl()),
@@ -85,7 +87,6 @@ func (self *IdentityRevocationConstraint) revoke(state *boltz.EntityChangeState[
 		IssuedBefore:  now,
 	}
 
-	ctx := state.GetCtx()
 	if self.revocationStore.IsEntityPresent(ctx.Tx(), identityId) {
 		if err := self.revocationStore.DeleteById(ctx, identityId); err != nil {
 			return err

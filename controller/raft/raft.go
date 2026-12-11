@@ -417,6 +417,10 @@ func (self *Controller) GetMetricsRegistry() metrics.Registry {
 // Dispatch dispatches the given command to the current leader. If the current node is the leader, the command
 // will be applied and the result returned
 func (self *Controller) Dispatch(cmd command.Command) error {
+	if err := command.CheckChangeContext(cmd); err != nil {
+		return err
+	}
+
 	log := pfxlog.Logger()
 	if validatable, ok := cmd.(command.Validatable); ok {
 		if err := validatable.Validate(); err != nil {

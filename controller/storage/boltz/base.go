@@ -17,11 +17,12 @@
 package boltz
 
 import (
+	"reflect"
+	"time"
+
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"go.etcd.io/bbolt"
-	"reflect"
-	"time"
 )
 
 const (
@@ -421,8 +422,10 @@ func (entity *BaseExtEntity) SetBaseValues(ctx *PersistContext) {
 	}
 }
 
+// CreateBaseValues writes the base fields of a new entity. createdAt and updatedAt come from
+// MutationTime, unless the entity is being migrated, which keeps its own.
 func (entity *BaseExtEntity) CreateBaseValues(ctx *PersistContext) {
-	now := time.Now()
+	now := MutationTime(ctx.MutateContext)
 	if entity.Migrate {
 		ctx.Bucket.SetTimeP(FieldCreatedAt, &entity.CreatedAt, nil)
 		ctx.Bucket.SetTimeP(FieldUpdatedAt, &entity.UpdatedAt, nil)
@@ -436,8 +439,9 @@ func (entity *BaseExtEntity) CreateBaseValues(ctx *PersistContext) {
 	}
 }
 
+// UpdateBaseValues writes the base fields of an updated entity, with updatedAt from MutationTime.
 func (entity *BaseExtEntity) UpdateBaseValues(ctx *PersistContext) {
-	now := time.Now()
+	now := MutationTime(ctx.MutateContext)
 	ctx.Bucket.SetTimeP(FieldUpdatedAt, &now, nil)
 	ctx.Bucket.PutMap(FieldTags, entity.Tags, ctx.FieldChecker, false)
 }

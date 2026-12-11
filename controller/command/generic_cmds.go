@@ -181,5 +181,5 @@ func (self *SyncSnapshotCommand) Encode() ([]byte, error) {
 }
 
 func (self *SyncSnapshotCommand) GetChangeContext() *change.Context {
-	return nil
+	return change.New().SetChangeAuthorType(change.AuthorTypeController)
 }

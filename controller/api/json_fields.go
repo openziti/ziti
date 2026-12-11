@@ -36,17 +36,20 @@ func GetFields(body []byte) (fields.UpdatedFields, error) {
 	return resultMap, nil
 }
 
+// GetJsonFields adds to result the dotted path of each non-null leaf in m, prefixed with prefix. An
+// object with no non-null leaves, such as {} or {"a": null}, is recorded by its own path, so a map
+// field replaced with only nulls still counts as set. A null value outside an object records nothing.
 func GetJsonFields(prefix string, m map[string]interface{}, result fields.UpdatedFieldsMap) {
 	for k, v := range m {
-		name := k
+		name := prefix + k
 		if subMap, ok := v.(map[string]interface{}); ok {
-			if len(subMap) > 0 {
-				GetJsonFields(prefix+name+".", subMap, result)
-			} else {
-				result[prefix+name] = struct{}{}
+			recorded := len(result)
+			GetJsonFields(name+".", subMap, result)
+			if len(result) == recorded {
+				result[name] = struct{}{}
 			}
 		} else if v != nil {
-			result[prefix+name] = struct{}{}
+			result[name] = struct{}{}
 		}
 	}
 }

@@ -23,6 +23,7 @@ enum CommandType {
 message ChangeContext {
   map<string, string> attributes = 1;
   uint64 raftIndex = 2;
+  int64 timestamp = 3; // unix nanoseconds; the time the command was encoded
 }
 
 

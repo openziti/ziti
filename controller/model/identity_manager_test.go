@@ -2,6 +2,7 @@ package model
 
 import (
 	"testing"
+	"time"
 
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller/change"
@@ -16,6 +17,31 @@ func TestIdentityManager(t *testing.T) {
 
 	t.Run("test identity config overrides service delete", ctx.testIdentityConfigOverridesServiceDelete)
 	t.Run("test identity config overrides identity delete", ctx.testIdentityConfigOverridesIdentityDelete)
+	t.Run("disable revocation takes the command's time", ctx.testIdentityDisableRevocationUsesCommandTime)
+}
+
+// changeAt returns a change context stamped with t, as a dispatched command's context is.
+func changeAt(t time.Time) *change.Context {
+	ctx := change.New()
+	ctx.Timestamp = t
+	return ctx
+}
+
+func (ctx *TestContext) testIdentityDisableRevocationUsesCommandTime(t *testing.T) {
+	identity := ctx.requireNewIdentity(false)
+
+	disableAt := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	ctx.NoError(ctx.managers.Identity.Disable(identity.Id, 0, changeAt(disableAt)))
+
+	revocation, err := ctx.managers.Revocation.Read(identity.Id)
+	ctx.NoError(err)
+	ctx.Equal(disableAt, revocation.IssuedBefore)
+	ctx.Equal(disableAt, revocation.CreatedAt)
+	ctx.Equal(disableAt.Add(ctx.GetConfig().Edge.Oidc.MaxTokenDuration()), revocation.ExpiresAt)
+
+	loaded, err := ctx.managers.Identity.Read(identity.Id)
+	ctx.NoError(err)
+	ctx.Equal(disableAt, loaded.UpdatedAt)
 }
 
 func (ctx *TestContext) testIdentityConfigOverridesServiceDelete(t *testing.T) {

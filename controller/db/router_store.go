@@ -17,8 +17,6 @@
 package db
 
 import (
-	"time"
-
 	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"go.etcd.io/bbolt"
@@ -119,12 +117,6 @@ func (self *routerStoreImpl) PersistEntity(entity *Router, ctx *boltz.PersistCon
 	ctx.Bucket.PutMap(FieldRouterCtrlChanListeners, encodeCtrlChanListeners(entity.CtrlChanListeners), ctx.FieldChecker, true)
 	storeInterfaces(entity.Interfaces, ctx)
 	ctx.SetLinkedIds(EntityTypeConfigs, entity.Configs)
-}
-
-func (self *routerStoreImpl) UpdateInterfaces(entity *Router, interfaces map[string]*Interface, ctx *boltz.PersistContext) {
-	now := time.Now()
-	ctx.Bucket.SetTimeP(boltz.FieldUpdatedAt, &now, nil)
-
 }
 
 func (store *routerStoreImpl) GetNameIndex() boltz.ReadIndex {

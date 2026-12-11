@@ -17,8 +17,10 @@
 package command
 
 import (
+	"fmt"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
@@ -62,7 +64,7 @@ type Validatable interface {
 }
 
 // Dispatcher instances will take a command and either send it to the leader to be applied, or if the current
-// system is the leader, apply it locally
+// system is the leader, apply it locally. Dispatch refuses a command with no change context.
 type Dispatcher interface {
 	Dispatch(command Command) error
 	IsLeaderOrLeaderless() bool
@@ -153,16 +155,17 @@ func (self *LocalDispatcher) Dispatch(command Command) error {
 		}
 	}()
 
+	if err := CheckChangeContext(command); err != nil {
+		return err
+	}
+
 	if validatable, ok := command.(Validatable); ok {
 		if err := validatable.Validate(); err != nil {
 			return err
 		}
 	}
 
-	changeCtx := command.GetChangeContext()
-	if changeCtx == nil {
-		changeCtx = change.New().SetSourceType("unattributed").SetChangeAuthorType(change.AuthorTypeUnattributed)
-	}
+	changeCtx := command.GetChangeContext().WithTimestamp(time.Now())
 
 	if self.EncodeDecodeCommands {
 		bytes, err := command.Encode()
@@ -183,6 +186,14 @@ func (self *LocalDispatcher) Dispatch(command Command) error {
 		ctx := changeCtx.NewMutateContext()
 		return command.Apply(ctx)
 	})
+}
+
+// CheckChangeContext returns an error if cmd has no change context, which every dispatched command must carry.
+func CheckChangeContext(cmd Command) error {
+	if cmd.GetChangeContext() == nil {
+		return fmt.Errorf("command %T has no change context", cmd)
+	}
+	return nil
 }
 
 // CheckRequestDeadline returns a timeout error if the request that initiated a change has passed its deadline,

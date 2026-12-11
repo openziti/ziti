@@ -19,14 +19,17 @@
 package tests
 
 import (
+	"encoding/json"
 	"math"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	managementConfig "github.com/openziti/edge-api/rest_management_api_client/config"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/errorz"
+	"github.com/openziti/foundation/v2/util"
 	"github.com/openziti/ziti/v2/common/eid"
 )
 
@@ -237,6 +240,58 @@ func Test_Configs(t *testing.T) {
 
 		ctx.AdminManagementSession.requireDeleteEntity(config)
 		ctx.RequireNotFoundError(ctx.AdminManagementSession.query("configs/" + config.Id))
+	})
+
+	t.Run("a number outside float64 in data is a field error", func(t *testing.T) {
+		ctx.testContextChanged(t)
+		mgmtClient := ctx.NewEdgeManagementApi(nil)
+		_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
+		ctx.Req.NoError(err)
+		configType := ctx.AdminManagementSession.requireCreateNewConfigType()
+
+		_, err = mgmtClient.API.Config.CreateConfig(&managementConfig.CreateConfigParams{
+			Config: &rest_model.ConfigCreate{
+				Name:         util.Ptr(eid.New()),
+				ConfigTypeID: util.Ptr(configType.Id),
+				Data:         map[string]interface{}{"nested": map[string]interface{}{"value": json.Number("1e400")}},
+			},
+		}, nil)
+
+		var badRequest *managementConfig.CreateConfigBadRequest
+		ctx.Req.ErrorAs(err, &badRequest)
+		apiErr := badRequest.Payload.Error
+		ctx.Req.Equal(errorz.CouldNotValidateCode, apiErr.Code)
+		ctx.Req.NotNil(apiErr.Cause)
+		ctx.Req.Contains(apiErr.Cause.APIFieldError.Field+" "+apiErr.Cause.APIError.Message, "data.nested.value")
+	})
+
+	t.Run("data read back can be written back unchanged", func(t *testing.T) {
+		ctx.testContextChanged(t)
+		mgmtClient := ctx.NewEdgeManagementApi(nil)
+		_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
+		ctx.Req.NoError(err)
+		configType := ctx.AdminManagementSession.requireCreateNewConfigType()
+
+		// 1e20 is a float, but a response renders it as 100000000000000000000, an integer beyond int64
+		created, err := mgmtClient.API.Config.CreateConfig(&managementConfig.CreateConfigParams{
+			Config: &rest_model.ConfigCreate{
+				Name:         util.Ptr(eid.New()),
+				ConfigTypeID: util.Ptr(configType.Id),
+				Data:         map[string]interface{}{"big": json.Number("1e20")},
+			},
+		}, nil)
+		ctx.Req.NoError(err)
+
+		detail, err := mgmtClient.API.Config.DetailConfig(&managementConfig.DetailConfigParams{ID: created.Payload.Data.ID}, nil)
+		ctx.Req.NoError(err)
+		_, err = mgmtClient.API.Config.UpdateConfig(&managementConfig.UpdateConfigParams{
+			ID: created.Payload.Data.ID,
+			Config: &rest_model.ConfigUpdate{
+				Name: detail.Payload.Data.Name,
+				Data: detail.Payload.Data.Data,
+			},
+		}, nil)
+		ctx.Req.NoError(err, "a config read back must be accepted unchanged")
 	})
 
 	t.Run("create config type with non-object schema should fail", func(t *testing.T) {

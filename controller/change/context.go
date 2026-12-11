@@ -19,6 +19,7 @@ package change
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/openziti/ziti/v2/common/pb/cmd_pb"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
@@ -66,6 +67,10 @@ func New() *Context {
 type Context struct {
 	Attributes map[string]string
 	RaftIndex  uint64
+	// Timestamp is the time the command carrying this context was encoded, or the time a local
+	// dispatcher applied it. It is the same on every replica, so an Apply may write it. Zero until
+	// then.
+	Timestamp time.Time
 
 	requestCtx context.Context
 }
@@ -185,6 +190,8 @@ func (self *Context) PopulateMetadata(meta map[string]any) {
 	}
 }
 
+// ToProtoBuf converts the context for encoding in a command. A context with no Timestamp is
+// encoded with the current time; the receiver is not modified.
 func (self *Context) ToProtoBuf() *cmd_pb.ChangeContext {
 	if self == nil {
 		return nil
@@ -193,7 +200,27 @@ func (self *Context) ToProtoBuf() *cmd_pb.ChangeContext {
 	return &cmd_pb.ChangeContext{
 		Attributes: self.Attributes,
 		RaftIndex:  self.RaftIndex,
+		Timestamp:  self.EncodedTimestamp(),
 	}
+}
+
+// EncodedTimestamp returns Timestamp as unix nanoseconds, or the current time if Timestamp is zero.
+func (self *Context) EncodedTimestamp() int64 {
+	if self.Timestamp.IsZero() {
+		return time.Now().UnixNano()
+	}
+	return self.Timestamp.UnixNano()
+}
+
+// WithTimestamp returns the context if it has a Timestamp, and otherwise a copy of it stamped
+// with now. Attributes are shared with the receiver.
+func (self *Context) WithTimestamp(now time.Time) *Context {
+	if !self.Timestamp.IsZero() {
+		return self
+	}
+	result := *self
+	result.Timestamp = now
+	return &result
 }
 
 func (self *Context) GetContext() context.Context {
@@ -204,11 +231,13 @@ func (self *Context) NewMutateContext() boltz.MutateContext {
 	return boltz.NewMutateContext(self.AddToContext(context.Background()))
 }
 
+// AddToContext returns ctx carrying the change context and, if it has a Timestamp, that timestamp
+// as the boltz mutation time.
 func (self *Context) AddToContext(ctx context.Context) context.Context {
 	if self == nil {
 		return ctx
 	}
-	return context.WithValue(ctx, ContextKey, self)
+	return boltz.WithMutationTime(context.WithValue(ctx, ContextKey, self), self.Timestamp)
 }
 
 func FromContext(ctx context.Context) *Context {
@@ -229,9 +258,18 @@ func FromProtoBuf(ctx *cmd_pb.ChangeContext) *Context {
 	result := &Context{
 		Attributes: ctx.Attributes,
 		RaftIndex:  ctx.RaftIndex,
+		Timestamp:  TimestampFromProtoBuf(ctx.Timestamp),
 	}
 	if result.Attributes == nil {
 		result.Attributes = map[string]string{}
 	}
 	return result
+}
+
+// TimestampFromProtoBuf converts an encoded timestamp, returning the zero time for 0.
+func TimestampFromProtoBuf(nanos int64) time.Time {
+	if nanos == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, nanos).UTC()
 }

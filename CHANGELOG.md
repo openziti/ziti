@@ -1012,6 +1012,9 @@ Thanks to the community members who contributed to this release.
 
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
+    * [Issue #4889](https://github.com/openziti/ziti/issues/4889) - Config data with a number outside float64's range returns a 500
+    * [Issue #4888](https://github.com/openziti/ziti/issues/4888) - A PATCH setting a map field to an object of only nulls is ignored
+    * [Issue #4887](https://github.com/openziti/ziti/issues/4887) - Entity timestamps and identity-disable revocations come from each controller's clock
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
     * [Issue #4840](https://github.com/openziti/ziti/issues/4840) - Forwarder reads a payload after forwarding it
     * [Issue #4529](https://github.com/openziti/ziti/issues/4529) - Dials to terminators whose host is gone fail as ROUTER_ERR_GENERIC and keep being selected
