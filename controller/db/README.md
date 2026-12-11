@@ -56,6 +56,11 @@ have, since that means a newer controller has migrated it (unless the migration 
 below). Renaming or removing a released migration trips
 that check on every datastore that ran it. A migration that's become obsolete stays registered.
 
+**What it produces is permanent too.** A datastore that recorded a migration never runs it again, so a
+change to what a shipped migration produces never reaches the datastores that already ran it. Code
+expecting the new output then reads data that was never written. If a shipped migration needs to produce
+something different, that's a new migration with a new name.
+
 **A migration can run twice.** A migration has to leave a datastore it has already migrated as it is. A
 datastore can reach a migration with some of the work already done, for example one converted from a
 numbered version that ran an earlier form of it. `Test_NamedMigrationsRerunWithoutChange` runs every
@@ -74,7 +79,9 @@ there.
 
 A backported migration keeps its name and version. Register it in the same position relative to the
 migrations the release line already has, so it runs in the same order everywhere. A datastore that ran it on
-the release line doesn't run it again after upgrading.
+the release line doesn't run it again after upgrading, so it has to produce exactly what main's does. Check
+more than the migration's own function: an index backfill, for example, produces whatever the index
+definitions and their value transforms say, so those come along too.
 
 ### Rollback-safe migrations
 
