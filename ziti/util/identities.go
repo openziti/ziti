@@ -1,6 +1,7 @@
 package util
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -182,8 +183,18 @@ func (self *RestClientEdgeIdentity) NewClient(timeout time.Duration, verbose boo
 	return self.NewClientByTerminator(timeout, verbose, "")
 }
 
+// terminator returns the identity hosting the addressable terminator the controller is reached
+// through, from the user part of the identity's URL, or "" if the URL has none.
+func (self *RestClientEdgeIdentity) terminator() string {
+	u, err := url.Parse(self.Url)
+	if err != nil || u.User == nil {
+		return ""
+	}
+	return u.User.Username()
+}
+
 func (self *RestClientEdgeIdentity) getHttpTransport(log *log.Logger, verbose bool, terminator string) (*http.Transport, error) {
-	if ztFromEnv, ztFromEnvErr := ZitifiedTransportFromEnv(""); ztFromEnvErr != nil {
+	if ztFromEnv, ztFromEnvErr := ZitifiedTransportFromEnv(terminator); ztFromEnvErr != nil {
 		return &http.Transport{}, ztFromEnvErr
 	} else {
 		if ztFromEnv != nil {
@@ -215,7 +226,13 @@ func (self *RestClientEdgeIdentity) getHttpTransport(log *log.Logger, verbose bo
 	return &http.Transport{}, nil
 }
 
+// NewClientByTerminator returns a REST client for the controller that dials terminator, the identity
+// hosting an addressable terminator. An empty terminator means the one in the user part of the
+// identity's URL, which is where a login through an addressable terminator records it.
 func (self *RestClientEdgeIdentity) NewClientByTerminator(timeout time.Duration, verbose bool, terminator string) (*resty.Client, error) {
+	if terminator == "" {
+		terminator = self.terminator()
+	}
 	client := NewClient()
 	transport, err := self.getHttpTransport(client.Log, verbose, terminator)
 	if err != nil {
@@ -556,6 +573,9 @@ func LoadSelectedRWIdentity() (RestClientIdentity, error) {
 	return id, nil
 }
 
+// newRestClientResponseF returns a hook that prints each response body when clientOpts ask for the
+// response JSON. It reads the body and replaces it with a copy, so the caller still reads all of it,
+// and still gets the error if reading it failed.
 func newRestClientResponseF(clientOpts ClientOpts) func(*http.Response, error) {
 	return func(resp *http.Response, err error) {
 		if clientOpts.OutputResponseJson() {
@@ -564,18 +584,31 @@ func newRestClientResponseF(clientOpts ClientOpts) func(*http.Response, error) {
 				return
 			}
 
-			resp.Body = io.NopCloser(resp.Body)
 			bodyContent, err := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
 			if err != nil {
-				_, _ = fmt.Fprintf(clientOpts.ErrOutputWriter(), "could not read response body: %v", err)
+				resp.Body = io.NopCloser(io.MultiReader(bytes.NewReader(bodyContent), failedReader{err: err}))
+				_, _ = fmt.Fprintf(clientOpts.ErrOutputWriter(), "could not read response body: %v\n", err)
 				return
 			}
-			bodyStr := string(bodyContent)
-			_, _ = fmt.Fprint(clientOpts.OutputWriter(), bodyStr, "\n")
+			resp.Body = io.NopCloser(bytes.NewReader(bodyContent))
+			_, _ = fmt.Fprint(clientOpts.OutputWriter(), string(bodyContent), "\n")
 		}
 	}
 }
 
+// failedReader is a reader whose every read fails with err.
+type failedReader struct {
+	err error
+}
+
+func (self failedReader) Read([]byte) (int, error) {
+	return 0, self.err
+}
+
+// newRestClientRequestF returns a hook that refuses all but GET requests for a read-only login, and
+// prints each request body when clientOpts ask for the request JSON. A body it can't copy isn't
+// printed.
 func newRestClientRequestF(clientOpts ClientOpts, readOnly bool) func(*http.Request) error {
 	return func(request *http.Request) error {
 		if readOnly && !strings.EqualFold(request.Method, "get") {
@@ -586,18 +619,23 @@ func newRestClientRequestF(clientOpts ClientOpts, readOnly bool) func(*http.Requ
 				_, _ = fmt.Fprint(clientOpts.OutputWriter(), "<empty request body>\n")
 				return nil
 			}
+			if request.GetBody == nil {
+				_, _ = fmt.Fprint(clientOpts.OutputWriter(), "<request body not printed: it can't be copied>\n")
+				return nil
+			}
 
 			body, err := request.GetBody()
-			if err == nil {
-				_, _ = fmt.Fprintf(clientOpts.ErrOutputWriter(), "could not copy request body: %v", err)
+			if err != nil {
+				_, _ = fmt.Fprintf(clientOpts.ErrOutputWriter(), "could not copy request body: %v\n", err)
 				return nil
 			}
 			bodyContent, err := io.ReadAll(body)
+			_ = body.Close()
 			if err != nil {
-				bodyStr := string(bodyContent)
-				_, _ = fmt.Fprint(clientOpts.OutputWriter(), bodyStr, "\n")
+				_, _ = fmt.Fprintf(clientOpts.ErrOutputWriter(), "could not read request body: %v\n", err)
 				return nil
 			}
+			_, _ = fmt.Fprint(clientOpts.OutputWriter(), string(bodyContent), "\n")
 		}
 		return nil
 	}

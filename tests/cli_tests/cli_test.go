@@ -260,6 +260,7 @@ func (s *cliTestState) cliTests(t *testing.T) {
 	s.testCorrectPasswordSucceeds(t)
 	time.Sleep(1 * time.Second)
 	t.Run("Fabric Tests", s.fabricTests)
+	t.Run("Edge Tests", s.edgeTests)
 }
 
 func (s *cliTestState) runCLI(cmdToRun string) (string, error) {
