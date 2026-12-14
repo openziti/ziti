@@ -518,7 +518,7 @@ func (r *IdentityRouter) Disable(ae *env.AppEnv, rc *response.RequestContext, pa
 // registerChangeSet registers identities for change sets. The create and update functions make
 // the same non-admin checks as the routes; the apply-time admin precondition covers the rest.
 func (r *IdentityRouter) registerChangeSet(ae *env.AppEnv) {
-	entityType := changeset.EntityType{Name: "identity", Permission: "identity"}
+	entityType := changeset.EntityType{Name: "identity", Permission: "identity", Path: EntityNameIdentity}
 
 	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.IdentityCreate, res *changeset.Resolver) {
 		res.Id("authPolicyId", m.AuthPolicyID, "auth-policy")

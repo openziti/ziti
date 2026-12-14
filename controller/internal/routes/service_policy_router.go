@@ -136,7 +136,7 @@ func (r *ServicePolicyRouter) ListPostureChecks(ae *env.AppEnv, rc *response.Req
 }
 
 func (r *ServicePolicyRouter) registerChangeSet(ae *env.AppEnv) {
-	entityType := changeset.EntityType{Name: "service-policy", Permission: "service-policy"}
+	entityType := changeset.EntityType{Name: "service-policy", Permission: "service-policy", Path: EntityNameServicePolicy}
 
 	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ServicePolicyCreate, res *changeset.Resolver) {
 		res.Roles("identityRoles", m.IdentityRoles, "identity")

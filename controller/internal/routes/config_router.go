@@ -144,7 +144,7 @@ func (r *ConfigRouter) ListServices(ae *env.AppEnv, rc *response.RequestContext)
 }
 
 func (r *ConfigRouter) registerChangeSet(ae *env.AppEnv) {
-	entityType := changeset.EntityType{Name: "config", Permission: "config"}
+	entityType := changeset.EntityType{Name: "config", Permission: "config", Path: EntityNameConfig}
 
 	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ConfigCreate, res *changeset.Resolver) {
 		res.Id("configTypeId", m.ConfigTypeID, "config-type")

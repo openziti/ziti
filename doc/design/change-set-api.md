@@ -81,23 +81,26 @@ POST /edge/management/v1/change-sets
 A change set is applied when it is submitted. It is not stored and cannot be
 retrieved afterwards, so there is no second step that executes it.
 
-Requires management API access and either admin or the `change-set.create`
-permission, see Permission below. Per-change permissions are checked
-separately.
+Any fully authenticated management API session may submit a change set. Each
+change is checked against its own entity permission, see Permission below.
 
 ### Permission
 
-Permission strings are `<entityType>.<action>`, with the bare entity type
-meaning full access to that type, so the endpoint uses `change-set.create`
-through the existing `InitPermissionsContext` and `DefaultManagementAccess`
-with no new mechanism. Admins have it implicitly. Per-change permissions still
-apply to non-admin identities, so the change set permission controls who may
-use the atomic path, not what they may change through it. Each change is
-checked against exactly the permission its single-entity endpoint checks, so
-an edge router change is checked against `router.<action>` whatever the
-change set calls the type. A check that depends on the target's current state
-runs inside Apply rather than on the serving controller's view; the identity
-notes under the REST layer describe the one case in the first set.
+The endpoint has no permission of its own. It admits any fully authenticated
+management API session, and each change is checked against exactly the
+permission its single-entity endpoint checks, so an edge router change is
+checked against `router.<action>` whatever the change set calls the type. The
+check runs before the change's body is examined, so a caller learns nothing
+from a change it may not make.
+
+A `change-set.create` permission was in the first draft and was dropped in
+review of openziti/edge-api#214. It would have controlled who may use the
+atomic path without limiting what anyone could change through it, and the
+change count and body size limits already bound what one submission costs.
+
+A check that depends on the target's current state runs inside Apply rather
+than on the serving controller's view; the identity notes under the REST layer
+describe the one case in the first set.
 
 ### Request
 
@@ -156,7 +159,9 @@ server does the discriminated unmarshal itself, keyed by `entityType` and
 
 ### Response
 
-One status code for the whole change set. On success:
+One status code for the whole change set: 200 on success, since a change set
+is not itself a resource that was created, whatever its changes did. The
+body:
 
 ```json
 {
@@ -189,6 +194,14 @@ attribution" under the command layer. The message is prefixed with the failing c
 change 3 (svc): no configs found with the given ids: ${cfg}
 ```
 
+A request the generated validation of the envelope rejects, a change with no
+`action` or `entityType`, an unknown action or a malformed `referenceId`, is
+refused before the handler runs, as every endpoint refuses a malformed
+document: a 400 `COULD_NOT_VALIDATE` whose cause names the field by its path,
+`changes.1.action`. The change is identified by index in the cause rather
+than in the message, and without its label, since a document that fails
+binding is discarded.
+
 Nothing else in the envelope changes. The index and label are diagnostic: with
 all-or-nothing semantics nothing has been written, so there is no partial
 state a client would branch on. A client that wants them without parsing the
@@ -209,7 +222,9 @@ Change sets are an administrator's tool, and an administrator with a large
 change to make is exactly who should be making it in one transaction.
 
 - `maxChanges`: maximum changes per change set. Default 0, meaning unlimited.
-  Exceeding it is a 400 before any change is examined. Enforced in both front
+  Exceeding it is a 400 before any change is examined, the generated
+  validation of the request envelope aside, which runs before the handler
+  sees the request. Enforced in both front
   ends and in `ChangeSetCommand.Validate`, and `Validate` has to run on the
   leader for that to mean anything in HA. Today `Dispatch` validates on the
   serving controller before forwarding, but the leader's peer handler
@@ -516,6 +531,8 @@ supported type and action:
 - the permission context entity type, which is whatever the single-entity
   endpoint uses: the same as `entityType` for every type but edge routers,
   where it is `router`
+- the collection path of the type's endpoints, `configs`, `edge-routers` and
+  so on, which the result's link to the entity is built under
 - a function with the shape of today's route closures minus the response
   writing: it takes an actor facade and the validated model, runs any checks
   the route performs, maps to the model entity, calls the manager and returns
@@ -546,9 +563,11 @@ Go 1.27 language version admits.
    identities or over-grant them. This runs before the body is examined, so a
    caller without the permission learns nothing about how the body would have
    validated.
-3. Unmarshal `body` into the generated model and run its `Validate` and
-   `ContextValidate`. The generated validation does not run on a free-form
-   body, so this step is explicit.
+3. Decode `body` into the generated model the way the HTTP consumer decodes
+   a request, numbers in free-form fields kept as `json.Number` so a config's
+   data is narrowed to the same types the config endpoint stores, and run the
+   model's `Validate` and `ContextValidate`. The generated validation does
+   not run on a free-form body, so this step is explicit.
 4. Run the entry's resolver, which replaces tokens in the model's reference
    fields with ids. An undeclared, forward or wrong-type label is a 400 naming
    the change and the field.
@@ -1026,7 +1045,9 @@ behaviors, and an override registered after the underlay is up being honored.
   pre-validation errors fail before anything is dispatched. Nothing is written.
 - Errors inside Apply roll back the whole transaction. Nothing is written.
 - The response names the failing change by index and label in the message and carries
-  the same cause the single-entity endpoint would have returned.
+  the same cause the single-entity endpoint would have returned. An envelope the
+  generated validation rejects is the exception: its cause names the change by
+  field path, see "Response".
 - There is no partial success and no per-change status.
 - A delete with `ifExists` whose target is absent at apply time is skipped,
   and the rest of the change set proceeds.
@@ -1038,8 +1059,9 @@ behaviors, and an override registered after the underlay is up being honored.
 
 1. edge-api: add the change set path and definitions under
    `source/management`, regenerate, release. Definitions: `changeSetCreate`,
-   `changeSetChange`, `changeSetEnvelope`, `changeSetResult`, the endpoint
-   description listing the reference fields per type, and the `CHANGE_SETS`
+   `changeSetChange`, `changeSetEntityType`, `changeSetAction`,
+   `changeSetEnvelope`, `changeSetResult`, the endpoint
+   description listing the reference fields per type, the `CHANGE_SETS`
    capability.
 2. ziti controller: take the new edge-api, implement the builder, the
    reference helpers, the per-type resolvers and their store cross-check
@@ -1048,7 +1070,7 @@ behaviors, and an override registered after the underlay is up being honored.
    the registry, collecting
    dispatcher, `ChangeSetCommand`, `DeleteIfExists` with the delete command's
    flags field, error mapping and the peer error encoding extension,
-   the `changeSets` configuration, the `change-set` permission, the apply-time
+   the `changeSets` configuration, the apply-time
    admin precondition on identity update and delete, and the capability flag.
    Register configs, services, service policies, edge router policies,
    service edge router policies, identities and edge routers.

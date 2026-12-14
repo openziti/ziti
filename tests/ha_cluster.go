@@ -117,6 +117,23 @@ func (ctx *TestContext) NewEdgeClientApiForHost(apiHost string, totpProvider fun
 	}
 }
 
+// NewEdgeManagementApiForHost returns a ManagementHelperClient targeting the given API host
+// instead of the primary controller's. The CA pool is shared cluster-wide.
+func (ctx *TestContext) NewEdgeManagementApiForHost(apiHost string, totpProvider func(chan string)) *ManagementHelperClient {
+	if totpProvider == nil {
+		totpProvider = func(chan string) {}
+	}
+	apiUrl, err := url.Parse("https://" + apiHost + EdgeManagementApiPath)
+	ctx.Req.NoError(err)
+
+	client := edgeApis.NewManagementApiClient([]*url.URL{apiUrl}, ctx.ControllerCaPool(), totpProvider)
+
+	return &ManagementHelperClient{
+		ManagementApiClient: client,
+		testCtx:             ctx,
+	}
+}
+
 // StartHaCluster starts the config set's primary controller plus every PeerCtrlConfigs member,
 // joins them into a single raft cluster, and waits until every member is a voter and is
 // registered in the Controller store. dataDir is the parent raft data directory shared by the

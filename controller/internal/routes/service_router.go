@@ -494,7 +494,7 @@ func getServiceEdgeRouters(ae *env.AppEnv, rc *response.RequestContext, serviceI
 }
 
 func (r *ServiceRouter) registerChangeSet(ae *env.AppEnv) {
-	entityType := changeset.EntityType{Name: "service", Permission: "service"}
+	entityType := changeset.EntityType{Name: "service", Permission: "service", Path: EntityNameService}
 
 	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ServiceCreate, res *changeset.Resolver) {
 		res.Ids("configs", m.Configs, "config")

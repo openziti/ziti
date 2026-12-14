@@ -20,6 +20,7 @@
 package changeset
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -43,12 +44,14 @@ const (
 	ActionDelete Action = "delete"
 )
 
-// EntityType names a type as a change set calls it and as the permission context names it. The
-// two differ only for edge routers, which are edge-router to a change set and router to the
-// permission context.
+// EntityType names a type as a change set calls it, as the permission context names it and as
+// its single-entity endpoints are mounted. Name and Permission differ only for edge routers,
+// which are edge-router to a change set and router to the permission context. Path is the
+// collection segment of the type's endpoints, which a result's link to the entity is built under.
 type EntityType struct {
 	Name       string
 	Permission string
+	Path       string
 }
 
 // Model is a generated request model: the body of a create, update or patch.
@@ -167,14 +170,17 @@ func (r *Registry) EntityTypes() []string {
 	return result
 }
 
-// parseBody unmarshals body as M, runs the generated validation and resolves the model's
-// reference fields through r.
+// parseBody decodes body as M the way the HTTP consumer does, numbers in free-form fields kept
+// as json.Number, then runs the generated validation and resolves the model's reference fields
+// through r.
 func parseBody[M any, PM interface {
 	*M
 	Model
 }](body json.RawMessage, resolve ResolveFunc[M], r *Resolver) (*M, error) {
 	model := PM(new(M))
-	if err := json.Unmarshal(body, model); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	if err := decoder.Decode(model); err != nil {
 		return nil, apierror.NewCouldNotParseBody(apierror.GetJsonParseError(err, body))
 	}
 	if err := model.Validate(strfmt.Default); err != nil {

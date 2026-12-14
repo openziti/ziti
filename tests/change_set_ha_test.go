@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	managementChangeSet "github.com/openziti/edge-api/rest_management_api_client/change_set"
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller/apierror"
@@ -108,5 +109,66 @@ func Test_ChangeSetForwardedToLeader(t *testing.T) {
 		var apiErr *errorz.ApiError
 		ctx.Req.True(errors.As(err, &apiErr), "got %T: %v", err, err)
 		ctx.Req.Equal(apierror.ServerTooManyRequestsCode, apiErr.AppCode)
+	})
+}
+
+// Test_ChangeSetHttpOnFollower submits change sets over HTTP to a follower, whose dispatcher
+// forwards them to the leader. The leader's limits apply to what it is forwarded, and a failure
+// inside Apply on the leader reaches the HTTP caller with the change named.
+func Test_ChangeSetHttpOnFollower(t *testing.T) {
+	ctx := NewTestContextWithConfigSet(t, Ha3)
+	defer ctx.Teardown()
+	ctx.StartHaCluster(Ha3DataDir)
+
+	leader, follower := ctx.requireLeaderAndFollower(30 * time.Second)
+
+	followerApi := ctx.NewEdgeManagementApiForHost(follower.ApiHost, nil)
+	_, err := followerApi.Authenticate(ctx.NewAdminCredentials(), nil)
+	ctx.Req.NoError(err)
+
+	t.Run("a change set over the leader's change limit is refused by the leader", func(t *testing.T) {
+		ctx.testContextChanged(t)
+		leader.config.ChangeSets.MaxChanges = 1
+		defer func() { leader.config.ChangeSets.MaxChanges = 0 }()
+		first, second := "cs-"+eid.New(), "cs-"+eid.New()
+
+		_, err := followerApi.CreateChangeSet(serviceCreateChange("first", first), serviceCreateChange("second", second))
+
+		var badRequest *managementChangeSet.CreateChangeSetBadRequest
+		ctx.Req.True(errors.As(err, &badRequest), "the follower's limit admits two changes, the leader's must refuse them: got %T: %v", err, err)
+		apiErr := badRequest.Payload.Error
+		ctx.Req.NotNil(apiErr.Cause)
+		ctx.Req.Equal("changes", apiErr.Cause.Field)
+		ctx.Req.Contains(apiErr.Cause.Reason, "maximum is 1")
+
+		for _, member := range ctx.clusterMembers() {
+			for _, name := range []string{first, second} {
+				_, err = member.EdgeController.AppEnv.Managers.EdgeService.ReadByName(name)
+				ctx.Req.True(boltz.IsErrNotFoundErr(err), "service %v should not exist on %v, got %v", name, member.ApiHost, err)
+			}
+		}
+	})
+
+	t.Run("a failure inside apply on the leader names the change to the follower's caller", func(t *testing.T) {
+		ctx.testContextChanged(t)
+		name := "cs-" + eid.New()
+
+		_, err := followerApi.CreateChangeSet(
+			serviceCreateChange("svc", name),
+			serviceDeleteChange("${svc}"),
+			serviceDeleteChange("${svc}"),
+		)
+
+		var notFound *managementChangeSet.CreateChangeSetNotFound
+		ctx.Req.True(errors.As(err, &notFound), "got %T: %v", err, err)
+		apiErr := notFound.Payload.Error
+		ctx.Req.Equal("change 2: "+errorz.NotFoundMessage, apiErr.Message)
+		ctx.Req.NotNil(apiErr.Cause)
+		ctx.Req.Contains(apiErr.Cause.Message, "${svc}", "the id the change set assigned is reported as its token")
+
+		for _, member := range ctx.clusterMembers() {
+			_, err = member.EdgeController.AppEnv.Managers.EdgeService.ReadByName(name)
+			ctx.Req.True(boltz.IsErrNotFoundErr(err), "service %v should not exist on %v, got %v", name, member.ApiHost, err)
+		}
 	})
 }

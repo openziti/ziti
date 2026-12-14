@@ -48,11 +48,12 @@ type Change struct {
 	Body        json.RawMessage
 }
 
-// Result is the outcome of one change, in change order: the entity id the change targeted or
-// created, and the label it declared, if any.
+// Result is the outcome of one change, in change order: the change's type and action, the
+// entity id it targeted or created, and the label it declared, if any.
 type Result struct {
 	Index       int
-	EntityType  string
+	EntityType  EntityType
+	Action      Action
 	ReferenceId string
 	Id          string
 }
@@ -85,7 +86,7 @@ func (a *actor) ChangeContext() *change.Context {
 // record is one accepted change: what it asked for, the id it was assigned and the command the
 // manager produced for it.
 type record struct {
-	entityType  string
+	entityType  EntityType
 	action      Action
 	referenceId string
 	id          string
@@ -106,6 +107,20 @@ func NewBuilder(env Env, registry *Registry, principal Principal, changeCtx *cha
 	}
 }
 
+// CheckChangeCount returns the error a change set of count changes is refused with when it
+// exceeds the configured maximum, nil when it fits or no maximum is set. A front end that has
+// the whole change set in hand checks it before examining any change.
+func CheckChangeCount(env Env, count int) error {
+	if limit := env.GetChangeSetConfig().MaxChanges; limit > 0 && count > int(limit) {
+		return errorz.NewFieldApiError(&errorz.FieldError{
+			Reason:     fmt.Sprintf("change set has %d changes, the configured maximum is %d", count, limit),
+			FieldName:  "changes",
+			FieldValue: count,
+		})
+	}
+	return nil
+}
+
 // Add appends changes, in order, to the change set. The first failure is returned attributed to
 // its change and aborts the change set.
 func (b *Builder) Add(changes ...Change) error {
@@ -113,13 +128,9 @@ func (b *Builder) Add(changes ...Change) error {
 		return errors.New("change set is already complete or aborted")
 	}
 
-	if limit := b.env.GetChangeSetConfig().MaxChanges; limit > 0 && len(b.records)+len(changes) > int(limit) {
+	if err := CheckChangeCount(b.env, len(b.records)+len(changes)); err != nil {
 		b.Abort()
-		return errorz.NewFieldApiError(&errorz.FieldError{
-			Reason:     fmt.Sprintf("change set has %d changes, the configured maximum is %d", len(b.records)+len(changes), limit),
-			FieldName:  "changes",
-			FieldValue: len(b.records) + len(changes),
-		})
+		return err
 	}
 
 	for _, c := range changes {
@@ -169,7 +180,7 @@ func (b *Builder) Complete() ([]Result, error) {
 
 	results := make([]Result, len(b.records))
 	for i, rec := range b.records {
-		results[i] = Result{Index: i, EntityType: rec.entityType, ReferenceId: rec.referenceId, Id: rec.id}
+		results[i] = Result{Index: i, EntityType: rec.entityType, Action: rec.action, ReferenceId: rec.referenceId, Id: rec.id}
 	}
 	return results, nil
 }
@@ -231,7 +242,7 @@ func (b *Builder) add(index int, c Change) error {
 	}
 
 	b.records = append(b.records, &record{
-		entityType:  c.EntityType,
+		entityType:  t.entityType,
 		action:      c.Action,
 		referenceId: c.ReferenceId,
 		id:          id,

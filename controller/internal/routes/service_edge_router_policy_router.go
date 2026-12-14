@@ -127,7 +127,7 @@ func (r *ServiceEdgeRouterPolicyRouter) ListServices(ae *env.AppEnv, rc *respons
 }
 
 func (r *ServiceEdgeRouterPolicyRouter) registerChangeSet(ae *env.AppEnv) {
-	entityType := changeset.EntityType{Name: "service-edge-router-policy", Permission: "service-edge-router-policy"}
+	entityType := changeset.EntityType{Name: "service-edge-router-policy", Permission: "service-edge-router-policy", Path: EntityNameServiceEdgeRouterPolicy}
 
 	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ServiceEdgeRouterPolicyCreate, res *changeset.Resolver) {
 		res.Roles("serviceRoles", m.ServiceRoles, "service")

@@ -247,7 +247,7 @@ func enumeratedRouterCapabilities() []rest_model.RouterCapabilities {
 // registerChangeSet registers edge routers for change sets under the name edge-router, checked
 // against the router permission the routes use.
 func (r *EdgeRouterRouter) registerChangeSet(ae *env.AppEnv) {
-	entityType := changeset.EntityType{Name: "edge-router", Permission: "router"}
+	entityType := changeset.EntityType{Name: "edge-router", Permission: "router", Path: EntityNameEdgeRouter}
 
 	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.EdgeRouterCreate, res *changeset.Resolver) {
 		res.Ids("configs", m.Configs, "config")
