@@ -139,6 +139,10 @@ func (ctx *TestContext) GetConfig() *config.Config {
 	return ctx.config
 }
 
+func (ctx *TestContext) GetChangeSetConfig() command.ChangeSetConfig {
+	return ctx.config.ChangeSets
+}
+
 func (ctx *TestContext) GetServerJwtSigner() jwtsigner.Signer {
 	return ctx
 }

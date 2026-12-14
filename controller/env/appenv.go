@@ -373,6 +373,10 @@ func (ae *AppEnv) GetConfig() *config.Config {
 	return ae.HostController.GetConfig()
 }
 
+func (ae *AppEnv) GetChangeSetConfig() command.ChangeSetConfig {
+	return ae.GetConfig().ChangeSets
+}
+
 // GetEnrollmentJwtSigner returns as Signer to use for enrollments based on the edge.api.address hostname
 // or an error if one cannot be located that matches. Hostname matching is done across all identity server
 // certificates, including alternate server certificates.

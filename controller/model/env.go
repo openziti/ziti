@@ -21,7 +21,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/openziti/metrics"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/cert"
 	"github.com/openziti/ziti/v2/controller/command"
@@ -29,6 +28,7 @@ import (
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/event"
 	"github.com/openziti/ziti/v2/controller/jwtsigner"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 )
 
 // Env defines the core environment interface for Ziti Edge controller operations.
@@ -51,6 +51,9 @@ type Env interface {
 
 	// GetConfig provides access to controller configuration for runtime behavior customization.
 	GetConfig() *config.Config
+
+	// GetChangeSetConfig returns the change set limits in force on this controller.
+	GetChangeSetConfig() command.ChangeSetConfig
 
 	// GetDb provides direct access to the underlying database for low-level operations.
 	GetDb() boltz.Db

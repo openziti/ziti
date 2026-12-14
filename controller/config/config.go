@@ -41,6 +41,7 @@ import (
 	"github.com/openziti/ziti/v2/common/diagnostics"
 	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
 	"github.com/openziti/ziti/v2/common/pb/mgmt_pb"
+	"github.com/openziti/ziti/v2/controller/api"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
@@ -101,6 +102,8 @@ const (
 
 	DefaultConnectEventsQueueSize uint32 = 5
 	DefaultConnectEventsIdleTime         = 30 * time.Second
+
+	DefaultChangeSetApplyTimeout = 5 * time.Second
 
 	// DefaultCtrlDialer* constants define the default values for the ctrl channel dialer configuration.
 	DefaultCtrlDialerEnabled            = false
@@ -174,6 +177,8 @@ type Config struct {
 	}
 
 	TlsHandshakeRateLimiter command.AdaptiveRateLimitTrackerConfig
+
+	ChangeSets command.ChangeSetConfig
 
 	ConnectEventsConfig ConnectEventsConfig
 
@@ -998,6 +1003,16 @@ func LoadConfig(path string) (*Config, error) {
 		}
 	}
 
+	controllerConfig.ChangeSets = command.ChangeSetConfig{
+		MaxBodySize:  api.MaxRequestBodySize,
+		ApplyTimeout: DefaultChangeSetApplyTimeout,
+	}
+	if value, found := cfgmap["changeSets"]; found {
+		if err = loadChangeSetsConfig(&controllerConfig.ChangeSets, value); err != nil {
+			return nil, err
+		}
+	}
+
 	controllerConfig.ConnectEventsConfig = ConnectEventsConfig{
 		QueueSize: DefaultConnectEventsQueueSize,
 		IdleTime:  DefaultConnectEventsIdleTime,
@@ -1109,6 +1124,49 @@ func parseCommandRateLimiter(controllerConfig *Config, rateLimiterValue interfac
 		} else {
 			return errors.Errorf("invalid value type %T for %s, must be integer value", value, sectionName)
 		}
+	}
+
+	return nil
+}
+
+// loadChangeSetsConfig reads the changeSets block into cfg over the defaults already set on it.
+func loadChangeSetsConfig(cfg *command.ChangeSetConfig, value interface{}) error {
+	submap, ok := value.(map[interface{}]interface{})
+	if !ok {
+		return errors.Errorf("invalid changeSets configuration section, should be map, not %T", value)
+	}
+
+	if value, found := submap["maxChanges"]; found {
+		intVal, ok := value.(int)
+		if !ok {
+			return errors.Errorf("invalid value type %T for changeSets.maxChanges, must be integer value", value)
+		}
+		if intVal < 0 || int64(intVal) > math.MaxUint32 {
+			return errors.Errorf("invalid value %v for changeSets.maxChanges, must be between 0 and %v", value, int64(math.MaxUint32))
+		}
+		cfg.MaxChanges = uint32(intVal)
+	}
+
+	if value, found := submap["maxBodySize"]; found {
+		intVal, ok := value.(int)
+		if !ok {
+			return errors.Errorf("invalid value type %T for changeSets.maxBodySize, must be integer value", value)
+		}
+		if intVal < 1 {
+			return errors.Errorf("invalid value %v for changeSets.maxBodySize, must be at least 1", value)
+		}
+		cfg.MaxBodySize = int64(intVal)
+	}
+
+	if value, found := submap["applyTimeout"]; found {
+		duration, err := time.ParseDuration(fmt.Sprintf("%v", value))
+		if err != nil {
+			return errors.Wrapf(err, "failed to parse changeSets.applyTimeout value '%v'", value)
+		}
+		if duration <= 0 {
+			return errors.Errorf("invalid value %v for changeSets.applyTimeout, must be positive", value)
+		}
+		cfg.ApplyTimeout = duration
 	}
 
 	return nil

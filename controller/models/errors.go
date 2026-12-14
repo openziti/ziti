@@ -13,6 +13,15 @@ func ToApiError(err error) *errorz.ApiError {
 }
 
 func ToApiErrorWithDefault(err error, f func(err error) *errorz.ApiError) *errorz.ApiError {
+	// before the ApiError case, which would unwrap to the cause and lose the change prefix
+	var changeErr *apierror.ChangeSetError
+	if errors.As(err, &changeErr) {
+		cause := ToApiErrorWithDefault(changeErr.Cause, f)
+		result := *cause
+		result.Message = changeErr.Prefix() + ": " + cause.Message
+		return &result
+	}
+
 	var apiErr *errorz.ApiError
 	if errors.As(err, &apiErr) {
 		return apiErr

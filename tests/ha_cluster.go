@@ -44,6 +44,52 @@ type peerController struct {
 	configFile       string
 }
 
+// raftAddr returns the address this member advertises to the cluster, which is what raft reports
+// as the leader address when this member leads.
+func (p *peerController) raftAddr() string {
+	if p.config == nil || p.config.Ctrl.Options == nil || p.config.Ctrl.Options.AdvertiseAddress == nil {
+		return ""
+	}
+	return (*p.config.Ctrl.Options.AdvertiseAddress).String()
+}
+
+// clusterMembers returns the primary controller and every peer as one list.
+func (ctx *TestContext) clusterMembers() []*peerController {
+	members := []*peerController{{
+		fabricController: ctx.fabricController,
+		EdgeController:   ctx.EdgeController,
+		ApiHost:          ctx.ApiHost,
+		config:           ctx.fabricController.GetConfig(),
+	}}
+	return append(members, ctx.peerControllers...)
+}
+
+// leaderAgreement returns the one member that leads, the other members, and whether every one of
+// them names that leader. Right after a leadership change a member can still name the previous
+// leader, and a command it forwards then goes to a member that will refuse it.
+func (ctx *TestContext) leaderAgreement() (leader *peerController, others []*peerController, agreed bool) {
+	for _, member := range ctx.clusterMembers() {
+		if member.fabricController.GetCommandDispatcher().IsLeader() {
+			if leader != nil {
+				return nil, nil, false
+			}
+			leader = member
+		} else {
+			others = append(others, member)
+		}
+	}
+	if leader == nil {
+		return nil, others, false
+	}
+	for _, member := range others {
+		raftCtrl, ok := member.fabricController.GetCommandDispatcher().(*raft.Controller)
+		if !ok || raftCtrl.GetLeaderAddr() != leader.raftAddr() {
+			return leader, others, false
+		}
+	}
+	return leader, others, true
+}
+
 // PeerControllerApiHosts returns the API host:port of each peer controller, in
 // PeerCtrlConfigs order.
 func (ctx *TestContext) PeerControllerApiHosts() []string {
@@ -190,8 +236,9 @@ func (ctx *TestContext) launchPeerController(configFile string, modifier func(*c
 	return peer
 }
 
-// waitForClusterReady polls until the raft configuration lists memberCount voters and the
-// Controller store holds memberCount records, so tests observe a fully-registered cluster.
+// waitForClusterReady polls until the raft configuration lists memberCount voters, the Controller
+// store holds memberCount records and every member names the same leader, so tests observe a
+// fully-registered, settled cluster.
 func (ctx *TestContext) waitForClusterReady(raftCtrl *raft.Controller, memberCount int, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
 	var lastState string
@@ -225,8 +272,14 @@ func (ctx *TestContext) waitForClusterReady(raftCtrl *raft.Controller, memberCou
 			peerCounts = append(peerCounts, count)
 		}
 
-		lastState = fmt.Sprintf("voters: %v/%v, controller store records: %v/%v %v, peer store counts: %v", voters, memberCount, registered, memberCount, recordDescs, peerCounts)
-		if voters >= memberCount && registered >= memberCount {
+		leader, _, agreed := ctx.leaderAgreement()
+		leaderDesc := "none"
+		if leader != nil {
+			leaderDesc = leader.raftAddr()
+		}
+
+		lastState = fmt.Sprintf("voters: %v/%v, controller store records: %v/%v %v, peer store counts: %v, leader: %v, agreed: %v", voters, memberCount, registered, memberCount, recordDescs, peerCounts, leaderDesc, agreed)
+		if voters >= memberCount && registered >= memberCount && agreed {
 			pfxlog.Logger().Info("test cluster ready: " + lastState)
 			return
 		}

@@ -63,11 +63,27 @@ func New() *Context {
 	}
 }
 
+// Command is the command package's Command interface, restated here because that package
+// imports this one. The two are pinned equal in the command package, so a method added to one
+// without the other is a build failure.
+type Command interface {
+	Apply(ctx boltz.MutateContext) error
+	GetChangeContext() *Context
+	Encode() ([]byte, error)
+}
+
+// Collector takes a command dispatched under a Context in place of the dispatcher applying it.
+type Collector interface {
+	Collect(cmd Command) error
+}
+
 type Context struct {
 	Attributes map[string]string
 	RaftIndex  uint64
 
 	requestCtx context.Context
+	// collector is runtime state only and is never encoded
+	collector Collector
 }
 
 // SetRequestContext associates the change with the context of the request that initiated it. Command dispatchers
@@ -148,6 +164,33 @@ func (self *Context) SetSourceLocal(val string) *Context {
 func (self *Context) SetSourceRemote(val string) *Context {
 	self.Attributes[SourceRemote] = val
 	return self
+}
+
+// SetCollector attaches c, so dispatchers hand commands carrying this context to c instead of
+// applying them.
+func (self *Context) SetCollector(c Collector) *Context {
+	self.collector = c
+	return self
+}
+
+// GetCollector returns the attached collector, or nil. Safe on a nil Context.
+func (self *Context) GetCollector() Collector {
+	if self == nil {
+		return nil
+	}
+	return self.collector
+}
+
+// WithoutCollector returns a Context sharing self's attributes and raft index with no collector,
+// for a command that must be applied rather than collected.
+func (self *Context) WithoutCollector() *Context {
+	if self == nil {
+		return nil
+	}
+	return &Context{
+		Attributes: self.Attributes,
+		RaftIndex:  self.RaftIndex,
+	}
 }
 
 func (self *Context) GetAuthor() *Author {

@@ -19,6 +19,7 @@ package response
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-openapi/errors"
 	"github.com/michaelquigley/pfxlog"
@@ -99,7 +100,7 @@ func (self EdgeResponseMapper) toRestModel(e *errorz.ApiError, requestId string)
 				}
 				if ret.Code == errorz.InvalidFieldCode {
 					ret.Code = errorz.CouldNotValidateCode
-					ret.Message = errorz.CouldNotValidateMessage
+					ret.Message = substituteStandardMessage(ret.Message, errorz.CouldNotValidateMessage, errorz.InvalidFieldMessage)
 				}
 
 			} else if causeFieldErr, ok := e.Cause.(*errors.Validation); ok {
@@ -112,7 +113,7 @@ func (self EdgeResponseMapper) toRestModel(e *errorz.ApiError, requestId string)
 					},
 				}
 				ret.Code = errorz.CouldNotValidateCode
-				ret.Message = errorz.CouldNotValidateMessage
+				ret.Message = substituteStandardMessage(ret.Message, errorz.CouldNotValidateMessage, errorz.CouldNotValidateMessage, errorz.InvalidFieldMessage)
 
 			} else if genericErr, ok := e.Cause.(*apierror.GenericCauseError); ok {
 				ret.Cause = &rest_model.APIErrorCause{
@@ -133,6 +134,18 @@ func (self EdgeResponseMapper) toRestModel(e *errorz.ApiError, requestId string)
 	}
 
 	return ret
+}
+
+// substituteStandardMessage returns replacement in place of message, keeping whatever message
+// carries ahead of one of the standard texts, such as the change a change set attributes a
+// failure to.
+func substituteStandardMessage(message, replacement string, standard ...string) string {
+	for _, text := range standard {
+		if strings.HasSuffix(message, text) {
+			return strings.TrimSuffix(message, text) + replacement
+		}
+	}
+	return replacement
 }
 
 func NewResponder(rc *RequestContext) *ResponderImpl {

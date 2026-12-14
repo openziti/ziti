@@ -56,6 +56,10 @@ func (x *DeleteTerminatorsBatchCommand) GetCommandType() int32 {
 	return int32(CommandType_DeleteTerminatorsBatchType)
 }
 
+func (x *ChangeSetCommand) GetCommandType() int32 {
+	return int32(CommandType_ChangeSetType)
+}
+
 func (x *SyncSnapshotCommand) GetCommandType() int32 {
 	return int32(CommandType_SyncSnapshot)
 }
