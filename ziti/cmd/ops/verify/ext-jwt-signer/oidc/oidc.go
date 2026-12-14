@@ -45,6 +45,7 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/internal"
 	ziticobra "github.com/openziti/ziti/v2/internal/cobra"
 	"github.com/openziti/ziti/v2/internal/rest/client"
@@ -91,8 +92,8 @@ func pkceFlow[C oidc.IDClaims](ctx context.Context, relyingParty rp.RelyingParty
 		urlParamOpts := func() []oauth2.AuthCodeOption {
 			var r []oauth2.AuthCodeOption
 			for _, v := range config.AdditionalLoginParams {
-				parts := strings.Split(v, "=")
-				r = append(r, oauth2.SetAuthURLParam(parts[0], parts[1]))
+				key, value, _ := strings.Cut(v, "=")
+				r = append(r, oauth2.SetAuthURLParam(key, value))
 			}
 			return r
 		}
@@ -179,6 +180,18 @@ func GetTokens(ctx context.Context, config OIDCConfig, relyingParty rp.RelyingPa
 	}
 }
 
+// addAuthorizeParams adds the signer's authorizeParams to the login request. They come from the controller
+// response, so names that could replace request parameters such as redirect_uri or state are rejected.
+func (c *OidcVerificationConfig) addAuthorizeParams(params map[string]string) error {
+	if err := model.ValidateAuthorizeParams(params); err != nil {
+		return fmt.Errorf("external JWT signer has invalid authorizeParams: %w", err)
+	}
+	for key, value := range params {
+		c.AdditionalLoginParams = append(c.AdditionalLoginParams, key+"="+value)
+	}
+	return nil
+}
+
 func (c *OidcVerificationConfig) NewRelyingParty() (rp.RelyingParty, error) {
 	if err := c.validateAndSetDefaults(); err != nil {
 		return nil, fmt.Errorf("invalid c: %w", err)
@@ -226,8 +239,8 @@ func (c *OIDCConfig) validateAndSetDefaults() error {
 func (c *OIDCConfig) AuthUrl(party rp.RelyingParty) string {
 	var r []oauth2.AuthCodeOption
 	for _, v := range c.AdditionalLoginParams {
-		parts := strings.Split(v, "=")
-		r = append(r, oauth2.SetAuthURLParam(parts[0], parts[1]))
+		key, value, _ := strings.Cut(v, "=")
+		r = append(r, oauth2.SetAuthURLParam(key, value))
 	}
 
 	return party.OAuthConfig().AuthCodeURL("state", r...)
@@ -444,6 +457,10 @@ func (opts *OidcVerificationConfig) AuthenticateWithSigner(ctx context.Context, 
 	}
 	if s.Scopes != nil {
 		opts.additionalScopes = append(opts.additionalScopes, s.Scopes...)
+	}
+
+	if err := opts.addAuthorizeParams(s.AuthorizeParams); err != nil {
+		return nil, nil, err
 	}
 
 	log.Infof("found external JWT signer")

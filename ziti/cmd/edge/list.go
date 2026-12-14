@@ -696,6 +696,12 @@ func runListExtJwtSigners(options *api.Options) error {
 		clientId := stringz.OrEmpty(entity.ClientID)
 		scopes := strings.Join(entity.Scopes, ",")
 
+		var authorizeParams []string
+		for key, value := range entity.AuthorizeParams {
+			authorizeParams = append(authorizeParams, key+"="+value)
+		}
+		sort.Strings(authorizeParams)
+
 		outTable.AppendRow(table.Row{id, name, "Audience", audience}, rowConfigAutoMerge)
 		outTable.AppendRow(table.Row{id, name, "Claim Property", claimsProperty}, rowConfigAutoMerge)
 		outTable.AppendRow(table.Row{id, name, "Enabled", isEnabled}, rowConfigAutoMerge)
@@ -718,6 +724,7 @@ func runListExtJwtSigners(options *api.Options) error {
 		outTable.AppendRow(table.Row{id, name, "Use External Id", useExternalId}, rowConfigAutoMerge)
 		outTable.AppendRow(table.Row{id, name, "ClientId", clientId}, rowConfigAutoMerge)
 		outTable.AppendRow(table.Row{id, name, "Scopes", scopes}, rowConfigAutoMerge)
+		outTable.AppendRow(table.Row{id, name, "Authorize Params", strings.Join(authorizeParams, ",")}, rowConfigAutoMerge)
 		outTable.AppendRow(table.Row{id, name, "TargetToken", *entity.TargetToken}, rowConfigAutoMerge)
 		outTable.AppendRow(table.Row{id, name, "Enroll To Cert", entity.EnrollToCertEnabled}, rowConfigAutoMerge)
 		outTable.AppendRow(table.Row{id, name, "Enroll To Token", entity.EnrollToTokenEnabled}, rowConfigAutoMerge)

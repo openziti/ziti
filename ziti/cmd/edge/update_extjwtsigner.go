@@ -111,6 +111,7 @@ func newUpdateExtJwtSignerCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().StringVarP(options.ExtJwtSigner.Issuer, "issuer", "l", "", "The issuer for the signer")
 	cmd.Flags().StringVarP(options.ExtJwtSigner.ClientID, "client-id", "", "", "The client id for OIDC that should be used")
 	cmd.Flags().StringSliceVarP(&options.ExtJwtSigner.Scopes, "scopes", "", nil, "The scopes for OIDC that should be used")
+	cmd.Flags().StringToStringVar(&options.ExtJwtSigner.AuthorizeParams, "authorize-params", nil, "Extra query parameters for the OIDC authorize request, as key=value pairs, e.g. access_type=offline. Allowed keys: access_type, prompt")
 	cmd.Flags().StringVarP(&options.targetToken, "target-token", "", "", "The target token SDKs should use")
 	cmd.Flags().BoolVarP(options.ExtJwtSigner.EnrollToCertEnabled, "enroll-to-cert", "", false, "Enable enrollment to certificate authentication, defaults to false")
 	cmd.Flags().BoolVarP(options.ExtJwtSigner.EnrollToTokenEnabled, "enroll-to-token", "", false, "Enable enrollment to a token authentication, defaults to false")
@@ -203,6 +204,12 @@ func runUpdateExtJwtSigner(options updateExtJwtOptions) error {
 		changed = true
 	} else {
 		options.ExtJwtSigner.Scopes = nil
+	}
+
+	if options.Cmd.Flag("authorize-params").Changed {
+		changed = true
+	} else {
+		options.ExtJwtSigner.AuthorizeParams = nil
 	}
 
 	if options.Cmd.Flag("client-id").Changed {

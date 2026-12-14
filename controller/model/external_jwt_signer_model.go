@@ -41,6 +41,7 @@ type ExternalJwtSigner struct {
 	Audience        *string
 	ClientId        *string
 	Scopes          []string
+	AuthorizeParams map[string]string
 
 	CommonName                    string
 	Fingerprint                   *string
@@ -69,6 +70,7 @@ func (entity *ExternalJwtSigner) toBoltEntity() (*db.ExternalJwtSigner, error) {
 		Audience:                      entity.Audience,
 		ClientId:                      entity.ClientId,
 		Scopes:                        entity.Scopes,
+		AuthorizeParams:               entity.AuthorizeParams,
 		TargetToken:                   entity.TargetToken,
 		EnrollToCertEnabled:           entity.EnrollToCertEnabled,
 		EnrollToTokenEnabled:          entity.EnrollToTokenEnabled,
@@ -122,6 +124,7 @@ func (entity *ExternalJwtSigner) fillFrom(_ Env, _ *bbolt.Tx, boltExternalJwtSig
 	entity.Audience = boltExternalJwtSigner.Audience
 	entity.ClientId = boltExternalJwtSigner.ClientId
 	entity.Scopes = boltExternalJwtSigner.Scopes
+	entity.AuthorizeParams = boltExternalJwtSigner.AuthorizeParams
 	entity.TargetToken = boltExternalJwtSigner.TargetToken
 	entity.EnrollToCertEnabled = boltExternalJwtSigner.EnrollToCertEnabled
 	entity.EnrollToTokenEnabled = boltExternalJwtSigner.EnrollToTokenEnabled
