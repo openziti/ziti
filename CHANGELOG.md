@@ -1,3 +1,21 @@
+# Release 1.6.24
+
+## What's New
+
+* Bug fixes
+
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@cuong09m](https://github.com/cuong09m) fixed HA controllers storing config data integers as
+  float64, [#4696](https://github.com/openziti/ziti/issues/4696).
+
+## Component Updates and Bug Fixes
+
+* github.com/openziti/ziti: [v1.6.23 -> v1.6.24](https://github.com/openziti/ziti/compare/v1.6.23...v1.6.24)
+    * [Issue #4909](https://github.com/openziti/ziti/issues/4909) - [Backport-1.6] Config data integers are stored as float64 by HA controllers
+
 # Release 1.6.23
 
 ## What's New
