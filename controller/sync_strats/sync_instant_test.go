@@ -127,3 +127,17 @@ func Test_newPostureCheck_ProcessWithFingerprint(t *testing.T) {
 	process := result.Subtype.(*edge_ctrl_pb.DataState_PostureCheck_Process_).Process
 	req.Equal([]string{"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}, process.Fingerprints)
 }
+
+func Test_newService_CopiesDisabled(t *testing.T) {
+	req := require.New(t)
+
+	for _, disabled := range []bool{true, false} {
+		stored := &db.Service{
+			BaseExtEntity: boltz.BaseExtEntity{Id: "svc1"},
+			Name:          "svc1",
+			Disabled:      disabled,
+		}
+
+		req.Equal(disabled, newService(stored).Disabled)
+	}
+}

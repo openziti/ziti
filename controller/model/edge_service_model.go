@@ -21,9 +21,9 @@ import (
 	"time"
 
 	"github.com/openziti/foundation/v2/errorz"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/models"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"go.etcd.io/bbolt"
 )
 
@@ -35,6 +35,7 @@ type EdgeService struct {
 	RoleAttributes     []string      `json:"roleAttributes"`
 	Configs            []string      `json:"configs"`
 	EncryptionRequired bool          `json:"encryptionRequired"`
+	Disabled           bool          `json:"disabled"`
 }
 
 func (entity *EdgeService) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Service, error) {
@@ -50,6 +51,7 @@ func (entity *EdgeService) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Service, err
 		RoleAttributes:     entity.RoleAttributes,
 		Configs:            entity.Configs,
 		EncryptionRequired: entity.EncryptionRequired,
+		Disabled:           entity.Disabled,
 	}
 	return edgeService, nil
 }
@@ -121,6 +123,7 @@ func (entity *EdgeService) fillFrom(_ Env, _ *bbolt.Tx, boltService *db.Service)
 	entity.RoleAttributes = boltService.RoleAttributes
 	entity.Configs = boltService.Configs
 	entity.EncryptionRequired = boltService.EncryptionRequired
+	entity.Disabled = boltService.Disabled
 	return nil
 }
 
@@ -134,6 +137,7 @@ type ServiceDetail struct {
 	Configs            []string                          `json:"configs"`
 	Config             map[string]map[string]interface{} `json:"config"`
 	EncryptionRequired bool                              `json:"encryptionRequired"`
+	Disabled           bool                              `json:"disabled"`
 }
 
 func (entity *ServiceDetail) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Service, error) {
@@ -152,6 +156,7 @@ func (entity *ServiceDetail) fillFrom(_ Env, _ *bbolt.Tx, boltService *db.Servic
 	entity.RoleAttributes = boltService.RoleAttributes
 	entity.Configs = boltService.Configs
 	entity.EncryptionRequired = boltService.EncryptionRequired
+	entity.Disabled = boltService.Disabled
 
 	return nil
 }

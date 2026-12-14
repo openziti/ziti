@@ -173,6 +173,7 @@ func (ctx *TestContext) testFabricUpdatePreservesEdgeFields(t *testing.T) {
 	edgeSvc := ctx.requireNewService(cfg.Id)
 	edgeSvc.RoleAttributes = []string{"web"}
 	edgeSvc.EncryptionRequired = true
+	edgeSvc.Disabled = true
 	ctx.NoError(ctx.managers.EdgeService.Update(edgeSvc, nil, change.New()))
 
 	// full fabric-surface update (nil checker) changing only the name
@@ -189,6 +190,7 @@ func (ctx *TestContext) testFabricUpdatePreservesEdgeFields(t *testing.T) {
 	ctx.Equal([]string{"web"}, reread.RoleAttributes)
 	ctx.Equal([]string{cfg.Id}, reread.Configs)
 	ctx.True(reread.EncryptionRequired)
+	ctx.True(reread.Disabled, "the fabric API doesn't model disabled, so an update through it should leave the service disabled")
 }
 
 // B1 (patch variant): a fabric-surface PATCH (field-checker update) must also leave the edge
@@ -200,6 +202,7 @@ func (ctx *TestContext) testFabricPatchPreservesEdgeFields(t *testing.T) {
 	edgeSvc := ctx.requireNewService(cfg.Id)
 	edgeSvc.RoleAttributes = []string{"web"}
 	edgeSvc.EncryptionRequired = true
+	edgeSvc.Disabled = true
 	ctx.NoError(ctx.managers.EdgeService.Update(edgeSvc, nil, change.New()))
 
 	// fabric-surface patch updating only the name, with a field checker as the fabric PATCH
@@ -217,6 +220,7 @@ func (ctx *TestContext) testFabricPatchPreservesEdgeFields(t *testing.T) {
 	ctx.Equal([]string{"web"}, reread.RoleAttributes)
 	ctx.Equal([]string{cfg.Id}, reread.Configs)
 	ctx.True(reread.EncryptionRequired)
+	ctx.True(reread.Disabled, "the fabric API doesn't model disabled, so an update through it should leave the service disabled")
 }
 
 // B2: an edge-surface update of a fabric-only service must be rejected, leaving it a fabric service.

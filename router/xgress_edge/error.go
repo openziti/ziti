@@ -8,9 +8,9 @@ import (
 
 	"github.com/openziti/channel/v5"
 	sdk "github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/router/posture"
-	"github.com/openziti/ziti/v2/router/state"
 )
 
 var _ error = (*EdgeError)(nil)
@@ -20,7 +20,7 @@ type EdgeError struct {
 	Code    uint32 `json:"code"`
 	// Cause never rides the wire: a non-nil error marshals as a JSON object the SDK cannot
 	// unmarshal into its error-typed field, which would discard the whole structured error.
-	// Constructors put the cause's text into Message.
+	// It is for the router's log; constructors put in Message only what the client may see.
 	Cause     error         `json:"-"`
 	RetryHint sdk.RetryHint `json:"retryHint"`
 	// FailingPostureCheckIds carries the ids of the posture checks that denied access when Code
@@ -54,10 +54,26 @@ func (e EdgeError) ApplyToMsg(msg *channel.Message) {
 	}
 }
 
-// NewAccessDeniedError classifies an access-check failure into a structured EdgeError: posture
-// denials (policies grant access but checks fail) carry ErrorCodePostureCheckFailed plus the
-// failing check ids; everything else — including no granting policies — is a plain access denial.
+// serviceNotFoundMessage is the whole message of every refusal for an unknown or disabled service,
+// so the two can't be told apart.
+const serviceNotFoundMessage = "service not found"
+
+// NewAccessDeniedError classifies an access-check failure into a structured EdgeError: a disabled
+// service and one not in the data model (common.ErrServiceNotFound) get the same invalid-service
+// reply, so the caller learns only that the service isn't available; posture denials (policies grant
+// access but checks fail) carry ErrorCodePostureCheckFailed plus the failing check ids; everything
+// else, including no granting policies, is a plain access denial. None is marked non-retriable,
+// since the router's data model can lag the controller. The cause stays on the EdgeError for logging
+// and is never sent.
 func NewAccessDeniedError(err error) *EdgeError {
+	if errors.Is(err, posture.ErrServiceDisabled) || errors.Is(err, common.ErrServiceNotFound) {
+		return &EdgeError{
+			Message: serviceNotFoundMessage,
+			Code:    sdk.ErrorCodeInvalidService,
+			Cause:   err,
+		}
+	}
+
 	edgeErr := &EdgeError{
 		Message: err.Error(),
 		Code:    sdk.ErrorCodeAccessDenied,
@@ -82,18 +98,15 @@ func NewAccessDeniedError(err error) *EdgeError {
 	return edgeErr
 }
 
-// NewServiceSessionDenialError classifies a service-session validation failure: policy and
-// posture denials map exactly as NewAccessDeniedError does, a service id unknown to the data
-// model is an invalid service, and anything else (parse failures, expired or mistyped tokens)
-// is an invalid session.
+// NewServiceSessionDenialError classifies a service-session validation failure: disabled and unknown
+// services, policy and posture denials map exactly as NewAccessDeniedError does, and anything else
+// (parse failures, expired or mistyped tokens) is an invalid session.
 func NewServiceSessionDenialError(err error) *EdgeError {
 	var policyErrs *posture.PolicyAccessErrors
 	var noPolicies *posture.NoPoliciesError
-	if errors.As(err, &policyErrs) || errors.As(err, &noPolicies) {
+	if errors.Is(err, posture.ErrServiceDisabled) || errors.Is(err, common.ErrServiceNotFound) ||
+		errors.As(err, &policyErrs) || errors.As(err, &noPolicies) {
 		return NewAccessDeniedError(err)
-	}
-	if errors.Is(err, state.ErrServiceNotFound) {
-		return &EdgeError{Message: err.Error(), Code: sdk.ErrorCodeInvalidService, Cause: err}
 	}
 	return &EdgeError{Message: err.Error(), Code: sdk.ErrorCodeInvalidSession, Cause: err}
 }

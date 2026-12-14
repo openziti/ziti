@@ -469,12 +469,13 @@ type edgeClientConn struct {
 		sync.Mutex
 		active    bool
 		lastIndex int64
-		// pending accumulates service changes during a scan pass (serviceId -> op).
-		// Using a map deduplicates multiple events for the same service in one pass.
+		// pending accumulates service changes (serviceId -> op) for a scan pass, or for every pass
+		// that completes while a subscribe snapshot is pending. The latest op for a service wins.
 		pending map[string]edge_client_pb.Op
-		// pendingChecks accumulates posture-check DEFINITION changes during a scan pass
-		// (checkId -> op). Definition edits produce no service events (membership is unchanged),
-		// so they ride the same envelope as their own PostureCheckDef entries.
+		// pendingChecks accumulates posture-check DEFINITION changes (checkId -> op), over the same
+		// passes as pending and with the latest op winning. Definition edits produce no service
+		// events (membership is unchanged), so they ride the same envelope as their own
+		// PostureCheckDef entries.
 		pendingChecks map[string]edge_client_pb.Op
 		// pendingPostureState is set alongside pendingChecks: a definition change can flip
 		// pass/fail without any posture-data mutation (the usual PostureStateChange trigger), so
@@ -642,10 +643,9 @@ func (self *edgeClientConn) NotifyServiceChange(_ *common.IdentityState, previou
 		if self.svcSubscription.pending == nil {
 			self.svcSubscription.pending = map[string]edge_client_pb.Op{}
 		}
-		// Removed trumps Added/Updated for the same service in one pass.
-		if existing, seen := self.svcSubscription.pending[service.GetId()]; !seen || existing != edge_client_pb.Op_Removed {
-			self.svcSubscription.pending[service.GetId()] = op
-		}
+		// Passes arrive in order and each emits at most one op per service, so the latest is current,
+		// including when the buffer spans passes and a removal is followed by a re-add.
+		self.svcSubscription.pending[service.GetId()] = op
 	}
 	self.svcSubscription.Unlock()
 }
@@ -673,10 +673,8 @@ func (self *edgeClientConn) bufferPostureCheckChanges(changes map[string]common.
 		case common.PostureCheckRemoved:
 			op = edge_client_pb.Op_Removed
 		}
-		// Removed trumps Added/Updated for the same check in one pass.
-		if existing, seen := self.svcSubscription.pendingChecks[checkId]; !seen || existing != edge_client_pb.Op_Removed {
-			self.svcSubscription.pendingChecks[checkId] = op
-		}
+		// As with services, the latest op is current.
+		self.svcSubscription.pendingChecks[checkId] = op
 	}
 	self.svcSubscription.pendingPostureState = true
 }
@@ -1181,7 +1179,7 @@ func (self *edgeClientConn) processConnectV2(req *channel.Message, ch channel.Ch
 		resolvedId, ok := rdm.ServiceIdByName(serviceIdOrName)
 		if !ok {
 			log.WithField("serviceName", serviceIdOrName).Error("service not found by name")
-			self.sendStateClosedDenial(&EdgeError{Message: "service not found", Code: sdkedge.ErrorCodeInvalidService}, req)
+			self.sendStateClosedDenial(NewAccessDeniedError(fmt.Errorf("%w by name", common.ErrServiceNotFound)), req)
 			return
 		}
 		serviceId = resolvedId
@@ -2263,10 +2261,12 @@ func buildConfigData(rdm *common.RouterDataModel, identity *common.Identity, ser
 
 // buildServiceSnapshot builds a full-state ServiceChangeSet (previousIndex=-1) for the
 // given identity from the current RDM. Every service the identity can access is included
-// along with the PolicyDef and PostureCheckDef entries they reference.
+// along with the PolicyDef and PostureCheckDef entries they reference. The snapshot reflects every
+// change up to its index, and may hold later ones, which their own deltas repeat. It blocks while
+// the RDM applies a change set; see common.RouterDataModel.AppliedIndex.
 func buildServiceSnapshot(rdm *common.RouterDataModel, identityId string) *edge_client_pb.ServiceChangeSet {
 	cs := &edge_client_pb.ServiceChangeSet{
-		Index:         int64(rdm.CurrentIndex()),
+		Index:         int64(rdm.AppliedIndex()),
 		PreviousIndex: -1,
 	}
 
@@ -2289,7 +2289,7 @@ func buildServiceSnapshot(rdm *common.RouterDataModel, identityId string) *edge_
 		policies[policyId] = policy
 
 		policy.Services.IterCb(func(serviceId string, _ struct{}) {
-			if svc, ok := rdm.Services.Get(serviceId); ok {
+			if svc, ok := rdm.Services.Get(serviceId); ok && !svc.Disabled {
 				services[serviceId] = svc
 				servicePolicyIds[serviceId] = append(servicePolicyIds[serviceId], policyId)
 			}
@@ -2441,7 +2441,7 @@ func buildIncrementalServiceChangeSet(rdm *common.RouterDataModel, identityId st
 		}
 
 		svc, ok := rdm.Services.Get(serviceId)
-		if !ok {
+		if !ok || svc.Disabled {
 			continue
 		}
 

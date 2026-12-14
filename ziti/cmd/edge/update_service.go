@@ -37,6 +37,7 @@ type updateServiceOptions struct {
 	roleAttributes     []string
 	encryption         encryptionVar
 	configs            []string
+	disabled           bool
 }
 
 func newUpdateServiceCmd(out io.Writer, errOut io.Writer) *cobra.Command {
@@ -69,6 +70,7 @@ func newUpdateServiceCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	}
 	cmd.Flags().VarP(&options.encryption, "encryption", "e", "Controls end-to-end encryption for the service")
 	cmd.Flags().StringSliceVarP(&options.configs, "configs", "c", nil, "Configuration id or names to be associated with the new service")
+	cmd.Flags().BoolVar(&options.disabled, "disabled", false, "Disabled services are hidden from identities and can't be dialed or hosted. Use --disabled=false to re-enable")
 
 	options.AddCommonFlags(cmd)
 
@@ -115,6 +117,11 @@ func runUpdateService(o *updateServiceOptions) error {
 
 	if o.Cmd.Flags().Changed("max-idle-time") {
 		api.SetJSONValue(entityData, o.maxIdleTime.Milliseconds(), "maxIdleTimeMillis")
+		change = true
+	}
+
+	if o.Cmd.Flags().Changed("disabled") {
+		api.SetJSONValue(entityData, o.disabled, "disabled")
 		change = true
 	}
 

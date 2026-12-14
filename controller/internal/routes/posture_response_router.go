@@ -111,7 +111,7 @@ func (r *PostureResponseRouter) CreateBulk(ae *env.AppEnv, rc *response.RequestC
 				//if the last time Mfa was passed at is outside of the grace period, send timeout update
 				durationSinceLastMfa := time.Since(*passedMfaAt)
 
-				modelServicesWithTimeouts := ae.Managers.PostureResponse.GetEndpointStateChangeAffectedServices(durationSinceLastMfa, gracePeriod, onWake, onUnlock)
+				modelServicesWithTimeouts := ae.Managers.PostureResponse.GetEndpointStateChangeAffectedServices(identity.Id, durationSinceLastMfa, gracePeriod, onWake, onUnlock)
 
 				for _, modelServiceWithTimeout := range modelServicesWithTimeouts {
 

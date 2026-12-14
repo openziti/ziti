@@ -23,12 +23,12 @@ import (
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/common/logcontext"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/model"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/controller/xt"
 	"github.com/sirupsen/logrus"
 )
@@ -193,6 +193,8 @@ func (self *createCircuitV3RequestContext) setupLogContext() {
 	self.logContext.WithField("apiSessionId", self.accessClaims.ApiSessionId)
 }
 
+// loadServiceByIdForDial loads the requested service for a circuit create and checks the identity
+// has dial access to it. A disabled service is refused with InvalidServiceError.
 func (self *createCircuitV3RequestContext) loadServiceByIdForDial() {
 	if self.err != nil {
 		return
@@ -210,6 +212,15 @@ func (self *createCircuitV3RequestContext) loadServiceByIdForDial() {
 			WithField("operation", self.handler.Label()).
 			WithError(self.err).
 			Error("service not found")
+		return
+	}
+
+	if self.service.Disabled {
+		self.err = InvalidServiceError{}
+		logrus.WithField("serviceId", self.req.ServiceId).
+			WithField("identityId", self.identityId()).
+			WithField("operation", self.handler.Label()).
+			Warn("service is disabled")
 		return
 	}
 

@@ -17,9 +17,13 @@
 package tests
 
 import (
+	"fmt"
 	"time"
 
+	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/router"
+	"google.golang.org/protobuf/proto"
 )
 
 // EdgeRouterHelper wraps a router.Router with test-oriented helper methods.
@@ -81,4 +85,36 @@ func (h *EdgeRouterHelper) WaitForIdentityWithServices(identityId string, timeou
 		time.Sleep(100 * time.Millisecond)
 	}
 	return false
+}
+
+// DataModelDiffs compares the router's data model, including its identity subscriptions, against
+// expected, the controller's view of it, as the router does when answering a data model validation
+// request. expected goes through a protobuf round trip first, as it would on the wire. It returns
+// one entry per difference.
+func (h *EdgeRouterHelper) DataModelDiffs(expected *edge_ctrl_pb.DataState) ([]string, error) {
+	b, err := proto.Marshal(expected)
+	if err != nil {
+		return nil, err
+	}
+	dataState := &edge_ctrl_pb.DataState{}
+	if err = proto.Unmarshal(b, dataState); err != nil {
+		return nil, err
+	}
+
+	model := common.NewBareRouterDataModel("")
+	model.WhileLocked(func(uint64) {
+		for _, event := range dataState.Events {
+			model.Handle(dataState.EndIndex, event)
+		}
+		model.SetCurrentIndex(dataState.EndIndex)
+	})
+
+	current := h.GetRouterDataModel()
+	model.InheritLocalData(current)
+
+	var diffs []string
+	current.Validate(model, func(entityType string, id string, diffType common.DiffType, detail string) {
+		diffs = append(diffs, fmt.Sprintf("%s %s %s: %s", entityType, id, diffType, detail))
+	})
+	return diffs, nil
 }

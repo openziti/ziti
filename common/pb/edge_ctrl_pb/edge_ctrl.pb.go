@@ -4141,6 +4141,7 @@ type DataState_Service struct {
 	Name               string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	EncryptionRequired bool                   `protobuf:"varint,3,opt,name=encryptionRequired,proto3" json:"encryptionRequired,omitempty"`
 	Configs            []string               `protobuf:"bytes,4,rep,name=configs,proto3" json:"configs,omitempty"`
+	Disabled           bool                   `protobuf:"varint,5,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -4201,6 +4202,13 @@ func (x *DataState_Service) GetConfigs() []string {
 		return x.Configs
 	}
 	return nil
+}
+
+func (x *DataState_Service) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
 }
 
 type DataState_Router struct {
@@ -5566,7 +5574,7 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\x04data\x18\x01 \x03(\v2\".ziti.edge_ctrl.pb.Cache.DataEntryR\x04data\x1a7\n" +
 	"\tDataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x82'\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x9f'\n" +
 	"\tDataState\x12:\n" +
 	"\x06events\x18\x01 \x03(\v2\".ziti.edge_ctrl.pb.DataState.EventR\x06events\x12\x1a\n" +
 	"\bendIndex\x18\x02 \x01(\x04R\bendIndex\x12\x1e\n" +
@@ -5610,12 +5618,13 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\x1an\n" +
 	"\x13ServiceConfigsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12A\n" +
-	"\x05value\x18\x02 \x01(\v2+.ziti.edge_ctrl.pb.DataState.ServiceConfigsR\x05value:\x028\x01\x1aw\n" +
+	"\x05value\x18\x02 \x01(\v2+.ziti.edge_ctrl.pb.DataState.ServiceConfigsR\x05value:\x028\x01\x1a\x93\x01\n" +
 	"\aService\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12.\n" +
 	"\x12encryptionRequired\x18\x03 \x01(\bR\x12encryptionRequired\x12\x18\n" +
-	"\aconfigs\x18\x04 \x03(\tR\aconfigs\x1a\x84\x01\n" +
+	"\aconfigs\x18\x04 \x03(\tR\aconfigs\x12\x1a\n" +
+	"\bdisabled\x18\x05 \x01(\bR\bdisabled\x1a\x84\x01\n" +
 	"\x06Router\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +

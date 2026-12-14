@@ -25,12 +25,12 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/stringz"
-	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/controller/models"
 	"github.com/openziti/ziti/v2/controller/response"
+	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"go.etcd.io/bbolt"
 )
 
@@ -69,6 +69,7 @@ func MapCreateServiceToModel(service *rest_model.ServiceCreate) *model.EdgeServi
 		RoleAttributes:     service.RoleAttributes,
 		Configs:            service.Configs,
 		EncryptionRequired: *service.EncryptionRequired,
+		Disabled:           BoolOrDefault(service.Disabled),
 	}
 
 	return ret
@@ -86,6 +87,7 @@ func MapUpdateServiceToModel(id string, service *rest_model.ServiceUpdate) *mode
 		RoleAttributes:     service.RoleAttributes,
 		Configs:            service.Configs,
 		EncryptionRequired: service.EncryptionRequired,
+		Disabled:           BoolOrDefault(service.Disabled),
 	}
 
 	return ret
@@ -103,6 +105,7 @@ func MapPatchServiceToModel(id string, service *rest_model.ServicePatch) *model.
 		RoleAttributes:     service.RoleAttributes,
 		Configs:            service.Configs,
 		EncryptionRequired: service.EncryptionRequired,
+		Disabled:           BoolOrDefault(service.Disabled),
 	}
 
 	return ret
@@ -176,6 +179,7 @@ func MapServiceToRestModel(ae *env.AppEnv, rc *response.RequestContext, service 
 		Configs:            service.Configs,
 		Config:             service.Config,
 		EncryptionRequired: &service.EncryptionRequired,
+		Disabled:           service.Disabled,
 		PostureQueries:     []*rest_model.PostureQueries{},
 	}
 

@@ -159,6 +159,9 @@ func edgeRouterAccessDenied(msg string) controllerError {
 	}
 }
 
+// InvalidServiceError refuses a request for a service that doesn't exist, is disabled, or that the
+// identity may not use, without saying which. It carries the default retry hint: a follower
+// controller can briefly answer from state the cluster has moved past, so the refusal isn't final.
 type InvalidServiceError struct{}
 
 func (InvalidServiceError) Error() string {
@@ -170,7 +173,7 @@ func (self InvalidServiceError) ErrorCode() uint32 {
 }
 
 func (InvalidServiceError) GetRetryHint() edge.RetryHint {
-	return edge.RetryNotRetriable
+	return edge.RetryDefault
 }
 
 type TunnelingNotEnabledError struct{}

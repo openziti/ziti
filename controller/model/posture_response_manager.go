@@ -280,7 +280,11 @@ func shouldPostureCheckTimeoutBeAltered(mfaCheck *db.PostureCheckMfa, timeSinceL
 	return false
 }
 
-func (self *PostureResponseManager) GetEndpointStateChangeAffectedServices(timeSinceLastMfa, gracePeriod time.Duration, onWake bool, onUnlock bool) []*ServiceWithTimeout {
+// GetEndpointStateChangeAffectedServices returns the enabled services identityId reaches through a
+// service policy carrying an MFA check that prompts on the given wake or unlock event and whose
+// timeout that event alters (see shouldPostureCheckTimeoutBeAltered), each with the timeout of such a
+// check. It returns nil when no service qualifies.
+func (self *PostureResponseManager) GetEndpointStateChangeAffectedServices(identityId string, timeSinceLastMfa, gracePeriod time.Duration, onWake bool, onUnlock bool) []*ServiceWithTimeout {
 	affectedChecks := map[string]int64{} //check id -> timeout
 	if onWake || onUnlock {
 		queryStr := fmt.Sprintf("%s=true or %s=true", db.FieldPostureCheckMfaPromptOnUnlock, db.FieldPostureCheckMfaPromptOnWake)
@@ -315,9 +319,13 @@ func (self *PostureResponseManager) GetEndpointStateChangeAffectedServices(timeS
 	services := map[string]*ServiceWithTimeout{}
 
 	if len(affectedChecks) > 0 {
+		policyIdentities := self.env.GetStores().ServicePolicy.GetLinkCollection(db.EntityTypeIdentities)
 		_ = self.env.GetDb().View(func(tx *bbolt.Tx) error {
 			for checkId, timeout := range affectedChecks {
 				policyCursor := self.env.GetStores().PostureCheck.GetRelatedEntitiesCursor(tx, checkId, db.EntityTypeServicePolicies, true)
+				policyCursor = ast.NewFilteredCursor(policyCursor, func(policyId []byte) bool {
+					return policyIdentities.IsLinked(tx, policyId, []byte(identityId))
+				})
 
 				for policyCursor.IsValid() {
 					serviceCursor := self.env.GetStores().ServicePolicy.GetRelatedEntitiesCursor(tx, string(policyCursor.Current()), db.EntityTypeServices, true)
@@ -325,7 +333,7 @@ func (self *PostureResponseManager) GetEndpointStateChangeAffectedServices(timeS
 					for serviceCursor.IsValid() {
 						if _, ok := services[string(serviceCursor.Current())]; !ok {
 							service, err := self.env.GetStores().Service.LoadById(tx, string(serviceCursor.Current()))
-							if err == nil {
+							if err == nil && !service.Disabled {
 								modelService := &EdgeService{}
 								if err := modelService.fillFrom(self.env, tx, service); err == nil {
 									//use the lowest configured timeout (which is some timeout or no timeout)

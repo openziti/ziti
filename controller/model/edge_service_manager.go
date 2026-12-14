@@ -17,6 +17,7 @@
 package model
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/michaelquigley/pfxlog"
@@ -33,9 +34,12 @@ import (
 )
 
 func NewEdgeServiceManager(env Env) *EdgeServiceManager {
+	store := env.GetStores().Service
 	manager := &EdgeServiceManager{
-		baseEntityManager: newBaseEntityManager[*EdgeService, *db.Service](env, env.GetStores().Service),
+		baseEntityManager: newBaseEntityManager[*EdgeService, *db.Service](env, store),
 		detailLister:      &ServiceDetailLister{},
+		notFabricOnly:     mustParsePredicate(store, "isFabricOnly = false"),
+		notDisabled:       mustParsePredicate(store, "disabled = false"),
 	}
 	manager.impl = manager
 	manager.detailLister.manager = manager
@@ -45,9 +49,21 @@ func NewEdgeServiceManager(env Env) *EdgeServiceManager {
 	return manager
 }
 
+// mustParsePredicate parses a fixed filter against the store's symbols, panicking if it doesn't
+// parse. The result is read-only during evaluation, so one instance can be shared by every query.
+func mustParsePredicate(store db.ServiceStore, filter string) ast.BoolNode {
+	query, err := ast.Parse(store, filter)
+	if err != nil {
+		panic(fmt.Errorf("invalid built-in service filter %q: %w", filter, err))
+	}
+	return query.GetPredicate()
+}
+
 type EdgeServiceManager struct {
 	baseEntityManager[*EdgeService, *db.Service]
-	detailLister *ServiceDetailLister
+	detailLister  *ServiceDetailLister
+	notFabricOnly ast.BoolNode
+	notDisabled   ast.BoolNode
 }
 
 func (self *EdgeServiceManager) GetDetailLister() *ServiceDetailLister {
@@ -185,13 +201,15 @@ func (self *EdgeServiceManager) readInTx(tx *bbolt.Tx, id string) (*ServiceDetai
 // would otherwise fail the whole list).
 //
 // TEMPORARY(fabric-edge-collapse): remove with the fabric/edge split; see notFoundIfFabricOnly.
-func (self *EdgeServiceManager) andNotFabricOnly(query ast.Query) error {
-	notFabricOnly, err := ast.Parse(self.GetStore(), "isFabricOnly = false")
-	if err != nil {
-		return err
-	}
-	query.SetPredicate(ast.NewAndExprNode(query.GetPredicate(), notFabricOnly.GetPredicate()))
-	return nil
+func (self *EdgeServiceManager) andNotFabricOnly(query ast.Query) {
+	query.SetPredicate(ast.NewAndExprNode(query.GetPredicate(), self.notFabricOnly))
+}
+
+// andNotDisabled restricts a query to enabled services. Policy-derived list paths must apply it,
+// since ReadForIdentityInTx reports a disabled service as not found to them, which would fail the
+// whole list.
+func (self *EdgeServiceManager) andNotDisabled(query ast.Query) {
+	query.SetPredicate(ast.NewAndExprNode(query.GetPredicate(), self.notDisabled))
 }
 
 func (self *EdgeServiceManager) ReadForIdentity(id string, identityId string, configTypes map[string]struct{}, isMgmtAccess bool) (*ServiceDetail, error) {
@@ -222,6 +240,10 @@ func (self *EdgeServiceManager) IsBindableByIdentity(id string, identityId strin
 	return result, err
 }
 
+// ReadForIdentityInTx reads a service with its permissions derived from identityId's dial and bind
+// policies and the identity's configs merged in for configTypes. Unless isMgmtAccess is set, a
+// service the identity has no policy for, or one that is disabled, is reported as NotFound.
+// Fabric-only services are always NotFound.
 func (self *EdgeServiceManager) ReadForIdentityInTx(tx *bbolt.Tx, id string, identityId string, configTypes map[string]struct{}, isMgmtAccess bool) (*ServiceDetail, error) {
 	edgeServiceStore := self.env.GetStores().Service
 	isBindable := edgeServiceStore.IsBindableByIdentity(tx, id, identityId)
@@ -237,7 +259,7 @@ func (self *EdgeServiceManager) ReadForIdentityInTx(tx *bbolt.Tx, id string, ide
 	if err != nil {
 		return nil, err
 	}
-	if result == nil {
+	if result == nil || (result.Disabled && !isMgmtAccess) {
 		return nil, boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
 	}
 	if isBindable {
@@ -267,6 +289,8 @@ func (self *EdgeServiceManager) PublicQueryForMgmtAccess(sessionIdentity *Identi
 	return self.queryServices(query, sessionIdentity.Id, configTypes, true)
 }
 
+// QueryForIdentity lists the enabled services identityId has a dial or bind policy for. The query's
+// predicate is extended in place.
 func (self *EdgeServiceManager) QueryForIdentity(identityId string, configTypes map[string]struct{}, query ast.Query) (*ServiceListResult, error) {
 	return self.queryServices(query, identityId, configTypes, false)
 }
@@ -280,13 +304,12 @@ func (self *EdgeServiceManager) queryServices(query ast.Query, identityId string
 	}
 	if isAdmin {
 		// Exclude fabric-only services from edge service queries
-		if err := self.andNotFabricOnly(query); err != nil {
-			return nil, err
-		}
+		self.andNotFabricOnly(query)
 		if err := self.PreparedListWithHandler(query, result.collect); err != nil {
 			return nil, err
 		}
 	} else {
+		self.andNotDisabled(query)
 		cursorProvider := self.env.GetStores().Identity.GetIdentityServicesCursorProvider(identityId)
 		if err := self.PreparedListIndexed(cursorProvider, query, result.collect); err != nil {
 			return nil, err
@@ -315,6 +338,7 @@ func (self *EdgeServiceManager) Marshall(entity *EdgeService) ([]byte, error) {
 		RoleAttributes:     entity.RoleAttributes,
 		Configs:            entity.Configs,
 		EncryptionRequired: entity.EncryptionRequired,
+		Disabled:           entity.Disabled,
 	}
 
 	return proto.Marshal(msg)
@@ -337,6 +361,7 @@ func (self *EdgeServiceManager) Unmarshall(bytes []byte) (*EdgeService, error) {
 		RoleAttributes:     msg.RoleAttributes,
 		Configs:            msg.Configs,
 		EncryptionRequired: msg.EncryptionRequired,
+		Disabled:           msg.Disabled,
 	}, nil
 }
 
@@ -505,9 +530,7 @@ func (self *ServiceDetailLister) BasePreparedList(query ast.Query) (*models.Enti
 		Loader: self,
 	}
 
-	if err := self.manager.andNotFabricOnly(query); err != nil {
-		return nil, err
-	}
+	self.manager.andNotFabricOnly(query)
 
 	if err := self.manager.PreparedListWithHandler(query, result.Collect); err != nil {
 		return nil, err
@@ -521,9 +544,7 @@ func (self *ServiceDetailLister) BasePreparedListIndexed(cursorProvider ast.SetC
 		Loader: self,
 	}
 
-	if err := self.manager.andNotFabricOnly(query); err != nil {
-		return nil, err
-	}
+	self.manager.andNotFabricOnly(query)
 
 	if err := self.manager.PreparedListIndexed(cursorProvider, query, result.Collect); err != nil {
 		return nil, err

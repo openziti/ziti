@@ -21,6 +21,7 @@ import (
 	"compress/gzip"
 	"crypto"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -503,12 +504,15 @@ type DataStateService = edge_ctrl_pb.DataState_Service
 
 // Service represents a network service that identities can dial or bind to. A service defines
 // the network resource being accessed and can require encryption, have associated configurations,
-// and be governed by service policies that control which identities have access.
+// and be governed by service policies that control which identities have access. A disabled
+// service stays in the model, but is left out of identities' service lists and denied by
+// posture.HasAccess.
 type Service struct {
 	Id                 string
 	Name               string
 	EncryptionRequired bool
 	Configs            []string
+	Disabled           bool
 	servicePolicies    cmap.ConcurrentMap[string, struct{}]
 	index              uint64
 }
@@ -523,6 +527,7 @@ func (self *Service) ToProtobuf() *edge_ctrl_pb.DataState_Service {
 		Name:               self.Name,
 		EncryptionRequired: self.EncryptionRequired,
 		Configs:            self.Configs,
+		Disabled:           self.Disabled,
 	}
 }
 
@@ -815,8 +820,21 @@ func (rdm *RouterDataModel) SetCurrentIndex(index uint64) {
 	atomic.StoreUint64(&rdm.index, index)
 }
 
+// CurrentIndex returns the index of the latest change set stored. Store advances it before applying
+// the change set's entries, so the model may not reflect it yet; use AppliedIndex to label a read of
+// the model.
 func (rdm *RouterDataModel) CurrentIndex() uint64 {
 	return atomic.LoadUint64(&rdm.index)
+}
+
+// AppliedIndex returns the current index once any change set being stored has been applied, so
+// every change at or below it is visible in the model. The model may already hold later changes by
+// the time the caller reads it. It blocks while a change set is applied, and must not be called
+// while holding the model's lock, as from a Store callback or WhileLocked.
+func (rdm *RouterDataModel) AppliedIndex() uint64 {
+	rdm.lock.Lock()
+	defer rdm.lock.Unlock()
+	return rdm.CurrentIndex()
 }
 
 func (rdm *RouterDataModel) processSubscriberEvents() {
@@ -1288,6 +1306,7 @@ func (rdm *RouterDataModel) HandleServiceEvent(index uint64, event *edge_ctrl_pb
 			Name:               model.Service.Name,
 			EncryptionRequired: model.Service.EncryptionRequired,
 			Configs:            model.Service.Configs,
+			Disabled:           model.Service.Disabled,
 			index:              index,
 		}
 
@@ -2089,7 +2108,15 @@ func (rdm *RouterDataModel) Save(path string) {
 	})
 }
 
+// ErrServiceNotFound reports a service id that isn't in the router data model, either because the
+// service doesn't exist or because the model hasn't caught up with it. Errors that wrap it should be
+// answered as an unknown service.
+var ErrServiceNotFound = errors.New("service not found")
+
 // GetServiceAccessPolicies returns an AccessPolicies instance for an identity attempting to access a service.
+// It returns an error if the identity or service isn't in the model, wrapping ErrServiceNotFound for the
+// service. It doesn't check whether the service is disabled; AccessPolicies.Service carries the flag for
+// the caller to check.
 func (rdm *RouterDataModel) GetServiceAccessPolicies(identityId string, serviceId string, policyType edge_ctrl_pb.PolicyType) (*AccessPolicies, error) {
 	identity, ok := rdm.Identities.Get(identityId)
 
@@ -2100,7 +2127,7 @@ func (rdm *RouterDataModel) GetServiceAccessPolicies(identityId string, serviceI
 	service, ok := rdm.Services.Get(serviceId)
 
 	if !ok {
-		return nil, fmt.Errorf("service not found by id")
+		return nil, fmt.Errorf("%w by id", ErrServiceNotFound)
 	}
 
 	var policies []*ServicePolicy
@@ -2115,10 +2142,9 @@ func (rdm *RouterDataModel) GetServiceAccessPolicies(identityId string, serviceI
 
 			servicePolicy.PostureChecks.IterCb(func(postureCheckId string, _ struct{}) {
 				if _, ok := postureChecks[postureCheckId]; !ok {
-					//ignore ok, if !ok postureCheck == nil which will trigger
-					//failure during evaluation
-					postureCheck, _ := rdm.PostureChecks.Get(postureCheckId)
-					postureChecks[postureCheckId] = postureCheck.DataStatePostureCheck
+					if postureCheck, _ := rdm.PostureChecks.Get(postureCheckId); postureCheck != nil {
+						postureChecks[postureCheckId] = postureCheck.DataStatePostureCheck
+					}
 				}
 			})
 		}
@@ -2307,6 +2333,9 @@ func (rdm *RouterDataModel) buildServiceListUsingDenormalizedData(sub *IdentityS
 	rdm.withLockedIdentity(sub.IdentityId, func(identity *Identity) {
 		for serviceId, access := range identity.ServiceAccess {
 			if service, _ := rdm.Services.Get(serviceId); service != nil {
+				if service.Disabled {
+					continue
+				}
 				identityService := &IdentityService{
 					Service:           service,
 					Configs:           map[string]*IdentityConfig{},
@@ -2353,6 +2382,10 @@ func (rdm *RouterDataModel) buildServiceList(identity *Identity) (map[string]*Id
 				log.WithField("policyId", policyId).
 					WithField("serviceId", serviceId).
 					Error("could not find service")
+				return
+			}
+
+			if service.Disabled {
 				return
 			}
 
@@ -2591,6 +2624,7 @@ func (rdm *RouterDataModel) NotifyServiceOfConfigChange(serviceId string, index 
 				Name:               service.Name,
 				EncryptionRequired: service.EncryptionRequired,
 				Configs:            service.Configs,
+				Disabled:           service.Disabled,
 				servicePolicies:    service.servicePolicies,
 				index:              index,
 			})
@@ -2964,6 +2998,7 @@ func (rdm *RouterDataModel) ToMap() map[string]interface{} {
 			"name":               v.Name,
 			"encryptionRequired": v.EncryptionRequired,
 			"configs":            v.Configs,
+			"disabled":           v.Disabled,
 			"servicePolicies":    servicePolicies,
 			"index":              v.index,
 		}
