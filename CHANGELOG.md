@@ -19,9 +19,17 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@cuong09m](https://github.com/cuong09m) fixed HA controllers storing config data integers as
+  float64, [#4696](https://github.com/openziti/ziti/issues/4696).
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4908](https://github.com/openziti/ziti/issues/4908) - [Backport-2.0] Config data integers are stored as float64 by HA controllers
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
 
 
