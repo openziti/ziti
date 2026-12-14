@@ -17,9 +17,11 @@
 package edge
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/Jeffail/gabs"
+	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/ziti/v2/ziti/cmd/api"
 	"github.com/openziti/ziti/v2/ziti/util"
 	"github.com/spf13/cobra"
@@ -86,8 +88,24 @@ func deleteEntityOfTypeWithBody(entityType string, body string, options *api.Opt
 	return updateEntityOfType(entityType, body, options, resty.MethodDelete)
 }
 
-// updateEntityOfType updates an entity of the given type on the Ziti Edge Controller
+// updateEntityOfType updates an entity of the given type on the Ziti Edge Controller. With
+// options.ChangeSet set, it adds a PATCH or PUT to that change set file instead and returns a nil
+// result; other methods are refused there.
 func updateEntityOfType(entityType string, body string, options *api.Options, method string) (*gabs.Container, error) {
+	changeSet, err := changeSetOf(options)
+	if err != nil {
+		return nil, err
+	}
+	if changeSet != nil {
+		switch method {
+		case resty.MethodPatch:
+			return nil, changeSet.addUpdate(options, entityType, rest_model.ChangeSetActionPatch, body)
+		case resty.MethodPut:
+			return nil, changeSet.addUpdate(options, entityType, rest_model.ChangeSetActionUpdate, body)
+		default:
+			return nil, fmt.Errorf("a %s of %s can't be added to a change set", method, entityType)
+		}
+	}
 	return util.ControllerUpdate(util.EdgeAPI, entityType, body, options.Out, method, options.OutputJSONRequest, options.OutputJSONResponse, options.Timeout, options.Verbose)
 }
 

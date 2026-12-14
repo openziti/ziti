@@ -62,13 +62,14 @@ func newUpdateConfigCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().StringVarP(&options.jsonFile, "json-file", "f", "", "Read config JSON from a file instead of the command line")
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, false)
 
 	return cmd
 }
 
 // runUpdateConfig update a new config on the Ziti Edge Controller
 func runUpdateConfig(o *updateConfigOptions) error {
-	id, err := api.MapEdgeNameToID("configs", &o.Options, o.Args[0])
+	id, err := mapNameToID("configs", &o.Options, o.Args[0])
 	if err != nil {
 		return err
 	}

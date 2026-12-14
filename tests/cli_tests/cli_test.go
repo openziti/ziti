@@ -261,6 +261,7 @@ func (s *cliTestState) cliTests(t *testing.T) {
 	time.Sleep(1 * time.Second)
 	t.Run("Fabric Tests", s.fabricTests)
 	t.Run("Edge Tests", s.edgeTests)
+	t.Run("Change Set Tests", s.changeSetTests)
 }
 
 func (s *cliTestState) runCLI(cmdToRun string) (string, error) {
@@ -268,6 +269,15 @@ func (s *cliTestState) runCLI(cmdToRun string) (string, error) {
 }
 
 func (s *cliTestState) runCLIWithContext(ctx context.Context, cmdToRun string) (string, error) {
+	return s.runCLIArgsWithContext(ctx, strings.Split(cmdToRun, " ")...)
+}
+
+// runCLIArgs runs the CLI with args as given, for arguments that contain spaces.
+func (s *cliTestState) runCLIArgs(args ...string) (string, error) {
+	return s.runCLIArgsWithContext(context.Background(), args...)
+}
+
+func (s *cliTestState) runCLIArgsWithContext(ctx context.Context, args ...string) (string, error) {
 	orig := os.Stdout
 	r, w, _ := os.Pipe()
 	os.Stdout = w
@@ -281,7 +291,7 @@ func (s *cliTestState) runCLIWithContext(ctx context.Context, cmdToRun string) (
 	}()
 
 	v2 := cmd.NewRootCommand(os.Stdin, w, w)
-	v2.SetArgs(strings.Split(cmdToRun, " "))
+	v2.SetArgs(args)
 	v2.SetContext(ctx)
 
 	err := v2.Execute()

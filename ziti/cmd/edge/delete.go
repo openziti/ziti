@@ -112,6 +112,9 @@ func newDeleteCmdForEntityType(entityType string, options *deleteOptions, aliase
 	cmd.Flags().SetInterspersed(true)
 	options.AddCommonFlags(cmd)
 	cmd.Flags().BoolVar(&options.ignoreMissing, "ignore-missing", false, "don't error if the entity can't be found to be deleted")
+	if changeSetEntityTypes.supports(getPlural(entityType)) {
+		options.AddChangeSetFlags(cmd, false)
+	}
 
 	cmd.AddCommand(newDeleteWhereCmdForEntityType(entityType, options))
 
@@ -134,6 +137,9 @@ func newDeleteWhereCmdForEntityType(entityType string, options *deleteOptions) *
 	// allow interspersing positional args and flags
 	cmd.Flags().SetInterspersed(true)
 	options.AddCommonFlags(cmd)
+	if changeSetEntityTypes.supports(getPlural(entityType)) {
+		options.AddChangeSetFlags(cmd, false)
+	}
 
 	return cmd
 }
@@ -143,14 +149,29 @@ func runDeleteEntityOfType(o *deleteOptions, entityType string) error {
 	var err error
 	ids := o.Args
 	if entityType != "terminators" && entityType != "api-sessions" && entityType != "sessions" && entityType != "authenticators" && entityType != "enrollments" {
-		if ids, err = api.MapEdgeNamesToIDs(entityType, o.Options, true, ids...); err != nil {
+		if ids, err = mapNamesToIDs(entityType, o.Options, true, ids...); err != nil {
 			return err
 		}
 	}
 	return deleteEntitiesOfType(o, entityType, ids)
 }
 
+// deleteEntitiesOfType deletes the entities of the given type on the Ziti Edge Controller. With
+// o.ChangeSet set, it adds the deletes to that change set file instead.
 func deleteEntitiesOfType(o *deleteOptions, entityType string, ids []string) error {
+	changeSet, err := changeSetOf(o.Options)
+	if err != nil {
+		return err
+	}
+	if changeSet != nil {
+		for _, id := range ids {
+			if err = changeSet.addDelete(o.Options, entityType, id, o.ignoreMissing); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
 	for _, id := range ids {
 		statusCode, err := util.ControllerDelete("edge", entityType, id, "", o.Out, o.OutputJSONRequest, o.OutputJSONResponse, o.Timeout, o.Verbose)
 		if err != nil {
@@ -187,6 +208,9 @@ func runDeleteEntityOfTypeWhere(options *deleteOptions, entityType string) error
 		ids = append(ids, id)
 	}
 
+	if options.ChangeSet != "" {
+		options.Printf("the filter was evaluated against the controller now: the change set deletes these %d %v, and the filter isn't evaluated again when it's applied\n", len(ids), entityType)
+	}
 	return deleteEntitiesOfType(options, entityType, ids)
 }
 

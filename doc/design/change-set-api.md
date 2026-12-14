@@ -324,7 +324,7 @@ not cover the whole surface: terminators and enrollments have no name, the
 identity hosting cost and precedence maps are keyed by id, and the target of an
 update cannot be a name. Names are free text, so a name can also be exactly
 another entity's id. The CLI already resolves names to ids client-side
-(`ziti/cmd/edge/common.go`, `mapNamesToIDs`), which is where that job belongs.
+(`ziti/cmd/api/list.go`, `MapEdgeNamesToIDs`), which is where that job belongs.
 
 **Untargeted substitution.** An earlier draft replaced `${label}` wherever it
 appeared in the raw JSON, as substring replacement in every string value and
@@ -1104,6 +1104,52 @@ Tests: the boundary at exactly the limit, an unknown type getting the default,
 the fixed section read but nothing allocated on violation, both violation
 behaviors, and an override registered after the underlay is up being honored.
 
+## CLI
+
+`ziti edge create change-set -f <file>` applies a change set file, with `-f -`
+reading standard input. It reads `capabilities` from the management API's
+version endpoint first and refuses if `CHANGE_SETS` isn't listed, so an older
+controller never sees the request. On success it prints what each change did,
+in change order; on failure it prints the API error, whose message names the
+failing change.
+
+The file is the request body itself, `{"changes": [...]}`, so it can be
+written by hand or by another tool. The CLI also builds one: `--change-set
+<file>` on the create, update and delete commands of the supported types adds
+the change to the file instead of sending it.
+
+```
+ziti edge create config web-intercept intercept.v1 '{...}' --change-set share.json
+ziti edge create service web --configs web-intercept --change-set share.json
+ziti edge create service-policy web-dial Dial --service-roles @web --identity-roles '#clients' --change-set share.json
+ziti edge create change-set -f share.json
+```
+
+Those commands take names, which the CLI resolves to ids itself (see
+"Alternatives considered" under references). With `--change-set`, the
+resolvers look in the file first: a name that an earlier create of the
+matching type declares resolves to that create's label token, so
+`--configs web-intercept` and `@web` work before either entity exists. Any
+other name resolves against the controller as it does today; so do
+`configTypeId` and `authPolicyId` unless given as `id:`, since their types
+can't be created in a change set. Each create's label is generated from its
+type and name (`service-web`), made unique with a numeric suffix, and
+`--ref` sets it instead.
+
+A name the file creates wins over anything on the controller, even an entity
+whose id is the same string, and `id:` names an existing entity by id. The
+rule is stated in terms of the file because the controller can't settle it: a
+file can be applied long after it's built, by which time the controller has
+changed anyway. It also lets a file delete an entity and create its
+replacement under the same name, then refer to the replacement.
+
+Names resolve when the file is built, not when it's applied. That includes
+`delete <type> where <filter>`, which adds one delete per entity the filter
+matches then and says so. `--ignore-missing` on a delete sets `ifExists`.
+`--jwt-output-file` on an identity or edge router create is refused, since the
+enrollment JWT doesn't exist until the change set is applied. Changes already
+in the file are written back as they were read, so hand edits survive.
+
 ## Failure semantics
 
 - Parsing, limit, reference, model validation, permission and manager
@@ -1143,9 +1189,10 @@ behaviors, and an override registered after the underlay is up being honored.
 3. ziti controller: the management channel front end. The five message types
    in `common/pb/mgmt_pb`, the identity attached per connection, the idle
    timeout and close handling.
-4. ziti CLI: optionally `ziti edge create change-set -f changes.json`,
-   streaming over the management channel for large files. Useful for testing
-   and for operators, not required for the first release.
+4. ziti CLI: `ziti edge create change-set -f changes.json`, and a
+   `--change-set <file>` flag on the create, update and delete commands of the
+   supported types to build the file; see "CLI". Streaming large files over the
+   management channel is follow-on work.
 5. zrok: take the new edge-api, use change sets when the capability is present,
    fall back to the sequential path otherwise.
 6. channel: per-content-type message size limits, observe mode first. Nice to
@@ -1224,6 +1271,12 @@ behaviors, and an override registered after the underlay is up being honored.
   notification; two `Change` messages sent back to back while the first
   handler is delayed are collected in wire order, so a handler that copies the
   async adapter pattern fails here rather than in review.
+- CLI: unit tests for the file (round trip, hand edits kept, labels, lookup by
+  type and name) and for the supported commands adding their changes with no
+  controller configured; in the CLI suite, the zrok-shaped share built with
+  the CLI and applied, a failing change set writing nothing, an
+  `--ignore-missing` delete whose target goes before the set is applied, and a
+  delete-where resolving its filter when the file is built.
 
 ## Follow-on work
 

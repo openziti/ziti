@@ -71,13 +71,14 @@ func newUpdateServiceCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().StringSliceVarP(&options.configs, "configs", "c", nil, "Configuration id or names to be associated with the new service")
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, false)
 
 	return cmd
 }
 
 // runUpdateService update a new service on the Ziti Edge Controller
 func runUpdateService(o *updateServiceOptions) error {
-	id, err := api.MapEdgeNameToID("services", &o.Options, o.Args[0])
+	id, err := mapNameToID("services", &o.Options, o.Args[0])
 	if err != nil {
 		return err
 	}
@@ -105,7 +106,7 @@ func runUpdateService(o *updateServiceOptions) error {
 	}
 
 	if o.Cmd.Flags().Changed("configs") {
-		configs, err := api.MapEdgeNamesToIDs("configs", &o.Options, false, o.configs...)
+		configs, err := mapNamesToIDs("configs", &o.Options, false, o.configs...)
 		if err != nil {
 			return err
 		}

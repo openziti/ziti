@@ -65,13 +65,14 @@ func newCreateServiceCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	}
 	cmd.Flags().VarP(&options.encryption, "encryption", "e", "Controls end-to-end encryption for the service")
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, true)
 
 	return cmd
 }
 
 // runCreateService implements the command to create a service
 func runCreateService(o *createServiceOptions) (err error) {
-	configs, err := api.MapEdgeNamesToIDs("configs", &o.Options, false, o.configs...)
+	configs, err := mapNamesToIDs("configs", &o.Options, false, o.configs...)
 	if err != nil {
 		return err
 	}

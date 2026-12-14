@@ -89,11 +89,16 @@ func newCreateIdentityCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 
 	cmd.MarkFlagsMutuallyExclusive("app-data", "app-data-json", "app-data-json-file")
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, true)
 
 	return cmd
 }
 
 func runCreateIdentity(o *createIdentityOptions) error {
+	if o.ChangeSet != "" && o.jwtOutputFile != "" {
+		return errors.New("--jwt-output-file can't be used with --change-set: the enrollment JWT doesn't exist until the change set is applied")
+	}
+
 	entityData := gabs.New()
 	api.SetJSONValue(entityData, o.Args[0], "name")
 	api.SetJSONValue(entityData, "Default", "type")
@@ -152,21 +157,22 @@ func runCreateIdentity(o *createIdentityOptions) error {
 
 	api.SetJSONValue(entityData, o.defaultHostingCost, "defaultHostingCost")
 
+	serviceCosts := map[string]int{}
 	for k, v := range o.serviceCosts {
 		if v < 0 || v > math.MaxUint16 {
 			return errors.Errorf("hosting costs must be in the range %v-%v", 0, math.MaxUint16)
 		}
-		id, err := api.MapEdgeNameToID("services", &o.Options, k)
+		id, err := mapNameToID("services", &o.Options, k)
 		if err != nil {
 			return err
 		}
-		delete(o.serviceCosts, k)
-		o.serviceCosts[id] = v
+		serviceCosts[id] = v
 	}
-	api.SetJSONValue(entityData, o.serviceCosts, "serviceHostingCosts")
+	api.SetJSONValue(entityData, serviceCosts, "serviceHostingCosts")
 
+	servicePrecedences := map[string]string{}
 	for k, v := range o.servicePrecedences {
-		id, err := api.MapEdgeNameToID("services", &o.Options, k)
+		id, err := mapNameToID("services", &o.Options, k)
 		if err != nil {
 			return err
 		}
@@ -176,13 +182,12 @@ func runCreateIdentity(o *createIdentityOptions) error {
 			return err
 		}
 
-		delete(o.servicePrecedences, k)
-		o.servicePrecedences[id] = prec
+		servicePrecedences[id] = prec
 	}
 
-	api.SetJSONValue(entityData, o.servicePrecedences, "serviceHostingPrecedences")
+	api.SetJSONValue(entityData, servicePrecedences, "serviceHostingPrecedences")
 
-	authPolicyId, err := api.MapEdgeNameToID("auth-policies", &o.Options, o.authPolicyNameOrId)
+	authPolicyId, err := mapNameToID("auth-policies", &o.Options, o.authPolicyNameOrId)
 
 	if err != nil {
 		return fmt.Errorf("could not fetch auth policy by name or id: %w", err)

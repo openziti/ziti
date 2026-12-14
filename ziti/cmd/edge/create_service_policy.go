@@ -63,6 +63,7 @@ func newCreateServicePolicyCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().StringVar(&options.semantic, "semantic", "AnyOf", "Semantic dictating how multiple attributes should be interpreted. Valid values: AnyOf, AllOf")
 	cmd.Flags().StringSliceVarP(&options.postureCheckRoles, "posture-check-roles", "p", nil, "Posture check roles of the new service policy")
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, true)
 
 	return cmd
 }
@@ -109,7 +110,7 @@ func convertNamesToIds(roles []string, entityType string, o api.Options) ([]stri
 	for _, val := range roles {
 		if strings.HasPrefix(val, "@") {
 			idOrName := strings.TrimPrefix(val, "@")
-			id, err := api.MapEdgeNameToID(entityType, &o, idOrName)
+			id, err := mapNameToID(entityType, &o, idOrName)
 			if err != nil {
 				return nil, err
 			}

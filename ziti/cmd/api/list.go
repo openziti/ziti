@@ -115,8 +115,8 @@ func MapEdgeNameToID(entityType string, o *Options, idOrName string) (string, er
 }
 
 // MapEdgeNamesToIDs resolves each value of list to the id of an entityType entity in the edge management API. A value
-// prefixed "id:" is taken as an id without a lookup, one prefixed "name:" matches by name only, and any other value
-// matches by id or name. A value matching several entities is an error. A value matching none is an error, unless
+// prefixed "id:" is taken as an id without a lookup, and must name one; one prefixed "name:" matches by name only, and
+// any other value matches by id or name. A value matching several entities is an error. A value matching none is an error, unless
 // skipNotFound is set, in which case it is reported on o.Out and left out of the result. Unless skipNotFound is set,
 // the result holds one id per value of list, in order.
 func MapEdgeNamesToIDs(entityType string, o *Options, skipNotFound bool, list ...string) ([]string, error) {
@@ -145,7 +145,10 @@ func mapNameToID(api util.API, entityType string, o *Options, idOrName string) (
 func mapNamesToIDs(api util.API, entityType string, o *Options, skipNotFound bool, list ...string) ([]string, error) {
 	var result []string
 	for _, val := range list {
-		id, filter := parseIdOrName(val)
+		id, filter, err := parseIdOrName(val)
+		if err != nil {
+			return nil, err
+		}
 		if filter == "" {
 			result = append(result, id)
 			continue
@@ -177,16 +180,20 @@ func mapNamesToIDs(api util.API, entityType string, o *Options, skipNotFound boo
 	return result, nil
 }
 
-// parseIdOrName returns the id named by an "id:"-prefixed val, with an empty filter. Otherwise it returns the filter
-// that finds the entity val refers to: by name for a "name:" prefix, and by id or name for anything else.
-func parseIdOrName(val string) (id string, filter string) {
+// parseIdOrName returns the id named by an "id:"-prefixed val, with an empty filter, or an error if it names none.
+// Otherwise it returns the filter that finds the entity val refers to: by name for a "name:" prefix, and by id or name
+// for anything else.
+func parseIdOrName(val string) (id string, filter string, err error) {
 	if id, ok := strings.CutPrefix(val, "id:"); ok {
-		return id, ""
+		if id == "" {
+			return "", "", errors.New("id: needs an id")
+		}
+		return id, "", nil
 	}
 	if name, ok := strings.CutPrefix(val, "name:"); ok {
-		return "", fmt.Sprintf(`name="%s"`, name)
+		return "", fmt.Sprintf(`name="%s"`, name), nil
 	}
-	return "", fmt.Sprintf(`id="%s" or name="%s"`, val, val)
+	return "", fmt.Sprintf(`id="%s" or name="%s"`, val, val), nil
 }
 
 func RenderTable(o *Options, t table.Writer, pagingInfo *Paging) {

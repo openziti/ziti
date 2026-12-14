@@ -63,12 +63,13 @@ func newUpdateServicePolicyCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().StringSliceVarP(&options.postureCheckRoles, "posture-check-roles", "p", nil, "Posture Check roles of the service policy")
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, false)
 
 	return cmd
 }
 
 func runUpdateServicePolicy(o *updateServicePolicyOptions) error {
-	id, err := api.MapEdgeNameToID("service-policies", &o.Options, o.Args[0])
+	id, err := mapNameToID("service-policies", &o.Options, o.Args[0])
 	if err != nil {
 		return err
 	}

@@ -61,12 +61,13 @@ func newUpdateServiceEdgeRouterPolicyCmd(out io.Writer, errOut io.Writer) *cobra
 	cmd.Flags().StringSliceVar(&options.serviceRoles, "service-roles", nil, "Service roles of the service edge router policy")
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, false)
 
 	return cmd
 }
 
 func runUpdateServiceEdgeRouterPolicy(o *updateServiceEdgeRouterPolicyOptions) error {
-	id, err := api.MapEdgeNameToID("service-edge-router-policies", &o.Options, o.Args[0])
+	id, err := mapNameToID("service-edge-router-policies", &o.Options, o.Args[0])
 	if err != nil {
 		return err
 	}

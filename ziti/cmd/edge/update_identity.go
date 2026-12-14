@@ -67,6 +67,7 @@ func newUpdateIdentityCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	}
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, false)
 	// allow interspersing positional args and flags
 	cmd.Flags().SetInterspersed(true)
 	cmd.Flags().StringVarP(&options.name, "name", "n", "", "Set the name of the identity")
@@ -90,7 +91,7 @@ func newUpdateIdentityCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 
 // runUpdateIdentity update a new identity on the Ziti Edge Controller
 func runUpdateIdentity(o *updateIdentityOptions) error {
-	id, err := api.MapEdgeNameToID("identities", &o.Options, o.Args[0])
+	id, err := mapNameToID("identities", &o.Options, o.Args[0])
 	if err != nil {
 		return err
 	}
@@ -132,7 +133,7 @@ func runUpdateIdentity(o *updateIdentityOptions) error {
 	}
 
 	if o.Cmd.Flags().Changed("auth-policy") {
-		authPolicyId, err := api.MapEdgeNameToID("auth-policies", &o.Options, o.authPolicyIdOrName)
+		authPolicyId, err := mapNameToID("auth-policies", &o.Options, o.authPolicyIdOrName)
 		if err != nil {
 			return fmt.Errorf("could not fetch auth policy by name or id: %w", err)
 		}
@@ -145,24 +146,25 @@ func runUpdateIdentity(o *updateIdentityOptions) error {
 	}
 
 	if o.Cmd.Flags().Changed("service-costs") {
+		serviceCosts := map[string]int{}
 		for k, v := range o.serviceCosts {
 			if v < 0 || v > math.MaxUint16 {
 				return errors.Errorf("hosting costs must be in the range %v-%v", 0, math.MaxUint16)
 			}
-			id, err := api.MapEdgeNameToID("services", &o.Options, k)
+			id, err := mapNameToID("services", &o.Options, k)
 			if err != nil {
 				return err
 			}
-			delete(o.serviceCosts, k)
-			o.serviceCosts[id] = v
+			serviceCosts[id] = v
 		}
-		api.SetJSONValue(entityData, o.serviceCosts, "serviceHostingCosts")
+		api.SetJSONValue(entityData, serviceCosts, "serviceHostingCosts")
 		change = true
 	}
 
 	if o.Cmd.Flags().Changed("service-precedences") {
+		servicePrecedences := map[string]string{}
 		for k, v := range o.servicePrecedences {
-			id, err := api.MapEdgeNameToID("services", &o.Options, k)
+			id, err := mapNameToID("services", &o.Options, k)
 			if err != nil {
 				return err
 			}
@@ -172,10 +174,9 @@ func runUpdateIdentity(o *updateIdentityOptions) error {
 				return err
 			}
 
-			delete(o.servicePrecedences, k)
-			o.servicePrecedences[id] = prec
+			servicePrecedences[id] = prec
 		}
-		api.SetJSONValue(entityData, o.servicePrecedences, "serviceHostingPrecedences")
+		api.SetJSONValue(entityData, servicePrecedences, "serviceHostingPrecedences")
 		change = true
 	}
 
