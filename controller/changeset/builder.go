@@ -61,8 +61,9 @@ type Result struct {
 // Builder accumulates a change set. Each change is run through its registered entry in order,
 // which validates it, resolves its references, checks the caller's permission and makes the same
 // manager call the single-entity endpoint makes; the command that call dispatches is captured
-// rather than applied and kept with the change. Complete dispatches the kept commands as one
-// change set command. Any failure aborts the change set: nothing is written, the error names the
+// rather than applied and kept with the change. Complete checks every change's permission again,
+// for the principal completing the change set, and dispatches the kept commands as one change set
+// command. Any failure aborts the change set: nothing is written, the error names the
 // change, and the builder takes no further changes. Not safe for concurrent use.
 type Builder struct {
 	env       Env
@@ -121,8 +122,9 @@ func CheckChangeCount(env Env, count int) error {
 	return nil
 }
 
-// Add appends changes, in order, to the change set. The first failure is returned attributed to
-// its change and aborts the change set.
+// Add appends changes, in order, to the change set. A change set that would exceed the configured
+// change limit is refused with CheckChangeCount's error; any other failure is returned attributed
+// to its change. Either aborts the change set.
 func (b *Builder) Add(changes ...Change) error {
 	if b.done {
 		return errors.New("change set is already complete or aborted")
@@ -143,9 +145,13 @@ func (b *Builder) Add(changes ...Change) error {
 	return nil
 }
 
-// Complete dispatches the change set and returns one Result per change, in change order. After
-// Complete or Abort the builder is finished.
-func (b *Builder) Complete() ([]Result, error) {
+// Complete dispatches the change set as principal and returns one Result per change, in change
+// order. Every change is checked against principal's permissions before anything is dispatched;
+// the first change principal may not make fails the change set with the unauthorized error,
+// attributed to that change. A front end passes the caller as it stands at completion, which may
+// differ from the principal the builder was started with. After Complete or Abort the builder is
+// finished.
+func (b *Builder) Complete(principal Principal) ([]Result, error) {
 	if b.done {
 		return nil, errors.New("change set is already complete or aborted")
 	}
@@ -162,6 +168,12 @@ func (b *Builder) Complete() ([]Result, error) {
 			FieldName:  "changes",
 			FieldValue: 0,
 		})
+	}
+
+	for i, rec := range b.records {
+		if !permissions.DefaultManagementAccess().IsAllowed(newPermissionContext(principal, rec.entityType, rec.action)) {
+			return nil, command.NewChangeSetError(i, rec.referenceId, errorz.NewUnauthorized(), b.idTokens())
+		}
 	}
 
 	entries := make([]*command.ChangeSetEntry, len(b.records))
@@ -207,7 +219,7 @@ func (b *Builder) add(index int, c Change) error {
 
 	// checked before the body is examined, so a caller without the permission learns nothing
 	// about how the body would have validated
-	if !permissions.DefaultManagementAccess().IsAllowed(b.permissionContext(t, c.Action)) {
+	if !permissions.DefaultManagementAccess().IsAllowed(newPermissionContext(b.actor, t.entityType, c.Action)) {
 		return errorz.NewUnauthorized()
 	}
 
@@ -318,7 +330,8 @@ func (b *Builder) targetId(c Change) (string, error) {
 	return declared.id, nil
 }
 
-func (b *Builder) permissionContext(t *typeEntry, action Action) permissions.Context {
+// newPermissionContext returns the permissions.Context for principal making action on entityType.
+func newPermissionContext(principal Principal, entityType EntityType, action Action) permissions.Context {
 	permAction := permissions.Update
 	switch action {
 	case ActionCreate:
@@ -326,7 +339,7 @@ func (b *Builder) permissionContext(t *typeEntry, action Action) permissions.Con
 	case ActionDelete:
 		permAction = permissions.Delete
 	}
-	return &permissionContext{Principal: b.actor, entityType: t.entityType.Permission, action: permAction}
+	return &permissionContext{Principal: principal, entityType: entityType.Permission, action: permAction}
 }
 
 // idTokens maps the id of every labelled create so far to its token, for error attribution.
@@ -346,8 +359,8 @@ func fieldError(field string, value any, reason string) error {
 	})
 }
 
-// permissionContext evaluates one change the way the single-entity route's request context would:
-// the management API, the entity type the route's permission context names, and the action.
+// permissionContext is the permissions.Context a management request context would hold for action
+// on entityType, with the Principal answering the permission checks.
 type permissionContext struct {
 	Principal
 	entityType string

@@ -87,6 +87,13 @@ var DualOidcServers = ConfigSet{
 	CtrlConfig: "testdata/configs/dual-oidc-servers/ctrl.yml",
 }
 
+// DualFabricListeners is a controller-only config set with two web server entries, each on a
+// different port and each hosting the fabric API, so each has its own management channel endpoint.
+var DualFabricListeners = ConfigSet{
+	Name:       "dual-fabric-listeners",
+	CtrlConfig: "testdata/configs/dual-fabric-listeners/ctrl.yml",
+}
+
 // OidcListenerBindFailure is a controller-only config set with a second web server whose bind
 // point interface is an unbindable address, so its listener fails at startup. Used to verify that
 // a web server whose listener cannot bind causes the controller to log the error and keep the

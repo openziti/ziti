@@ -104,6 +104,7 @@ const (
 	DefaultConnectEventsIdleTime         = 30 * time.Second
 
 	DefaultChangeSetApplyTimeout = 5 * time.Second
+	DefaultChangeSetIdleTimeout  = 10 * time.Second
 
 	// DefaultCtrlDialer* constants define the default values for the ctrl channel dialer configuration.
 	DefaultCtrlDialerEnabled            = false
@@ -1006,6 +1007,7 @@ func LoadConfig(path string) (*Config, error) {
 	controllerConfig.ChangeSets = command.ChangeSetConfig{
 		MaxBodySize:  api.MaxRequestBodySize,
 		ApplyTimeout: DefaultChangeSetApplyTimeout,
+		IdleTimeout:  DefaultChangeSetIdleTimeout,
 	}
 	if value, found := cfgmap["changeSets"]; found {
 		if err = loadChangeSetsConfig(&controllerConfig.ChangeSets, value); err != nil {
@@ -1167,6 +1169,17 @@ func loadChangeSetsConfig(cfg *command.ChangeSetConfig, value interface{}) error
 			return errors.Errorf("invalid value %v for changeSets.applyTimeout, must be positive", value)
 		}
 		cfg.ApplyTimeout = duration
+	}
+
+	if value, found := submap["idleTimeout"]; found {
+		duration, err := time.ParseDuration(fmt.Sprintf("%v", value))
+		if err != nil {
+			return errors.Wrapf(err, "failed to parse changeSets.idleTimeout value '%v'", value)
+		}
+		if duration <= 0 {
+			return errors.Errorf("invalid value %v for changeSets.idleTimeout, must be positive", value)
+		}
+		cfg.IdleTimeout = duration
 	}
 
 	return nil

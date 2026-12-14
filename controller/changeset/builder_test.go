@@ -129,7 +129,7 @@ func TestBuilder(t *testing.T) {
 			req.True(boltz.IsErrNotFoundErr(err), "nothing is written before Complete")
 		}
 
-		results, err := b.Complete()
+		results, err := b.Complete(adminPrincipal())
 		req.NoError(err)
 		req.Len(results, 3)
 		req.Equal("parent", results[0].ReferenceId)
@@ -152,7 +152,7 @@ func TestBuilder(t *testing.T) {
 			Change{EntityType: "config-type", Action: ActionCreate, ReferenceId: "a", Body: createBody(t, name, nil)},
 			Change{EntityType: "config-type", Action: ActionCreate, ReferenceId: "dup", Body: createBody(t, name, nil)},
 		))
-		_, err := b.Complete()
+		_, err := b.Complete(adminPrincipal())
 		apiErr := requireChangeError(t, err, 1, "dup")
 		req.Equal(errorz.InvalidFieldStatus, apiErr.Status)
 		_, err = ctx.GetManagers().ConfigType.ReadByName(name)
@@ -171,7 +171,7 @@ func TestBuilder(t *testing.T) {
 		req.True(errors.As(apiErr.Cause, &fieldErr))
 		req.Equal("tags.parent", fieldErr.FieldName)
 
-		_, err = b.Complete()
+		_, err = b.Complete(adminPrincipal())
 		req.Error(err, "the change set is aborted")
 	})
 
@@ -246,8 +246,22 @@ func TestBuilder(t *testing.T) {
 			Change{EntityType: "config-type", Action: ActionCreate, ReferenceId: "ct", Body: createBody(t, eid.New(), nil)},
 			Change{EntityType: "config-type", Action: ActionDelete, Id: "${ct}"},
 		), "the bare type permission covers every action")
-		_, err = b.Complete()
+		_, err = b.Complete(NewPermissionSet(permissions.AuthenticatedPermission, "config-type"))
 		req.NoError(err)
+	})
+
+	t.Run("complete checks every change against the completing principal", func(t *testing.T) {
+		req := require.New(t)
+		name := eid.New()
+		b := newTestBuilder(ctx, registry, NewPermissionSet(permissions.AuthenticatedPermission, "config-type.create"))
+		req.NoError(b.Add(Change{EntityType: "config-type", Action: ActionCreate, ReferenceId: "ct", Body: createBody(t, name, nil)}))
+
+		_, err := b.Complete(NewPermissionSet(permissions.AuthenticatedPermission))
+
+		apiErr := requireChangeError(t, err, 0, "ct")
+		req.Equal(errorz.UnauthorizedStatus, apiErr.Status)
+		_, err = ctx.GetManagers().ConfigType.ReadByName(name)
+		req.True(boltz.IsErrNotFoundErr(err), "nothing is written")
 	})
 
 	t.Run("the change limit is enforced before any change is examined", func(t *testing.T) {
@@ -279,7 +293,7 @@ func TestBuilder(t *testing.T) {
 			Change{EntityType: "config-type", Action: ActionDelete, Id: eid.New(), IfExists: true},
 			Change{EntityType: "config-type", Action: ActionDelete, Id: existing.Id, IfExists: true},
 		))
-		results, err := b.Complete()
+		results, err := b.Complete(adminPrincipal())
 		req.NoError(err)
 		req.Len(results, 2)
 		requireConfigTypeAbsent(t, ctx, existing.Id)
@@ -289,7 +303,7 @@ func TestBuilder(t *testing.T) {
 
 		b = newTestBuilder(ctx, registry, adminPrincipal())
 		req.NoError(b.Add(Change{EntityType: "config-type", Action: ActionDelete, Id: eid.New()}))
-		_, err = b.Complete()
+		_, err = b.Complete(adminPrincipal())
 		apiErr := requireChangeError(t, err, 0, "")
 		req.Equal(errorz.NotFoundStatus, apiErr.Status, "a plain delete of an absent target fails in Apply")
 	})
@@ -303,7 +317,7 @@ func TestBuilder(t *testing.T) {
 		stray := &model.ConfigType{Name: eid.New()}
 		req.NoError(ctx.GetManagers().ConfigType.Create(stray, changeCtx), "the dispatch is captured, not applied")
 
-		_, err := b.Complete()
+		_, err := b.Complete(adminPrincipal())
 		req.Error(err)
 		req.Contains(err.Error(), "outside the change set's changes")
 		requireConfigTypeAbsent(t, ctx, stray.Id)
@@ -312,13 +326,13 @@ func TestBuilder(t *testing.T) {
 	t.Run("an empty change set and a finished builder are refused", func(t *testing.T) {
 		req := require.New(t)
 		b := newTestBuilder(ctx, registry, adminPrincipal())
-		_, err := b.Complete()
+		_, err := b.Complete(adminPrincipal())
 		req.Error(err)
 		req.Error(b.Add(Change{EntityType: "config-type", Action: ActionCreate, Body: createBody(t, eid.New(), nil)}))
 
 		b = newTestBuilder(ctx, registry, adminPrincipal())
 		b.Abort()
-		_, err = b.Complete()
+		_, err = b.Complete(adminPrincipal())
 		req.Error(err)
 	})
 
@@ -330,7 +344,7 @@ func TestBuilder(t *testing.T) {
 			Change{EntityType: "config-type", Action: ActionDelete, Id: "${ct}"},
 			Change{EntityType: "config-type", Action: ActionDelete, Id: "${ct}"},
 		))
-		_, err := b.Complete()
+		_, err := b.Complete(adminPrincipal())
 		apiErr := requireChangeError(t, err, 2, "")
 		req.Equal(errorz.NotFoundStatus, apiErr.Status)
 		notFound, ok := apiErr.Cause.(*boltz.RecordNotFoundError)

@@ -17,8 +17,6 @@
 package routes
 
 import (
-	"encoding/json"
-
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/openziti/edge-api/rest_management_api_server/operations/change_set"
 	"github.com/openziti/edge-api/rest_model"
@@ -74,7 +72,7 @@ func (r *ChangeSetRouter) Create(ae *env.AppEnv, rc *response.RequestContext, pa
 		return
 	}
 
-	results, err := builder.Complete()
+	results, err := builder.Complete(rc)
 	if err != nil {
 		rc.RespondWithError(err)
 		return
@@ -87,8 +85,8 @@ func (r *ChangeSetRouter) Create(ae *env.AppEnv, rc *response.RequestContext, pa
 	rc.RespondWithOk(data, &rest_model.Meta{})
 }
 
-// mapChangeSetChanges converts the request's changes to the builder's, encoding each free-form
-// body back to the JSON its registered model is parsed from. A null change fails as that change.
+// mapChangeSetChanges converts the request's changes to the builder's. A null change fails as
+// that change.
 func mapChangeSetChanges(in []*rest_model.ChangeSetChange) ([]changeset.Change, error) {
 	result := make([]changeset.Change, 0, len(in))
 	for idx, c := range in {
@@ -97,19 +95,9 @@ func mapChangeSetChanges(in []*rest_model.ChangeSetChange) ([]changeset.Change, 
 			return nil, command.NewChangeSetError(idx, "", err, nil)
 		}
 
-		change := changeset.Change{
-			EntityType:  string(*c.EntityType),
-			Action:      changeset.Action(*c.Action),
-			ReferenceId: c.ReferenceID,
-			Id:          c.ID,
-			IfExists:    c.IfExists,
-		}
-		if c.Body != nil {
-			body, err := json.Marshal(c.Body)
-			if err != nil {
-				return nil, err
-			}
-			change.Body = body
+		change, err := changeset.ChangeFromRestModel(c)
+		if err != nil {
+			return nil, err
 		}
 		result = append(result, change)
 	}

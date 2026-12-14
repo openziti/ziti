@@ -34,6 +34,7 @@ func parseChangeSetsBlock(t *testing.T, yamlText string) (command.ChangeSetConfi
 	cfg := command.ChangeSetConfig{
 		MaxBodySize:  api.MaxRequestBodySize,
 		ApplyTimeout: DefaultChangeSetApplyTimeout,
+		IdleTimeout:  DefaultChangeSetIdleTimeout,
 	}
 	err := loadChangeSetsConfig(&cfg, cfgmap["changeSets"])
 	return cfg, err
@@ -47,15 +48,17 @@ func Test_loadChangeSetsConfig(t *testing.T) {
 		req.Equal(uint32(0), cfg.MaxChanges)
 		req.Equal(int64(api.MaxRequestBodySize), cfg.MaxBodySize)
 		req.Equal(DefaultChangeSetApplyTimeout, cfg.ApplyTimeout)
+		req.Equal(DefaultChangeSetIdleTimeout, cfg.IdleTimeout)
 	})
 
 	t.Run("each key sets its field", func(t *testing.T) {
 		req := require.New(t)
-		cfg, err := parseChangeSetsBlock(t, "changeSets:\n  maxChanges: 50\n  maxBodySize: 2048\n  applyTimeout: 30s\n")
+		cfg, err := parseChangeSetsBlock(t, "changeSets:\n  maxChanges: 50\n  maxBodySize: 2048\n  applyTimeout: 30s\n  idleTimeout: 2m\n")
 		req.NoError(err)
 		req.Equal(uint32(50), cfg.MaxChanges)
 		req.Equal(int64(2048), cfg.MaxBodySize)
 		req.Equal(30*time.Second, cfg.ApplyTimeout)
+		req.Equal(2*time.Minute, cfg.IdleTimeout)
 	})
 
 	t.Run("invalid values are rejected", func(t *testing.T) {
@@ -67,6 +70,8 @@ func Test_loadChangeSetsConfig(t *testing.T) {
 			"changeSets:\n  maxBodySize: 0\n",
 			"changeSets:\n  applyTimeout: soon\n",
 			"changeSets:\n  applyTimeout: 0s\n",
+			"changeSets:\n  idleTimeout: soon\n",
+			"changeSets:\n  idleTimeout: -1s\n",
 		} {
 			_, err := parseChangeSetsBlock(t, text)
 			req.Error(err, "expected %q to be rejected", text)

@@ -82,6 +82,12 @@ testdata/configs/
   `edge-oidc` API. Used to verify that the OIDC discovery document returns issuer-specific
   endpoint URLs reflecting the port the client connected to.
 
+- **`dual-fabric-listeners`** (`DualFabricListeners`) — Controller-only config with two web server
+  entries on different ports (`127.0.0.1:1281` and `127.0.0.1:1282`), each hosting the `fabric` API
+  and so each with its own management channel endpoint. Used by
+  `Test_ChangeSetChannelAcrossFabricListeners` to verify that change sets open over either listener
+  count on the one open change set gauge.
+
 - **`single-raft`** (`SingleRaft`) — Runs a single controller in raft/cluster mode
   (`cluster.dataDir` set instead of `db`), plus an edge router config. Used to exercise the raft
   self-registration path, where the controller records itself in the Controller store on

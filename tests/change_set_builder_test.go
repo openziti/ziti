@@ -33,8 +33,12 @@ func (ctx *TestContext) newChangeSetBuilder(authorId string, perms ...string) *c
 		SetChangeAuthorType(change.AuthorTypeIdentity).
 		SetChangeAuthorId(authorId).
 		SetSourceType("test")
-	principal := changeset.NewPermissionSet(append([]string{permissions.AuthenticatedPermission}, perms...)...)
-	return changeset.NewBuilder(ctx.appEnv(), ctx.appEnv().ChangeSetRegistry, principal, changeCtx)
+	return changeset.NewBuilder(ctx.appEnv(), ctx.appEnv().ChangeSetRegistry, changeSetPrincipal(perms...), changeCtx)
+}
+
+// changeSetPrincipal is an authenticated caller holding perms.
+func changeSetPrincipal(perms ...string) changeset.PermissionSet {
+	return changeset.NewPermissionSet(append([]string{permissions.AuthenticatedPermission}, perms...)...)
 }
 
 // newAdminChangeSetBuilder starts a change set as the default admin.
@@ -131,7 +135,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 		ctx.testContextChanged(t)
 		b := ctx.newAdminChangeSetBuilder()
 		ctx.Req.NoError(b.Add(zrokShare(t, configType.Id)...))
-		results, err := b.Complete()
+		results, err := b.Complete(changeSetPrincipal(permissions.AdminPermission))
 		ctx.Req.NoError(err)
 		ctx.Req.Len(results, 5)
 
@@ -184,7 +188,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 
 		b := ctx.newAdminChangeSetBuilder()
 		ctx.Req.NoError(b.Add(changes...))
-		_, err := b.Complete()
+		_, err := b.Complete(changeSetPrincipal(permissions.AdminPermission))
 		apiErr := requireChangeSetError(t, err, 5, "dup")
 		ctx.Req.Equal(errorz.InvalidFieldStatus, apiErr.Status)
 		_, err = ae.Managers.EdgeService.ReadByName(svcName)
@@ -205,7 +209,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 			changeset.Change{EntityType: "service", Action: changeset.ActionCreate, ReferenceId: "svc", Body: body(t, map[string]any{"name": name, "encryptionRequired": true})},
 			changeset.Change{EntityType: "service", Action: changeset.ActionPatch, Id: "${svc}", Body: body(t, map[string]any{"roleAttributes": []string{"patched"}})},
 		))
-		results, err := b.Complete()
+		results, err := b.Complete(changeSetPrincipal(permissions.AdminPermission))
 		ctx.Req.NoError(err)
 		svc, err := ae.Managers.EdgeService.Read(results[0].Id)
 		ctx.Req.NoError(err)
@@ -231,7 +235,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 				"name": eid.New(), "configs": []string{"${cfg}"},
 			})},
 		))
-		results, err := b.Complete()
+		results, err := b.Complete(changeSetPrincipal(permissions.AdminPermission))
 		ctx.Req.NoError(err)
 
 		identityDetail := ctx.AdminManagementSession.requireQuery("identities/" + results[1].Id)
@@ -260,7 +264,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 			changeset.Change{EntityType: "service", Action: changeset.ActionDelete, Id: fabricOnly.Id, IfExists: true},
 			changeset.Change{EntityType: "edge-router", Action: changeset.ActionDelete, Id: transitRouter.Id, IfExists: true},
 		))
-		_, err := b.Complete()
+		_, err := b.Complete(changeSetPrincipal(permissions.AdminPermission))
 		ctx.Req.NoError(err)
 
 		ctx.requireNoEdgeService(present.Id)
@@ -271,7 +275,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 
 		b = ctx.newAdminChangeSetBuilder()
 		ctx.Req.NoError(b.Add(changeset.Change{EntityType: "edge-router", Action: changeset.ActionDelete, Id: transitRouter.Id}))
-		_, err = b.Complete()
+		_, err = b.Complete(changeSetPrincipal(permissions.AdminPermission))
 		apiErr := requireChangeSetError(t, err, 0, "")
 		ctx.Req.Equal(errorz.NotFoundStatus, apiErr.Status)
 		_, err = ae.Managers.TransitRouter.Read(transitRouter.Id)
@@ -301,7 +305,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 
 		b := ctx.newChangeSetBuilder(nonAdminId, "router.create")
 		ctx.Req.NoError(b.Add(changeset.Change{EntityType: "edge-router", Action: changeset.ActionCreate, Body: body(t, map[string]any{"name": eid.New()})}))
-		_, err := b.Complete()
+		_, err := b.Complete(changeSetPrincipal("router.create"))
 		ctx.Req.NoError(err)
 
 		b = ctx.newChangeSetBuilder(nonAdminId, "service")
@@ -331,7 +335,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 			changeset.Change{EntityType: "identity", Action: changeset.ActionPatch, Id: nonAdmin.Id, Body: body(t, map[string]any{"name": eid.New()})},
 			changeset.Change{EntityType: "identity", Action: changeset.ActionPatch, Id: admin.Id, Body: body(t, map[string]any{"name": eid.New()})},
 		))
-		_, err = b.Complete()
+		_, err = b.Complete(changeSetPrincipal("identity"))
 		apiErr = requireChangeSetError(t, err, 1, "")
 		ctx.Req.Equal(errorz.UnauthorizedStatus, apiErr.Status, "patching an admin is refused at apply")
 		unchanged, err := ae.Managers.Identity.Read(nonAdmin.Id)
@@ -340,7 +344,7 @@ func Test_ChangeSetBuilder(t *testing.T) {
 
 		b = ctx.newChangeSetBuilder(nonAdminId, "identity")
 		ctx.Req.NoError(b.Add(changeset.Change{EntityType: "identity", Action: changeset.ActionDelete, Id: admin.Id, IfExists: true}))
-		_, err = b.Complete()
+		_, err = b.Complete(changeSetPrincipal("identity"))
 		apiErr = requireChangeSetError(t, err, 0, "")
 		ctx.Req.Equal(errorz.UnauthorizedStatus, apiErr.Status, "an ifExists delete of an admin is refused at apply")
 		_, err = ae.Managers.Identity.Read(admin.Id)
@@ -507,7 +511,7 @@ func Test_ChangeSetReferenceFieldsResolve(t *testing.T) {
 				ctx.Req.Equal(field.target, target.EntityType)
 				b := ctx.newAdminChangeSetBuilder()
 				ctx.Req.NoError(b.Add(target, createChange(entityType, "", subject)))
-				results, err := b.Complete()
+				results, err := b.Complete(changeSetPrincipal(permissions.AdminPermission))
 				ctx.Req.NoError(err)
 				targetId, subjectId := results[0].Id, results[1].Id
 

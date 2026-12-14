@@ -290,6 +290,7 @@ changeSets:
   maxChanges: 0          # 0 means unlimited
   maxBodySize: 1048576   # bytes; default matches the global request body cap
   applyTimeout: 5s
+  idleTimeout: 10s       # management channel only: a streamed change set without a message this long is discarded
 ```
 
 ### Capability detection
@@ -516,9 +517,10 @@ registered like the others, bound to the generated `createChangeSet` operation.
 
 **Builder.** The per-change flow below is a fold over an ordered list, and
 nothing in it needs the whole set until dispatch. So it lives in a builder with
-`Add(changes)`, `Complete()` and `Abort()`, constructed from an identity, a
-`change.Context` and the configured limits, and fed by two front ends. The
-HTTP handler parses its one document, calls `Add` once and then `Complete`.
+`Add(changes)`, `Complete(principal)` and `Abort()`, constructed from an
+identity, a `change.Context` and the configured limits, and fed by two front
+ends. The HTTP handler parses its one document, calls `Add` once and then
+`Complete` with the same caller.
 The management channel handler calls `Add` per message. The builder does not
 depend on the HTTP request context.
 
@@ -745,8 +747,11 @@ fails, so a caller sees success with an empty id. It is not on the change set
 path, which creates identities through `CreateWithEnrollments`, but it is the
 same family of code and gets fixed as part of this work.
 
-**Dispatch.** `Complete` builds one `ChangeSetCommand` carrying the change
-set's `change.Context`, dispatches it, and returns the id list. The change set
+**Dispatch.** `Complete` checks every change's permission again, for the
+principal it is given, then builds one `ChangeSetCommand` carrying the change
+set's `change.Context`, dispatches it, and returns the id list. The first
+change that principal may not make fails the change set with the unauthorized
+error, attributed to that change. The change set
 never goes through the background command queue.
 
 ### Management channel front end
@@ -756,11 +761,31 @@ gated to admin or full ops access, with handlers in `controller/handler_mgmt`.
 A change set is streamed over it in chunks, which keeps each message small and
 lets a client send a large change set without building it in memory.
 
-The channel keeps that admission gate in the first version. `change-set.create`
-and the per-change permissions are then checked in the builder exactly as on
-HTTP. So a fine-grained non-admin identity holding `change-set.create` can use
-the HTTP endpoint but not the channel, which is deliberate: the gate is the
-channel's, not the change set's.
+The channel keeps that admission gate in the first version, and the
+per-change permissions are then checked in the builder exactly as on HTTP. So
+a fine-grained non-admin identity can use the HTTP endpoint but not the
+channel, which is deliberate: the gate is the channel's, not the change set's.
+
+The gate is checked at the upgrade and again for every change set.
+`StartChangeSet` and `CompleteChangeSet` each resolve the caller afresh from
+the upgraded request, with the checks an HTTP request makes: the session
+lookup, token expiry and revocation, and the admission rule. A session that
+expires or is revoked, or an identity that loses admission, cannot start a
+change set over a connection opened earlier and cannot complete one it
+started. A failed check is answered with the unauthorized error and the
+connection is closed, since nothing on it is authorized any more. Between
+change sets the connection is rechecked on its own, periodically and when its
+access token expires, and an OIDC client keeps it current by sending refreshed
+tokens with `UpdateTokenRequest`. A change set resolves its caller from the
+connection's current tokens.
+
+The per-change permissions are checked as each change arrives, against the
+caller as resolved at `StartChangeSet`, and again for every change at
+`CompleteChangeSet`, against the caller as resolved then. A change set stays
+open as long as its client keeps sending, so a permission removed in the
+meantime must not carry through to the write. A change the caller may no
+longer make fails the change set with the unauthorized error attributed to
+it, and the connection stays open, since the caller is still admitted.
 
 Messages, with changes in the same JSON element format as the HTTP body:
 
@@ -782,7 +807,21 @@ Messages, with changes in the same JSON element format as the HTTP body:
   server already aborted replies with the same error the notification
   carried, so a client that had `Complete` in flight when the notification
   arrived sees one consistent outcome.
-- `AbortChangeSet`, carrying the id, discards the open change set.
+- `AbortChangeSet`, carrying the id, discards the open change set. No reply.
+
+A message whose body does not decode as its type closes the connection.
+Decoding skips unknown fields, so a failure means a broken client rather than a
+bad request. The open change set is discarded before the close, and no new
+one can start, so nothing read after the message can commit anything. A
+`StartChangeSet` or `CompleteChangeSet` is answered with the parse error
+first.
+
+The messages are `mgmt_pb` types named for these, with a request and a response
+type for the two that reply. An error travels as the management API's
+`apiErrorEnvelope` JSON, so a client reads the same code, message and cause it
+would over HTTP, with the change set id in the request id slot. The
+`CompleteChangeSet` reply lists the assigned `id` and the `referenceId` of each
+change, in change order.
 
 There are no per-change acks and no sequence numbers. Delivery on a single
 channel is ordered, so nothing can arrive out of order; connection loss aborts;
@@ -801,35 +840,61 @@ Rules:
   clients to use uncommitted ids, and references are resolved server-side so
   the client has no need for them early.
 - One open change set per connection. A `StartChangeSet` while one is open is
-  an error.
+  an error. An aborted change set no longer counts as open: a `StartChangeSet`
+  after a `ChangeSetAborted` replaces it, after which a `Complete` for the
+  aborted id is answered as unknown rather than with the abort's error.
 - Any error aborts the whole change set and the client starts over. Resuming
   after a failed change is possible in principle, since the failed change was
   never added, but it is complexity the first version does not need.
-- An idle timeout, on the order of a minute without a message, aborts and frees
-  the state. Channel close aborts too. Both are registered where the connection
-  teardown finds them, so a client that dies mid-stream does not pin memory.
+- An idle timeout, `changeSets.idleTimeout`, ten seconds by default, without a
+  message aborts with a `ChangeSetAborted` and frees the state. The default is
+  short because a streamed change set is prepared before it is sent: a gap
+  between messages means a stalled client, not one still deciding. Channel close
+  aborts too, from the channel's close handler, so a client that dies
+  mid-stream does not pin memory. The `change_sets.open` gauge counts the
+  change sets open over management channels.
 - The channel is single-underlay and calls receive handlers synchronously on
   the read goroutine, which is what makes the in-order, ack-free stream sound.
   The existing management channel handlers are registered through
   `AsyncFunctionReceiveAdapter`, which runs each message on its own goroutine.
-  The change set handlers must not copy that pattern: two `Change` messages
-  would race on one builder. Register them synchronously, or serialize builder
-  access per connection.
-- The identity is known at websocket upgrade time but is not carried into the
-  channel handlers today. The bind handler attaches it per connection so the
-  builder can run permission checks and build its change context.
+  The change set handlers do not copy that pattern: two `Change` messages
+  would race on one builder. `Change` runs inline on the read goroutine.
+  `CompleteChangeSet` claims the change set inline, so nothing arriving after
+  it on the connection can touch the builder, and dispatches on its own
+  goroutine, since the dispatch waits on raft. Every send, reply and
+  notification alike, leaves on its own goroutine with a timeout, so the read
+  goroutine never sends.
+- The identity is known at websocket upgrade time but was not carried into the
+  channel handlers. The upgrade keeps the request and binds a change set
+  handler per connection beside the shared management handlers. The handler
+  resolves the caller, identity, permissions and addresses, from that request
+  per change set, so the builder runs its permission checks against the caller
+  as they stand and builds its change context, attributed to the websocket
+  source.
 
 Streamed ingress is not streamed apply. The builder drops the raw JSON and
 typed model after each change and keeps only the command, but
 `CompleteChangeSet` still produces one `ChangeSetCommand`, one raft entry and
 one bolt transaction of the full size. `maxChanges` and `maxBodySize` apply,
-with `maxBodySize` counted cumulatively across `Change` messages, and a
-breach aborts with a `ChangeSetAborted`.
+with `maxBodySize` counted cumulatively across `Change` messages. A breach
+aborts with a `ChangeSetAborted`. A body limit breach is attributed to the
+change that passed it. A change limit breach carries the same `changes` field
+error the HTTP endpoint returns, since it is about the change set rather than
+any one change.
 
-The channel library reads uint32 lengths and allocates the whole message before
-any handler runs, so an oversized `Change` from a misbehaving client is
-allocated in full. One change per message keeps well-behaved clients small.
-The read-time cap under "Channel message size limits" handles the rest.
+The websocket underlay buffers a whole message before the channel library
+reads it, so the connection's read limit is what bounds an oversized `Change`
+from a misbehaving client. It is set at the upgrade to the larger of
+`maxBodySize` and the HTTP request body limit, plus an allowance for framing.
+The connection carries every management message, not just change sets, so a
+small `maxBodySize` does not narrow the rest of the channel. A message past
+the limit is refused by the frame reader before any handler runs: the
+connection closes with no reply. A single change over `maxBodySize` but under
+the limit is read and gets the entity-too-large abort, and the connection
+stays open. One
+change per message keeps well-behaved clients small. The channel library's own
+read-time cap, which trusts the lengths in the message header, is under
+"Channel message size limits".
 
 ### Command layer
 
@@ -1025,8 +1090,8 @@ change set configuration rather than exposed as separate settings:
 
 On the websocket path the underlay accepts a whole frame before the channel
 library reads the lengths, so the per-type cap is not the first allocation
-boundary there. The websocket connection's read limit is, and setting it for
-the management channel belongs to the same work.
+boundary there. The websocket connection's read limit is, and the management
+channel sets it at the upgrade; see "Management channel front end".
 
 Enforcing is a behavior change with no version signal. A peer that
 legitimately sends a large message of a type nobody overrode gets cut off, and
@@ -1051,9 +1116,10 @@ behaviors, and an override registered after the underlay is up being honored.
 - There is no partial success and no per-change status.
 - A delete with `ifExists` whose target is absent at apply time is skipped,
   and the rest of the change set proceeds.
-- Over the management channel, any error aborts the open change set, the
-  client is told by a `ChangeSetAborted` or by the `Complete` reply, and a new
-  `StartChangeSet` is required.
+- Over the management channel, any error other than a timeout waiting for the
+  apply aborts the open change set, the client is told by a
+  `ChangeSetAborted`, by the `Complete` reply or, for a message that does not
+  decode, by the connection closing, and a new `StartChangeSet` is required.
 
 ## Rollout
 

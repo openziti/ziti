@@ -428,17 +428,29 @@ func (ctx *TestContext) NewClientComponents(apiPath string) (*resty.Client, *htt
 
 // NewWsMgmtChannel dials the management channel as the admin management session.
 func (ctx *TestContext) NewWsMgmtChannel(bindHandler channel.BindHandler) (channel.Channel, error) {
+	return ctx.NewWsMgmtChannelAt(ctx.ApiHost, *ctx.AdminManagementSession.AuthResponse.Token, bindHandler)
+}
+
+// NewWsMgmtChannelAt dials the management channel on the web listener at host, as host:port, with
+// the given legacy session token.
+func (ctx *TestContext) NewWsMgmtChannelAt(host, token string, bindHandler channel.BindHandler) (channel.Channel, error) {
 	header := http.Header{}
-	header.Set(common.ZtSessionHeader, *ctx.AdminManagementSession.AuthResponse.Token)
-	return ctx.NewWsMgmtChannelWithHeader(header, bindHandler)
+	header.Set(common.ZtSessionHeader, token)
+	return ctx.dialWsMgmtChannel(host, header, bindHandler)
 }
 
 // NewWsMgmtChannelWithHeader dials the management channel with header, which carries its
 // authorization, on the websocket upgrade request. bindHandler may be nil.
 func (ctx *TestContext) NewWsMgmtChannelWithHeader(header http.Header, bindHandler channel.BindHandler) (channel.Channel, error) {
+	return ctx.dialWsMgmtChannel(ctx.ApiHost, header, bindHandler)
+}
+
+// dialWsMgmtChannel dials the management channel on the web listener at host, as host:port, with
+// header on the websocket upgrade request.
+func (ctx *TestContext) dialWsMgmtChannel(host string, header http.Header, bindHandler channel.BindHandler) (channel.Channel, error) {
 	log := pfxlog.Logger()
 
-	wsUrl := "wss://" + ctx.ApiHost + "/fabric/v1/ws-api"
+	wsUrl := "wss://" + host + "/fabric/v1/ws-api"
 
 	dialer := &websocket.Dialer{
 		Proxy:            http.ProxyFromEnvironment,

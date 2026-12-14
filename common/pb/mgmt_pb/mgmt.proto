@@ -85,7 +85,16 @@ enum ContentType {
   ValidateStaleLinksResponseType = 10126;
   ValidateStaleLinksResultType = 10127;
 
-  // Connection authorization. 10128-10134 are reserved for change sets.
+  // Change sets
+  StartChangeSetRequestType = 10128;
+  StartChangeSetResponseType = 10129;
+  ChangeSetChangeType = 10130;
+  ChangeSetAbortedType = 10131;
+  CompleteChangeSetRequestType = 10132;
+  CompleteChangeSetResponseType = 10133;
+  AbortChangeSetRequestType = 10134;
+
+  // Connection authorization
   UpdateTokenRequestType = 10135;
   UpdateTokenResponseType = 10136;
 
@@ -473,6 +482,76 @@ message ControllerDialerDetails {
   string componentName = 2;
   bool validateSuccess = 3;
   repeated string errors = 4;
+}
+
+// Change sets. A change set is streamed over one management channel: StartChangeSet opens it,
+// one ChangeSetChange per change follows, and CompleteChangeSet applies it. An error while changes
+// are arriving (a failing change, a limit, the idle timeout) aborts the change set: the server
+// sends a ChangeSetAborted, and a later CompleteChangeSet gets the same error. An error at
+// Complete comes only in its CompleteChangeSetResponse. A message that does not decode closes the
+// connection and discards the open change set. Errors are the management API's apiErrorEnvelope
+// as JSON.
+
+// StartChangeSetRequest opens a change set on the connection it is sent on. A connection holds one
+// open change set at a time.
+message StartChangeSetRequest {
+  // optional, the trace id recorded in the change set's change context
+  string traceId = 1;
+}
+
+// StartChangeSetResponse answers a StartChangeSetRequest with the id the client puts on every
+// later message of the change set, or with the error that refused it.
+message StartChangeSetResponse {
+  bool success = 1;
+  string changeSetId = 2;
+  bytes error = 3;
+}
+
+// ChangeSetChange carries one change of an open change set. It gets no reply: the server collects
+// changes in the order they arrive and reports a failing one with a ChangeSetAborted. A change
+// naming a change set that is not open on the connection is dropped.
+message ChangeSetChange {
+  string changeSetId = 1;
+  // one change, as the JSON element the HTTP change set endpoint accepts in its changes list
+  bytes change = 2;
+}
+
+// ChangeSetAborted is sent by the server, unsolicited, when it aborts a change set: a change
+// failed, a limit was exceeded or no message arrived within the idle timeout. Nothing was applied,
+// and the client stops sending changes for it.
+message ChangeSetAborted {
+  string changeSetId = 1;
+  bytes error = 2;
+}
+
+// CompleteChangeSetRequest ends a change set and asks the server to apply its changes as one unit.
+message CompleteChangeSetRequest {
+  string changeSetId = 1;
+  // the number of ChangeSetChange messages sent for this change set
+  uint32 changeCount = 2;
+}
+
+// CompleteChangeSetResponse answers a CompleteChangeSetRequest with one result per change, in
+// change order, when the change set was applied, or with the error that ended it. A failing
+// change, an exceeded limit or a change count that does not match means nothing was applied. A
+// timeout waiting for the apply does not: the change set may commit after the reply.
+message CompleteChangeSetResponse {
+  bool success = 1;
+  bytes error = 2;
+  repeated ChangeSetResult results = 3;
+}
+
+// ChangeSetResult is the outcome of one applied change.
+message ChangeSetResult {
+  // the id of the entity the change created or targeted
+  string id = 1;
+  // the label the change declared, if any
+  string referenceId = 2;
+}
+
+// AbortChangeSetRequest discards an open change set. It gets no reply.
+message AbortChangeSetRequest {
+  string changeSetId = 1;
 }
 
 // UpdateTokenRequest replaces the bearer tokens an OIDC authenticated management channel connection

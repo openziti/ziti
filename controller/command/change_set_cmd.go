@@ -39,6 +39,9 @@ type ChangeSetConfig struct {
 	MaxBodySize int64
 	// ApplyTimeout bounds how long the serving controller waits for a change set to apply.
 	ApplyTimeout time.Duration
+	// IdleTimeout is how long a change set streamed over the management channel may go without a
+	// message before it is discarded.
+	IdleTimeout time.Duration
 }
 
 // ChangeSetEntry is one change of a ChangeSetCommand: the command the change produced, the
