@@ -123,6 +123,7 @@ type Store interface {
 	GetSymbol(name string) EntitySymbol
 
 	GetPublicSymbols() []string
+	GetSymbolNames() []string
 	IsPublicSymbol(symbol string) bool
 
 	FindMatching(tx *bbolt.Tx, readIndex SetReadIndex, values []string) []string

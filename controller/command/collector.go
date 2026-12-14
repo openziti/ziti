@@ -58,6 +58,16 @@ func (self *Collector) Collect(cmd change.Command) error {
 	return nil
 }
 
+// Take returns the commands collected since the last Take, in dispatch order, and clears them.
+// Collection continues; a closed collector returns nil.
+func (self *Collector) Take() []Command {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	result := self.commands
+	self.commands = nil
+	return result
+}
+
 // Close ends collection and returns the commands collected so far, in dispatch order. Later calls
 // return nil.
 func (self *Collector) Close() []Command {

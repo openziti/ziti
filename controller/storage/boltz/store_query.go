@@ -17,8 +17,10 @@
 package boltz
 
 import (
-	"github.com/michaelquigley/pfxlog"
+	"sort"
 	"strings"
+
+	"github.com/michaelquigley/pfxlog"
 
 	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"github.com/pkg/errors"
@@ -31,6 +33,16 @@ func (store *BaseStore[E]) MakeSymbolPublic(symbol string) {
 	} else {
 		pfxlog.Logger().Errorf("%v can't mark unknown symbol %v public", store.GetEntityType(), symbol)
 	}
+}
+
+// GetSymbolNames returns the name of every symbol defined on this store, public or not, sorted.
+func (store *BaseStore[E]) GetSymbolNames() []string {
+	var names []string
+	for name := range store.symbols.AsMap() {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func (store *BaseStore[E]) GetPublicSymbols() []string {

@@ -57,6 +57,7 @@ import (
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/api"
 	"github.com/openziti/ziti/v2/controller/apierror"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/openziti/ziti/v2/controller/config"
 	"github.com/openziti/ziti/v2/controller/db"
@@ -95,6 +96,10 @@ const (
 type AppEnv struct {
 	Stores   *db.Stores
 	Managers *model.Managers
+
+	// ChangeSetRegistry holds the entity types and actions change sets accept; each entity router
+	// registers its own.
+	ChangeSetRegistry *changeset.Registry
 
 	Versions *ziti.Versions
 
@@ -742,7 +747,8 @@ func NewAppEnv(host HostController) (*AppEnv, error) {
 	}
 
 	ae := &AppEnv{
-		Stores: stores,
+		Stores:            stores,
+		ChangeSetRegistry: changeset.NewRegistry(),
 		Versions: &ziti.Versions{
 			Api:           "1.0.0",
 			EnrollmentApi: "1.0.0",

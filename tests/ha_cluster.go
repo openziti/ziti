@@ -236,9 +236,9 @@ func (ctx *TestContext) launchPeerController(configFile string, modifier func(*c
 	return peer
 }
 
-// waitForClusterReady polls until the raft configuration lists memberCount voters, the Controller
-// store holds memberCount records and every member names the same leader, so tests observe a
-// fully-registered, settled cluster.
+// waitForClusterReady polls until the raft configuration lists memberCount voters, every member's
+// Controller store holds memberCount records and every member names the same leader, so tests
+// observe a fully-registered, settled cluster with no member still replaying the log.
 func (ctx *TestContext) waitForClusterReady(raftCtrl *raft.Controller, memberCount int, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
 	var lastState string
@@ -264,10 +264,14 @@ func (ctx *TestContext) waitForClusterReady(raftCtrl *raft.Controller, memberCou
 		}
 
 		var peerCounts []int
+		peersRegistered := true
 		for _, peer := range ctx.peerControllers {
 			count := -1
 			if result, err := peer.EdgeController.AppEnv.Managers.Controller.BaseList("true limit none"); err == nil {
 				count = len(result.Entities)
+			}
+			if count < memberCount {
+				peersRegistered = false
 			}
 			peerCounts = append(peerCounts, count)
 		}
@@ -279,7 +283,7 @@ func (ctx *TestContext) waitForClusterReady(raftCtrl *raft.Controller, memberCou
 		}
 
 		lastState = fmt.Sprintf("voters: %v/%v, controller store records: %v/%v %v, peer store counts: %v, leader: %v, agreed: %v", voters, memberCount, registered, memberCount, recordDescs, peerCounts, leaderDesc, agreed)
-		if voters >= memberCount && registered >= memberCount && agreed {
+		if voters >= memberCount && registered >= memberCount && peersRegistered && agreed {
 			pfxlog.Logger().Info("test cluster ready: " + lastState)
 			return
 		}

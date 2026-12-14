@@ -391,11 +391,14 @@ set endpoint's description lists them per type. That is a documentation-only
 duplication.
 
 Rot is the risk with any declared list. The guard is a controller test that
-walks each registered store's foreign-key and link symbols and checks that the
-type's resolver covers each one or names it as an explicit exemption, through
-a small name map for the cases where the request field differs from the store
-field, such as `configTypeId` and the store's `type`. Each resolver declares
-the fields it covers so the test can read them.
+walks each registered store's foreign-key and link symbols and, for each one,
+puts a token in the request field that sets it and checks that the token
+resolved: the created entity links to the entity the token named, or, where
+the referenced type cannot be created in a change set, the change fails on
+that field with the resolver's type mismatch. A symbol no request field sets
+is an explicit exemption with its reason. The test's own table maps store
+symbols to request fields where the names differ, such as `configTypeId` and
+the store's `type`; nothing in the resolvers exists for the test's sake.
 
 ### Rules
 
@@ -528,31 +531,33 @@ supported type and action:
 
 Each entity router registers its own entries next to its handlers, so adding a
 type to the change set is a few lines in one file. A type with no entry gets a
-400 naming the type as unsupported. The module is on Go 1.27, so the
-registration functions are methods with type parameters on the registry,
-`RegisterCreate[M, E]` and friends, rather than package-level functions that
-take the registry as an argument. `DispatchCreate` and `DispatchUpdate` in
-`controller/model/command.go` can become methods on the base manager the same
-way.
+400 naming the type as unsupported. The registration functions are methods
+on the registry with the model type as a type parameter,
+`registry.RegisterCreate(type, resolver, fn)` and friends, which the module's
+Go 1.27 language version admits.
 
 **Per-change flow**, in order, for each change:
 
 1. If `id` is a token, resolve it against the labels declared so far.
-2. Unmarshal `body` into the generated model and run its `Validate` and
-   `ContextValidate`. The generated validation does not run on a free-form
-   body, so this step is explicit.
-3. Run the entry's resolver, which replaces tokens in the model's reference
-   fields with ids. An undeclared, forward or wrong-type label is a 400 naming
-   the change and the field.
-4. Initialize the permission context with the entry's permission entity type
+2. Initialize the permission context with the entry's permission entity type
    and this change's action, and evaluate `DefaultManagementAccess`. Management access is admin or a
    per-entity-action grant (`controller/permissions/management.go`), so a
    single check at the endpoint level would either lock out fine-grained
-   identities or over-grant them.
+   identities or over-grant them. This runs before the body is examined, so a
+   caller without the permission learns nothing about how the body would have
+   validated.
+3. Unmarshal `body` into the generated model and run its `Validate` and
+   `ContextValidate`. The generated validation does not run on a free-form
+   body, so this step is explicit.
+4. Run the entry's resolver, which replaces tokens in the model's reference
+   fields with ids. An undeclared, forward or wrong-type label is a 400 naming
+   the change and the field.
 5. Call the registry entry's function with the change set's `change.Context`.
    For `patch`, it computes the updated fields from the body with
    `api.GetFields`. The dispatcher collects the command instead of running it,
-   see below.
+   see below. Steps 3 to 5 run inside the entry, which closes over the model
+   type at registration, so the builder hands it only the raw body and the
+   model type never crosses into the builder.
 6. The entity now has its real id. Record `referenceId -> id`.
 
 **Deletes and `ifExists`.** The base manager gains `DeleteIfExists(id, ctx)`,
@@ -1076,8 +1081,10 @@ behaviors, and an override registered after the underlay is up being honored.
   list, role list and map-key fields; fields outside the resolver untouched,
   including config data, tags and appData; undeclared, forward and wrong-type
   labels rejected naming the change and field; duplicate labels rejected.
-- The store cross-check: every foreign-key and link symbol on a registered
-  store is covered by the type's resolver or an explicit exemption.
+- The store cross-check: a token in the request field for every foreign-key
+  and link symbol on a registered store resolves, seen through the created
+  entity's link or the resolver's type mismatch, or the symbol is an explicit
+  exemption.
 - In-memory controller tests: the zrok-shaped change set succeeds and every entity
   exists; a failure at change N leaves no trace of changes before N; a create
   followed by a patch of the same entity in one change set; an identity and

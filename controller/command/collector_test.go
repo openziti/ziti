@@ -52,6 +52,23 @@ func TestCollector(t *testing.T) {
 		req.Nil(collector.Close(), "a second close returns nothing")
 	})
 
+	t.Run("take returns what was collected and clears it without closing", func(t *testing.T) {
+		req := require.New(t)
+		collector := NewCollector()
+		first := &collectableTestCmd{}
+		req.NoError(collector.Collect(first))
+
+		taken := collector.Take()
+		req.Len(taken, 1)
+		req.Same(first, taken[0])
+		req.Empty(collector.Take(), "nothing is left after a take")
+
+		second := &collectableTestCmd{}
+		req.NoError(collector.Collect(second), "collection continues after a take")
+		req.Len(collector.Close(), 1)
+		req.Nil(collector.Take(), "a closed collector has nothing to take")
+	})
+
 	t.Run("refuses a command after close", func(t *testing.T) {
 		req := require.New(t)
 		collector := NewCollector()

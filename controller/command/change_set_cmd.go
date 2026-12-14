@@ -139,17 +139,9 @@ func (self *ChangeSetCommand) Encode() ([]byte, error) {
 	return cmd_pb.EncodeProtobuf(msg)
 }
 
-// attribute wraps err as the failure of the change at idx, mapped to its API error with this
-// change set's entity ids rewritten to their tokens.
+// attribute wraps err as the failure of the change at idx.
 func (self *ChangeSetCommand) attribute(idx int, err error) error {
-	// copied because ToApiError returns an error already in the chain when there is one
-	apiErr := *models.ToApiError(err)
-	rewriteEntityIds(&apiErr, self.labels())
-	return &apierror.ChangeSetError{
-		Index: idx,
-		Label: self.Entries[idx].ReferenceId,
-		Cause: &apiErr,
-	}
+	return NewChangeSetError(idx, self.Entries[idx].ReferenceId, err, self.labels())
 }
 
 // labels maps each entity id assigned under a referenceId to its ${referenceId} token.
@@ -161,6 +153,20 @@ func (self *ChangeSetCommand) labels() map[string]string {
 		}
 	}
 	return result
+}
+
+// NewChangeSetError attributes err to the change at index with the given label: the error is
+// mapped to its API error and the entity ids in labels, keyed by id, are rewritten to their
+// tokens. The same shape is produced whether the failure happened before dispatch or in Apply.
+func NewChangeSetError(index int, label string, err error, labels map[string]string) *apierror.ChangeSetError {
+	// copied because ToApiError returns an error already in the chain when there is one
+	apiErr := *models.ToApiError(err)
+	rewriteEntityIds(&apiErr, labels)
+	return &apierror.ChangeSetError{
+		Index: index,
+		Label: label,
+		Cause: &apiErr,
+	}
 }
 
 // ChangeSetDecoder decodes ChangeSetType commands. Each entry is decoded through Decoders, the
