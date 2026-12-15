@@ -44,12 +44,13 @@ import (
 var _ xweb.ApiHandlerFactory = &FabricManagementApiFactory{}
 
 type FabricManagementApiFactory struct {
-	InitFunc    func(managementApi *FabricManagementApiHandler) error
-	network     *network.Network
-	env         *env.AppEnv
-	nodeId      identity.Identity
-	xmgmts      *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt]
-	MakeDefault bool
+	InitFunc       func(managementApi *FabricManagementApiHandler) error
+	network        *network.Network
+	env            *env.AppEnv
+	nodeId         identity.Identity
+	xmgmts         *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt]
+	openChangeSets *handler_mgmt.OpenChangeSets
+	MakeDefault    bool
 }
 
 func (factory *FabricManagementApiFactory) Validate(_ *xweb.InstanceConfig) error {
@@ -59,11 +60,13 @@ func (factory *FabricManagementApiFactory) Validate(_ *xweb.InstanceConfig) erro
 func NewFabricManagementApiFactory(nodeId identity.Identity, env *env.AppEnv, network *network.Network, xmgmts *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt]) *FabricManagementApiFactory {
 	pfxlog.Logger().Infof("initializing fabric management api factory with %d xmgmt instances", len(xmgmts.Value()))
 	return &FabricManagementApiFactory{
-		env:         env,
-		network:     network,
-		nodeId:      nodeId,
-		xmgmts:      xmgmts,
-		MakeDefault: false,
+		env:     env,
+		network: network,
+		nodeId:  nodeId,
+		xmgmts:  xmgmts,
+		// one counter for every handler: New runs once per web listener that binds this API
+		openChangeSets: handler_mgmt.NewOpenChangeSets(env.GetMetricsRegistry()),
+		MakeDefault:    false,
 	}
 }
 
@@ -89,7 +92,7 @@ func (factory *FabricManagementApiFactory) New(serverConfig *xweb.ServerConfig, 
 		callerCheckInterval = interval
 	}
 
-	managementApiHandler.bindHandler = handler_mgmt.NewBindHandler(factory.env, factory.network, factory.xmgmts, callerCheckInterval)
+	managementApiHandler.bindHandler = handler_mgmt.NewBindHandler(factory.env, factory.network, factory.xmgmts, callerCheckInterval, factory.openChangeSets)
 
 	if factory.InitFunc != nil {
 		if err := factory.InitFunc(managementApiHandler); err != nil {
@@ -180,6 +183,7 @@ func (self *FabricManagementApiHandler) handleWebSocket(writer http.ResponseWrit
 		log.WithError(err).Error("unable to upgrade request to websocket")
 		return
 	}
+	conn.SetReadLimit(handler_mgmt.MaxMessageSize(self.ae))
 
 	var certs []*x509.Certificate
 	if request.TLS != nil {

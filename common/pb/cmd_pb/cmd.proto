@@ -24,6 +24,7 @@ enum CommandType {
   UpdateEntityType = 2;
   DeleteEntityType = 3;
   DeleteTerminatorsBatchType = 4;
+  ChangeSetType = 5;
 
   SyncSnapshot = 10;
   InitClusterId = 11;
@@ -96,6 +97,19 @@ message InitClusterIdCommand {
 message DeleteTerminatorsBatchCommand {
   repeated string entityIds = 1;
   ChangeContext ctx = 2;
+}
+
+message ChangeSetCommand {
+  ChangeContext ctx = 1;
+  repeated ChangeSetEntry changes = 2;
+}
+
+// ChangeSetEntry carries one change's command in its own encoding, type prefix included, with the
+// referenceId the request gave the change and the entity id it was assigned, each empty when absent.
+message ChangeSetEntry {
+  bytes command = 1;
+  string referenceId = 2;
+  string entityId = 3;
 }
 
 message TagValue {

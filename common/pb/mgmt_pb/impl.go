@@ -139,3 +139,31 @@ func (request *UpdateTokenRequest) GetContentType() int32 {
 func (request *UpdateTokenResponse) GetContentType() int32 {
 	return int32(ContentType_UpdateTokenResponseType)
 }
+
+func (request *StartChangeSetRequest) GetContentType() int32 {
+	return int32(ContentType_StartChangeSetRequestType)
+}
+
+func (request *StartChangeSetResponse) GetContentType() int32 {
+	return int32(ContentType_StartChangeSetResponseType)
+}
+
+func (request *ChangeSetChange) GetContentType() int32 {
+	return int32(ContentType_ChangeSetChangeType)
+}
+
+func (request *ChangeSetAborted) GetContentType() int32 {
+	return int32(ContentType_ChangeSetAbortedType)
+}
+
+func (request *CompleteChangeSetRequest) GetContentType() int32 {
+	return int32(ContentType_CompleteChangeSetRequestType)
+}
+
+func (request *CompleteChangeSetResponse) GetContentType() int32 {
+	return int32(ContentType_CompleteChangeSetResponseType)
+}
+
+func (request *AbortChangeSetRequest) GetContentType() int32 {
+	return int32(ContentType_AbortChangeSetRequestType)
+}

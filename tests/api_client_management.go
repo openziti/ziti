@@ -12,6 +12,7 @@ import (
 	"github.com/openziti/edge-api/rest_management_api_client/auth_policy"
 	managementAuthenticator "github.com/openziti/edge-api/rest_management_api_client/authenticator"
 	"github.com/openziti/edge-api/rest_management_api_client/certificate_authority"
+	managementChangeSet "github.com/openziti/edge-api/rest_management_api_client/change_set"
 	managementConfig "github.com/openziti/edge-api/rest_management_api_client/config"
 	managementCurrentApiSession "github.com/openziti/edge-api/rest_management_api_client/current_api_session"
 	managementCurrentIdentity "github.com/openziti/edge-api/rest_management_api_client/current_identity"
@@ -138,6 +139,35 @@ func (helper *ManagementHelperClient) CreateConfigType(target *string) (*rest_mo
 	}
 
 	resp, err := helper.API.Config.CreateConfigType(params, nil)
+
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data, nil
+}
+
+// ListServicesByFilter returns the services matching the given filter.
+func (helper *ManagementHelperClient) ListServicesByFilter(filter string) ([]*rest_model.ServiceDetail, error) {
+	params := &managementService.ListServicesParams{Filter: &filter}
+
+	resp, err := helper.API.Service.ListServices(params, nil)
+
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data, nil
+}
+
+// CreateChangeSet applies the given changes as one change set and returns one result per change,
+// in change order.
+func (helper *ManagementHelperClient) CreateChangeSet(changes ...*rest_model.ChangeSetChange) ([]*rest_model.ChangeSetResult, error) {
+	params := &managementChangeSet.CreateChangeSetParams{
+		ChangeSet: &rest_model.ChangeSetCreate{Changes: changes},
+	}
+
+	resp, err := helper.API.ChangeSet.CreateChangeSet(params, nil)
 
 	if err != nil {
 		return nil, rest_util.WrapErr(err)

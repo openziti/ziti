@@ -76,13 +76,14 @@ func newUpdateEdgeRouterCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().StringSliceVar(&options.configs, "config", nil, "Config ids or names to associate with this edge router")
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, false)
 
 	return cmd
 }
 
 // runUpdateEdgeRouter update a new edgeRouter on the Ziti Edge Controller
 func runUpdateEdgeRouter(o *updateEdgeRouterOptions) error {
-	id, err := api.MapEdgeNameToID("edge-routers", &o.Options, o.Args[0])
+	id, err := mapNameToID("edge-routers", &o.Options, o.Args[0])
 	if err != nil {
 		return err
 	}
@@ -135,7 +136,7 @@ func runUpdateEdgeRouter(o *updateEdgeRouterOptions) error {
 	}
 
 	if o.Cmd.Flags().Changed("config") {
-		configs, err := api.MapEdgeNamesToIDs("configs", &o.Options, false, o.configs...)
+		configs, err := mapNamesToIDs("configs", &o.Options, false, o.configs...)
 		if err != nil {
 			return err
 		}

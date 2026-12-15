@@ -31,6 +31,7 @@ import (
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/foundation/v2/stringz"
 	"github.com/openziti/ziti/v2/common/logcontext"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/fields"
@@ -59,6 +60,7 @@ func NewIdentityRouter() *IdentityRouter {
 }
 
 func (r *IdentityRouter) Register(ae *env.AppEnv) {
+	r.registerChangeSet(ae)
 
 	//identity crud
 	ae.ManagementApi.IdentityDeleteIdentityHandler = identity.DeleteIdentityHandlerFunc(func(params identity.DeleteIdentityParams, _ interface{}) middleware.Responder {
@@ -511,4 +513,60 @@ func (r *IdentityRouter) Disable(ae *env.AppEnv, rc *response.RequestContext, pa
 		rc.RespondWithError(err)
 		return
 	}
+}
+
+// registerChangeSet registers identities for change sets. The create and update functions make
+// the same non-admin checks as the routes; the apply-time admin precondition covers the rest.
+func (r *IdentityRouter) registerChangeSet(ae *env.AppEnv) {
+	entityType := changeset.EntityType{Name: "identity", Permission: "identity", Path: EntityNameIdentity}
+
+	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.IdentityCreate, res *changeset.Resolver) {
+		res.Id("authPolicyId", m.AuthPolicyID, "auth-policy")
+		changeset.ResolveMapKeys(res, "serviceHostingCosts", m.ServiceHostingCosts, "service")
+		changeset.ResolveMapKeys(res, "serviceHostingPrecedences", m.ServiceHostingPrecedences, "service")
+	}, func(actor changeset.Actor, m *rest_model.IdentityCreate) (string, error) {
+		if !actor.HasPermission(permissions.AdminPermission) {
+			if len(ValueOrDefault(m.Permissions)) > 0 {
+				return "", nonAdminNotAllowedError(errors.New("non-admins may not create users with permissions"))
+			}
+			if ValueOrDefault(m.IsAdmin) {
+				return "", nonAdminNotAllowedError(errors.New("non-admins may not create admin users"))
+			}
+		}
+
+		identityModel, enrollments := MapCreateIdentityToModel(m)
+		if err := ae.Managers.Identity.CreateWithEnrollments(identityModel, enrollments, actor.ChangeContext()); err != nil {
+			return "", err
+		}
+		return identityModel.Id, nil
+	})
+
+	ae.ChangeSetRegistry.RegisterUpdate(entityType, func(m *rest_model.IdentityUpdate, res *changeset.Resolver) {
+		res.Id("authPolicyId", m.AuthPolicyID, "auth-policy")
+		changeset.ResolveMapKeys(res, "serviceHostingCosts", m.ServiceHostingCosts, "service")
+		changeset.ResolveMapKeys(res, "serviceHostingPrecedences", m.ServiceHostingPrecedences, "service")
+	}, func(actor changeset.Actor, id string, m *rest_model.IdentityUpdate) error {
+		if !actor.HasPermission(permissions.AdminPermission) {
+			return nonAdminNotAllowedError(errors.New("non-admins may not use the PUT method, use PATCH instead"))
+		}
+		return ae.Managers.Identity.Update(MapUpdateIdentityToModel(id, m, getIdentityTypeId(ae, *m.Type)), nil, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterPatch(entityType, func(m *rest_model.IdentityPatch, res *changeset.Resolver) {
+		res.Id("authPolicyId", m.AuthPolicyID, "auth-policy")
+		changeset.ResolveMapKeys(res, "serviceHostingCosts", m.ServiceHostingCosts, "service")
+		changeset.ResolveMapKeys(res, "serviceHostingPrecedences", m.ServiceHostingPrecedences, "service")
+	}, func(actor changeset.Actor, id string, m *rest_model.IdentityPatch, updated fields.UpdatedFields) error {
+		updated = updated.FilterMaps(boltz.FieldTags, db.FieldIdentityAppData, db.FieldIdentityServiceHostingCosts, db.FieldIdentityServiceHostingPrecedences)
+		if !actor.HasPermission(permissions.AdminPermission) {
+			for _, field := range []string{db.FieldIdentityPermissions, db.FieldIdentityIsAdmin, db.FieldIdentityIsDefaultAdmin} {
+				if updated.IsUpdated(field) {
+					return nonAdminNotAllowedError(fmt.Errorf("non-admins may not modify the identity field '%s'", field))
+				}
+			}
+		}
+		return ae.Managers.Identity.Update(MapPatchIdentityToModel(id, m, getIdentityTypeId(ae, m.Type)), updated, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterDelete(entityType, ae.Managers.Identity)
 }

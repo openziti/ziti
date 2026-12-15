@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -41,6 +42,11 @@ type Options struct {
 	OutputJSONResponse bool
 	OutputCSV          bool
 	OptionsMap         map[string]any
+
+	// ChangeSet is the change set file a command adds its change to instead of sending it, if set.
+	ChangeSet string
+	// ChangeSetRef is the label a create declares in ChangeSet. One is generated when it's empty.
+	ChangeSetRef string
 }
 
 func (options *Options) OutputResponseJson() bool {
@@ -76,8 +82,44 @@ func (options *Options) AddCommonFlags(cmd *cobra.Command) {
 	addCommonFlag(cmd, "verbose")
 }
 
+// AddChangeSetFlags adds --change-set, which makes cmd add its change to a change set file instead of
+// sending it, and refuses an empty path. withRef also adds --ref, for commands that create.
+func (options *Options) AddChangeSetFlags(cmd *cobra.Command, withRef bool) {
+	cmd.Flags().Var(&changeSetPathValue{path: &options.ChangeSet}, "change-set", "Add the change to this change set file instead of sending it. Send the file with 'ziti edge create change-set'")
+	if withRef {
+		cmd.Flags().StringVar(&options.ChangeSetRef, "ref", "", "With --change-set, the label later changes in the file use for this entity. Generated from the type and name if not given")
+	}
+}
+
+// changeSetPathValue is the value of --change-set. An empty path would leave the command sending its
+// change to the controller, so it's refused when the flag is parsed.
+type changeSetPathValue struct {
+	path *string
+}
+
+func (self *changeSetPathValue) Set(value string) error {
+	if value == "" {
+		return errors.New("--change-set needs a file path")
+	}
+	*self.path = value
+	return nil
+}
+
+func (self *changeSetPathValue) String() string {
+	if self.path == nil {
+		return ""
+	}
+	return *self.path
+}
+
+func (self *changeSetPathValue) Type() string {
+	return "string"
+}
+
+// LogCreateResult reports a create. It reports nothing for a create added to a change set, whose
+// result is nil; adding it reported it.
 func (options *Options) LogCreateResult(entityType string, result *gabs.Container, err error) error {
-	if err != nil {
+	if err != nil || options.ChangeSet != "" {
 		return err
 	}
 

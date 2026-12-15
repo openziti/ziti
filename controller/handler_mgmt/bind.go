@@ -17,15 +17,36 @@
 package handler_mgmt
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/foundation/v2/concurrenz"
+	"github.com/openziti/metrics"
 	"github.com/openziti/ziti/v2/common/trace"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/network"
 	"github.com/openziti/ziti/v2/controller/xmgmt"
 )
+
+// OpenChangeSetsGauge is the gauge of change sets open over management channels: started and not
+// yet completed, aborted or discarded.
+const OpenChangeSetsGauge = "change_sets.open"
+
+// OpenChangeSets counts the change sets open over a controller's management channels and
+// publishes the count as the OpenChangeSetsGauge gauge. Every BindHandler of a controller shares
+// one.
+type OpenChangeSets struct {
+	count atomic.Int64
+}
+
+// NewOpenChangeSets returns a counter published as the OpenChangeSetsGauge gauge in registry. Call
+// it once per registry: a registry keeps the first gauge registered under a name.
+func NewOpenChangeSets(registry metrics.Registry) *OpenChangeSets {
+	result := &OpenChangeSets{}
+	registry.FuncGauge(OpenChangeSetsGauge, result.count.Load)
+	return result
+}
 
 // BindHandler binds the management channel handlers every connection shares. ForConnection adds a
 // connection's own handlers.
@@ -34,23 +55,28 @@ type BindHandler struct {
 	network             *network.Network
 	xmgmts              *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt]
 	callerCheckInterval time.Duration
+	openChangeSets      *OpenChangeSets
 }
 
 // NewBindHandler returns a BindHandler whose connections recheck their caller every
-// callerCheckInterval.
-func NewBindHandler(env *env.AppEnv, network *network.Network, xmgmts *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt], callerCheckInterval time.Duration) *BindHandler {
+// callerCheckInterval and whose change sets are counted on openChangeSets.
+func NewBindHandler(env *env.AppEnv, network *network.Network, xmgmts *concurrenz.CopyOnWriteSlice[xmgmt.Xmgmt], callerCheckInterval time.Duration, openChangeSets *OpenChangeSets) *BindHandler {
 	return &BindHandler{
 		env:                 env,
 		network:             network,
 		xmgmts:              xmgmts,
 		callerCheckInterval: callerCheckInterval,
+		openChangeSets:      openChangeSets,
 	}
 }
 
 // ForConnection returns the bind handler for one connection: the shared handlers, plus those that
-// keep the connection authorized as source's caller, closing it when the caller no longer is.
+// keep the connection authorized as source's caller, closing it when the caller no longer is, and
+// the change set handlers, which resolve their caller from source.
 func (bindHandler *BindHandler) ForConnection(source *CallerSource) channel.BindHandler {
-	return channel.BindHandlers(bindHandler, newCallerCheck(source, bindHandler.callerCheckInterval))
+	return channel.BindHandlers(bindHandler,
+		newCallerCheck(source, bindHandler.callerCheckInterval),
+		newChangeSetBindHandler(bindHandler, source))
 }
 
 func (bindHandler *BindHandler) BindChannel(binding channel.Binding) error {

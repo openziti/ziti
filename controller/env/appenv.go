@@ -57,6 +57,7 @@ import (
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/api"
 	"github.com/openziti/ziti/v2/controller/apierror"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/openziti/ziti/v2/controller/config"
 	"github.com/openziti/ziti/v2/controller/db"
@@ -95,6 +96,10 @@ const (
 type AppEnv struct {
 	Stores   *db.Stores
 	Managers *model.Managers
+
+	// ChangeSetRegistry holds the entity types and actions change sets accept; each entity router
+	// registers its own.
+	ChangeSetRegistry *changeset.Registry
 
 	Versions *ziti.Versions
 
@@ -371,6 +376,10 @@ func (ae *AppEnv) GetEventDispatcher() event.Dispatcher {
 // GetConfig returns the controller configuration.
 func (ae *AppEnv) GetConfig() *config.Config {
 	return ae.HostController.GetConfig()
+}
+
+func (ae *AppEnv) GetChangeSetConfig() command.ChangeSetConfig {
+	return ae.GetConfig().ChangeSets
 }
 
 // GetEnrollmentJwtSigner returns as Signer to use for enrollments based on the edge.api.address hostname
@@ -738,7 +747,8 @@ func NewAppEnv(host HostController) (*AppEnv, error) {
 	}
 
 	ae := &AppEnv{
-		Stores: stores,
+		Stores:            stores,
+		ChangeSetRegistry: changeset.NewRegistry(),
 		Versions: &ziti.Versions{
 			Api:           "1.0.0",
 			EnrollmentApi: "1.0.0",
@@ -881,17 +891,32 @@ func (ae *AppEnv) GetControllerPublicKey(kid string) crypto.PublicKey {
 	return signers[kid]
 }
 
+// changeSetPath is the last segment of the change set endpoint, the one route whose body limit
+// is configured rather than the global cap.
+const changeSetPath = "/change-sets"
+
+// requestBodyLimit returns the most body bytes r may carry: the configured change set limit for
+// a change set submission, api.MaxRequestBodySize for every other request.
+func (ae *AppEnv) requestBodyLimit(r *http.Request) int64 {
+	if r.Method == http.MethodPost && strings.HasSuffix(strings.TrimSuffix(r.URL.Path, "/"), changeSetPath) {
+		return ae.GetChangeSetConfig().MaxBodySize
+	}
+	return api.MaxRequestBodySize
+}
+
 // CreateRequestContext creates a new request context for handling HTTP requests. The request body
-// is buffered into memory before any authentication check, so bodies larger than
-// api.MaxRequestBodySize are rejected with a 413 ApiError instead of being buffered.
+// is buffered into memory before any authentication check, so bodies larger than the route's
+// limit, see requestBodyLimit, are rejected with a 413 ApiError instead of being buffered. A
+// declared Content-Length over the limit is rejected before the body is read at all.
 func (ae *AppEnv) CreateRequestContext(rw http.ResponseWriter, r *http.Request) (*response.RequestContext, error) {
 	rid := eid.New()
 
-	if r.ContentLength > api.MaxRequestBodySize {
+	bodyLimit := ae.requestBodyLimit(r)
+	if r.ContentLength > bodyLimit {
 		return nil, apierror.NewRequestEntityTooLarge()
 	}
 
-	r.Body = http.MaxBytesReader(rw, r.Body, api.MaxRequestBodySize)
+	r.Body = http.MaxBytesReader(rw, r.Body, bodyLimit)
 	body, err := io.ReadAll(r.Body)
 
 	if err != nil {

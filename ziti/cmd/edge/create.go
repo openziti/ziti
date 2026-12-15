@@ -17,6 +17,7 @@
 package edge
 
 import (
+	"errors"
 	"io"
 
 	"github.com/Jeffail/gabs"
@@ -57,6 +58,7 @@ func AddCreateCommandsConsolidated(cmd *cobra.Command, out io.Writer, errOut io.
 func addCreateCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writer, includeTerminator bool) {
 	cmd.AddCommand(newCreateAuthenticatorCmd(out, errOut))
 	cmd.AddCommand(newCreateCaCmd(out, errOut))
+	cmd.AddCommand(newCreateChangeSetCmd(out, errOut))
 	cmd.AddCommand(newCreateConfigCmd(out, errOut))
 	cmd.AddCommand(newCreateConfigTypeCmd(out, errOut))
 	cmd.AddCommand(NewCreateEdgeRouterCmd(out, errOut))
@@ -76,7 +78,18 @@ func addCreateCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	cmd.AddCommand(newCreateRevocationCmd(out, errOut))
 }
 
-// CreateEntityOfType create an entity of the given type on the Ziti Controller
+// CreateEntityOfType creates an entity of the given type on the Ziti Controller. With
+// options.ChangeSet set, it adds the create to that change set file instead and returns a nil result.
 func CreateEntityOfType(entityType string, body string, options *api.Options) (*gabs.Container, error) {
+	changeSet, err := changeSetOf(options)
+	if err != nil {
+		return nil, err
+	}
+	if changeSet != nil {
+		return nil, changeSet.addCreate(options, entityType, body)
+	}
+	if options.ChangeSetRef != "" {
+		return nil, errors.New("--ref applies only with --change-set")
+	}
 	return util.ControllerCreate("edge", entityType, body, options.Out, options.OutputJSONRequest, options.OutputJSONResponse, options.Timeout, options.Verbose)
 }

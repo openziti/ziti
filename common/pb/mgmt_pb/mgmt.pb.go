@@ -87,7 +87,15 @@ const (
 	ContentType_ValidateStaleLinksRequestType                  ContentType = 10125
 	ContentType_ValidateStaleLinksResponseType                 ContentType = 10126
 	ContentType_ValidateStaleLinksResultType                   ContentType = 10127
-	// Connection authorization. 10128-10134 are reserved for change sets.
+	// Change sets
+	ContentType_StartChangeSetRequestType     ContentType = 10128
+	ContentType_StartChangeSetResponseType    ContentType = 10129
+	ContentType_ChangeSetChangeType           ContentType = 10130
+	ContentType_ChangeSetAbortedType          ContentType = 10131
+	ContentType_CompleteChangeSetRequestType  ContentType = 10132
+	ContentType_CompleteChangeSetResponseType ContentType = 10133
+	ContentType_AbortChangeSetRequestType     ContentType = 10134
+	// Connection authorization
 	ContentType_UpdateTokenRequestType  ContentType = 10135
 	ContentType_UpdateTokenResponseType ContentType = 10136
 )
@@ -150,6 +158,13 @@ var (
 		10125: "ValidateStaleLinksRequestType",
 		10126: "ValidateStaleLinksResponseType",
 		10127: "ValidateStaleLinksResultType",
+		10128: "StartChangeSetRequestType",
+		10129: "StartChangeSetResponseType",
+		10130: "ChangeSetChangeType",
+		10131: "ChangeSetAbortedType",
+		10132: "CompleteChangeSetRequestType",
+		10133: "CompleteChangeSetResponseType",
+		10134: "AbortChangeSetRequestType",
 		10135: "UpdateTokenRequestType",
 		10136: "UpdateTokenResponseType",
 	}
@@ -209,6 +224,13 @@ var (
 		"ValidateStaleLinksRequestType":                  10125,
 		"ValidateStaleLinksResponseType":                 10126,
 		"ValidateStaleLinksResultType":                   10127,
+		"StartChangeSetRequestType":                      10128,
+		"StartChangeSetResponseType":                     10129,
+		"ChangeSetChangeType":                            10130,
+		"ChangeSetAbortedType":                           10131,
+		"CompleteChangeSetRequestType":                   10132,
+		"CompleteChangeSetResponseType":                  10133,
+		"AbortChangeSetRequestType":                      10134,
 		"UpdateTokenRequestType":                         10135,
 		"UpdateTokenResponseType":                        10136,
 	}
@@ -3487,6 +3509,444 @@ func (x *ControllerDialerDetails) GetErrors() []string {
 	return nil
 }
 
+// StartChangeSetRequest opens a change set on the connection it is sent on. A connection holds one
+// open change set at a time.
+type StartChangeSetRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// optional, the trace id recorded in the change set's change context
+	TraceId       string `protobuf:"bytes,1,opt,name=traceId,proto3" json:"traceId,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartChangeSetRequest) Reset() {
+	*x = StartChangeSetRequest{}
+	mi := &file_mgmt_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartChangeSetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartChangeSetRequest) ProtoMessage() {}
+
+func (x *StartChangeSetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartChangeSetRequest.ProtoReflect.Descriptor instead.
+func (*StartChangeSetRequest) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *StartChangeSetRequest) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
+// StartChangeSetResponse answers a StartChangeSetRequest with the id the client puts on every
+// later message of the change set, or with the error that refused it.
+type StartChangeSetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	ChangeSetId   string                 `protobuf:"bytes,2,opt,name=changeSetId,proto3" json:"changeSetId,omitempty"`
+	Error         []byte                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartChangeSetResponse) Reset() {
+	*x = StartChangeSetResponse{}
+	mi := &file_mgmt_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartChangeSetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartChangeSetResponse) ProtoMessage() {}
+
+func (x *StartChangeSetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartChangeSetResponse.ProtoReflect.Descriptor instead.
+func (*StartChangeSetResponse) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *StartChangeSetResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *StartChangeSetResponse) GetChangeSetId() string {
+	if x != nil {
+		return x.ChangeSetId
+	}
+	return ""
+}
+
+func (x *StartChangeSetResponse) GetError() []byte {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+// ChangeSetChange carries one change of an open change set. It gets no reply: the server collects
+// changes in the order they arrive and reports a failing one with a ChangeSetAborted. A change
+// naming a change set that is not open on the connection is dropped.
+type ChangeSetChange struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSetId string                 `protobuf:"bytes,1,opt,name=changeSetId,proto3" json:"changeSetId,omitempty"`
+	// one change, as the JSON element the HTTP change set endpoint accepts in its changes list
+	Change        []byte `protobuf:"bytes,2,opt,name=change,proto3" json:"change,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeSetChange) Reset() {
+	*x = ChangeSetChange{}
+	mi := &file_mgmt_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeSetChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeSetChange) ProtoMessage() {}
+
+func (x *ChangeSetChange) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeSetChange.ProtoReflect.Descriptor instead.
+func (*ChangeSetChange) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ChangeSetChange) GetChangeSetId() string {
+	if x != nil {
+		return x.ChangeSetId
+	}
+	return ""
+}
+
+func (x *ChangeSetChange) GetChange() []byte {
+	if x != nil {
+		return x.Change
+	}
+	return nil
+}
+
+// ChangeSetAborted is sent by the server, unsolicited, when it aborts a change set: a change
+// failed, a limit was exceeded or no message arrived within the idle timeout. Nothing was applied,
+// and the client stops sending changes for it.
+type ChangeSetAborted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSetId   string                 `protobuf:"bytes,1,opt,name=changeSetId,proto3" json:"changeSetId,omitempty"`
+	Error         []byte                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeSetAborted) Reset() {
+	*x = ChangeSetAborted{}
+	mi := &file_mgmt_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeSetAborted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeSetAborted) ProtoMessage() {}
+
+func (x *ChangeSetAborted) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeSetAborted.ProtoReflect.Descriptor instead.
+func (*ChangeSetAborted) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ChangeSetAborted) GetChangeSetId() string {
+	if x != nil {
+		return x.ChangeSetId
+	}
+	return ""
+}
+
+func (x *ChangeSetAborted) GetError() []byte {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+// CompleteChangeSetRequest ends a change set and asks the server to apply its changes as one unit.
+type CompleteChangeSetRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSetId string                 `protobuf:"bytes,1,opt,name=changeSetId,proto3" json:"changeSetId,omitempty"`
+	// the number of ChangeSetChange messages sent for this change set
+	ChangeCount   uint32 `protobuf:"varint,2,opt,name=changeCount,proto3" json:"changeCount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteChangeSetRequest) Reset() {
+	*x = CompleteChangeSetRequest{}
+	mi := &file_mgmt_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteChangeSetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteChangeSetRequest) ProtoMessage() {}
+
+func (x *CompleteChangeSetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteChangeSetRequest.ProtoReflect.Descriptor instead.
+func (*CompleteChangeSetRequest) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *CompleteChangeSetRequest) GetChangeSetId() string {
+	if x != nil {
+		return x.ChangeSetId
+	}
+	return ""
+}
+
+func (x *CompleteChangeSetRequest) GetChangeCount() uint32 {
+	if x != nil {
+		return x.ChangeCount
+	}
+	return 0
+}
+
+// CompleteChangeSetResponse answers a CompleteChangeSetRequest with one result per change, in
+// change order, when the change set was applied, or with the error that ended it. A failing
+// change, an exceeded limit or a change count that does not match means nothing was applied. A
+// timeout waiting for the apply does not: the change set may commit after the reply.
+type CompleteChangeSetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Error         []byte                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	Results       []*ChangeSetResult     `protobuf:"bytes,3,rep,name=results,proto3" json:"results,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteChangeSetResponse) Reset() {
+	*x = CompleteChangeSetResponse{}
+	mi := &file_mgmt_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteChangeSetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteChangeSetResponse) ProtoMessage() {}
+
+func (x *CompleteChangeSetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteChangeSetResponse.ProtoReflect.Descriptor instead.
+func (*CompleteChangeSetResponse) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *CompleteChangeSetResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *CompleteChangeSetResponse) GetError() []byte {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+func (x *CompleteChangeSetResponse) GetResults() []*ChangeSetResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
+// ChangeSetResult is the outcome of one applied change.
+type ChangeSetResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// the id of the entity the change created or targeted
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// the label the change declared, if any
+	ReferenceId   string `protobuf:"bytes,2,opt,name=referenceId,proto3" json:"referenceId,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeSetResult) Reset() {
+	*x = ChangeSetResult{}
+	mi := &file_mgmt_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeSetResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeSetResult) ProtoMessage() {}
+
+func (x *ChangeSetResult) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeSetResult.ProtoReflect.Descriptor instead.
+func (*ChangeSetResult) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *ChangeSetResult) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ChangeSetResult) GetReferenceId() string {
+	if x != nil {
+		return x.ReferenceId
+	}
+	return ""
+}
+
+// AbortChangeSetRequest discards an open change set. It gets no reply.
+type AbortChangeSetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSetId   string                 `protobuf:"bytes,1,opt,name=changeSetId,proto3" json:"changeSetId,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbortChangeSetRequest) Reset() {
+	*x = AbortChangeSetRequest{}
+	mi := &file_mgmt_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbortChangeSetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbortChangeSetRequest) ProtoMessage() {}
+
+func (x *AbortChangeSetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mgmt_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbortChangeSetRequest.ProtoReflect.Descriptor instead.
+func (*AbortChangeSetRequest) Descriptor() ([]byte, []int) {
+	return file_mgmt_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *AbortChangeSetRequest) GetChangeSetId() string {
+	if x != nil {
+		return x.ChangeSetId
+	}
+	return ""
+}
+
 // UpdateTokenRequest replaces the bearer tokens an OIDC authenticated management channel connection
 // is authorized with, as an HTTP request would carry them in its Authorization headers. The access
 // token must belong to the same identity and API session as the connection's. The connection closes
@@ -3502,7 +3962,7 @@ type UpdateTokenRequest struct {
 
 func (x *UpdateTokenRequest) Reset() {
 	*x = UpdateTokenRequest{}
-	mi := &file_mgmt_proto_msgTypes[43]
+	mi := &file_mgmt_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3514,7 +3974,7 @@ func (x *UpdateTokenRequest) String() string {
 func (*UpdateTokenRequest) ProtoMessage() {}
 
 func (x *UpdateTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[43]
+	mi := &file_mgmt_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3527,7 +3987,7 @@ func (x *UpdateTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTokenRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTokenRequest) Descriptor() ([]byte, []int) {
-	return file_mgmt_proto_rawDescGZIP(), []int{43}
+	return file_mgmt_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *UpdateTokenRequest) GetTokens() []string {
@@ -3547,7 +4007,7 @@ type UpdateTokenResponse struct {
 
 func (x *UpdateTokenResponse) Reset() {
 	*x = UpdateTokenResponse{}
-	mi := &file_mgmt_proto_msgTypes[44]
+	mi := &file_mgmt_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3559,7 +4019,7 @@ func (x *UpdateTokenResponse) String() string {
 func (*UpdateTokenResponse) ProtoMessage() {}
 
 func (x *UpdateTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[44]
+	mi := &file_mgmt_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3572,7 +4032,7 @@ func (x *UpdateTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTokenResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTokenResponse) Descriptor() ([]byte, []int) {
-	return file_mgmt_proto_rawDescGZIP(), []int{44}
+	return file_mgmt_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *UpdateTokenResponse) GetSuccess() bool {
@@ -3599,7 +4059,7 @@ type StreamMetricsRequest_MetricMatcher struct {
 
 func (x *StreamMetricsRequest_MetricMatcher) Reset() {
 	*x = StreamMetricsRequest_MetricMatcher{}
-	mi := &file_mgmt_proto_msgTypes[45]
+	mi := &file_mgmt_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3611,7 +4071,7 @@ func (x *StreamMetricsRequest_MetricMatcher) String() string {
 func (*StreamMetricsRequest_MetricMatcher) ProtoMessage() {}
 
 func (x *StreamMetricsRequest_MetricMatcher) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[45]
+	mi := &file_mgmt_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3653,7 +4113,7 @@ type StreamMetricsEvent_IntervalMetric struct {
 
 func (x *StreamMetricsEvent_IntervalMetric) Reset() {
 	*x = StreamMetricsEvent_IntervalMetric{}
-	mi := &file_mgmt_proto_msgTypes[49]
+	mi := &file_mgmt_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3665,7 +4125,7 @@ func (x *StreamMetricsEvent_IntervalMetric) String() string {
 func (*StreamMetricsEvent_IntervalMetric) ProtoMessage() {}
 
 func (x *StreamMetricsEvent_IntervalMetric) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[49]
+	mi := &file_mgmt_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3720,7 +4180,7 @@ type InspectResponse_InspectValue struct {
 
 func (x *InspectResponse_InspectValue) Reset() {
 	*x = InspectResponse_InspectValue{}
-	mi := &file_mgmt_proto_msgTypes[52]
+	mi := &file_mgmt_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3732,7 +4192,7 @@ func (x *InspectResponse_InspectValue) String() string {
 func (*InspectResponse_InspectValue) ProtoMessage() {}
 
 func (x *InspectResponse_InspectValue) ProtoReflect() protoreflect.Message {
-	mi := &file_mgmt_proto_msgTypes[52]
+	mi := &file_mgmt_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4041,12 +4501,36 @@ const file_mgmt_proto_rawDesc = "" +
 	"\vcomponentId\x18\x01 \x01(\tR\vcomponentId\x12$\n" +
 	"\rcomponentName\x18\x02 \x01(\tR\rcomponentName\x12(\n" +
 	"\x0fvalidateSuccess\x18\x03 \x01(\bR\x0fvalidateSuccess\x12\x16\n" +
-	"\x06errors\x18\x04 \x03(\tR\x06errors\",\n" +
+	"\x06errors\x18\x04 \x03(\tR\x06errors\"1\n" +
+	"\x15StartChangeSetRequest\x12\x18\n" +
+	"\atraceId\x18\x01 \x01(\tR\atraceId\"j\n" +
+	"\x16StartChangeSetResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12 \n" +
+	"\vchangeSetId\x18\x02 \x01(\tR\vchangeSetId\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\fR\x05error\"K\n" +
+	"\x0fChangeSetChange\x12 \n" +
+	"\vchangeSetId\x18\x01 \x01(\tR\vchangeSetId\x12\x16\n" +
+	"\x06change\x18\x02 \x01(\fR\x06change\"J\n" +
+	"\x10ChangeSetAborted\x12 \n" +
+	"\vchangeSetId\x18\x01 \x01(\tR\vchangeSetId\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\fR\x05error\"^\n" +
+	"\x18CompleteChangeSetRequest\x12 \n" +
+	"\vchangeSetId\x18\x01 \x01(\tR\vchangeSetId\x12 \n" +
+	"\vchangeCount\x18\x02 \x01(\rR\vchangeCount\"\x84\x01\n" +
+	"\x19CompleteChangeSetResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\fR\x05error\x127\n" +
+	"\aresults\x18\x03 \x03(\v2\x1d.ziti.mgmt_pb.ChangeSetResultR\aresults\"C\n" +
+	"\x0fChangeSetResult\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12 \n" +
+	"\vreferenceId\x18\x02 \x01(\tR\vreferenceId\"9\n" +
+	"\x15AbortChangeSetRequest\x12 \n" +
+	"\vchangeSetId\x18\x01 \x01(\tR\vchangeSetId\",\n" +
 	"\x12UpdateTokenRequest\x12\x16\n" +
 	"\x06tokens\x18\x01 \x03(\tR\x06tokens\"I\n" +
 	"\x13UpdateTokenResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage*\x9c\x10\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage*\xf9\x11\n" +
 	"\vContentType\x12\b\n" +
 	"\x04Zero\x10\x00\x12\x1c\n" +
 	"\x17StreamEventsRequestType\x10\xb8N\x12\x1a\n" +
@@ -4102,7 +4586,14 @@ const file_mgmt_proto_rawDesc = "" +
 	"#ValidateControllerDialersResultType\x10\x8cO\x12\"\n" +
 	"\x1dValidateStaleLinksRequestType\x10\x8dO\x12#\n" +
 	"\x1eValidateStaleLinksResponseType\x10\x8eO\x12!\n" +
-	"\x1cValidateStaleLinksResultType\x10\x8fO\x12\x1b\n" +
+	"\x1cValidateStaleLinksResultType\x10\x8fO\x12\x1e\n" +
+	"\x19StartChangeSetRequestType\x10\x90O\x12\x1f\n" +
+	"\x1aStartChangeSetResponseType\x10\x91O\x12\x18\n" +
+	"\x13ChangeSetChangeType\x10\x92O\x12\x19\n" +
+	"\x14ChangeSetAbortedType\x10\x93O\x12!\n" +
+	"\x1cCompleteChangeSetRequestType\x10\x94O\x12\"\n" +
+	"\x1dCompleteChangeSetResponseType\x10\x95O\x12\x1e\n" +
+	"\x19AbortChangeSetRequestType\x10\x96O\x12\x1b\n" +
 	"\x16UpdateTokenRequestType\x10\x97O\x12\x1c\n" +
 	"\x17UpdateTokenResponseType\x10\x98O*S\n" +
 	"\x06Header\x12\x0e\n" +
@@ -4153,7 +4644,7 @@ func file_mgmt_proto_rawDescGZIP() []byte {
 }
 
 var file_mgmt_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_mgmt_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_mgmt_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
 var file_mgmt_proto_goTypes = []any{
 	(ContentType)(0),                                   // 0: ziti.mgmt_pb.ContentType
 	(Header)(0),                                        // 1: ziti.mgmt_pb.Header
@@ -4206,32 +4697,40 @@ var file_mgmt_proto_goTypes = []any{
 	(*ValidateControllerDialersRequest)(nil),           // 48: ziti.mgmt_pb.ValidateControllerDialersRequest
 	(*ValidateControllerDialersResponse)(nil),          // 49: ziti.mgmt_pb.ValidateControllerDialersResponse
 	(*ControllerDialerDetails)(nil),                    // 50: ziti.mgmt_pb.ControllerDialerDetails
-	(*UpdateTokenRequest)(nil),                         // 51: ziti.mgmt_pb.UpdateTokenRequest
-	(*UpdateTokenResponse)(nil),                        // 52: ziti.mgmt_pb.UpdateTokenResponse
-	(*StreamMetricsRequest_MetricMatcher)(nil),         // 53: ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
-	nil, // 54: ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
-	nil, // 55: ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
-	nil, // 56: ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
-	(*StreamMetricsEvent_IntervalMetric)(nil), // 57: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
-	nil,                                  // 58: ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
-	nil,                                  // 59: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
-	(*InspectResponse_InspectValue)(nil), // 60: ziti.mgmt_pb.InspectResponse.InspectValue
-	nil,                                  // 61: ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
-	nil,                                  // 62: ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
-	(*timestamppb.Timestamp)(nil),        // 63: google.protobuf.Timestamp
+	(*StartChangeSetRequest)(nil),                      // 51: ziti.mgmt_pb.StartChangeSetRequest
+	(*StartChangeSetResponse)(nil),                     // 52: ziti.mgmt_pb.StartChangeSetResponse
+	(*ChangeSetChange)(nil),                            // 53: ziti.mgmt_pb.ChangeSetChange
+	(*ChangeSetAborted)(nil),                           // 54: ziti.mgmt_pb.ChangeSetAborted
+	(*CompleteChangeSetRequest)(nil),                   // 55: ziti.mgmt_pb.CompleteChangeSetRequest
+	(*CompleteChangeSetResponse)(nil),                  // 56: ziti.mgmt_pb.CompleteChangeSetResponse
+	(*ChangeSetResult)(nil),                            // 57: ziti.mgmt_pb.ChangeSetResult
+	(*AbortChangeSetRequest)(nil),                      // 58: ziti.mgmt_pb.AbortChangeSetRequest
+	(*UpdateTokenRequest)(nil),                         // 59: ziti.mgmt_pb.UpdateTokenRequest
+	(*UpdateTokenResponse)(nil),                        // 60: ziti.mgmt_pb.UpdateTokenResponse
+	(*StreamMetricsRequest_MetricMatcher)(nil),         // 61: ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
+	nil, // 62: ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
+	nil, // 63: ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
+	nil, // 64: ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
+	(*StreamMetricsEvent_IntervalMetric)(nil), // 65: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
+	nil,                                  // 66: ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
+	nil,                                  // 67: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
+	(*InspectResponse_InspectValue)(nil), // 68: ziti.mgmt_pb.InspectResponse.InspectValue
+	nil,                                  // 69: ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
+	nil,                                  // 70: ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
+	(*timestamppb.Timestamp)(nil),        // 71: google.protobuf.Timestamp
 }
 var file_mgmt_proto_depIdxs = []int32{
-	53, // 0: ziti.mgmt_pb.StreamMetricsRequest.matchers:type_name -> ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
-	63, // 1: ziti.mgmt_pb.StreamMetricsEvent.timestamp:type_name -> google.protobuf.Timestamp
-	54, // 2: ziti.mgmt_pb.StreamMetricsEvent.tags:type_name -> ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
-	55, // 3: ziti.mgmt_pb.StreamMetricsEvent.intMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
-	56, // 4: ziti.mgmt_pb.StreamMetricsEvent.floatMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
-	57, // 5: ziti.mgmt_pb.StreamMetricsEvent.intervalMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
-	58, // 6: ziti.mgmt_pb.StreamMetricsEvent.metricGroup:type_name -> ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
+	61, // 0: ziti.mgmt_pb.StreamMetricsRequest.matchers:type_name -> ziti.mgmt_pb.StreamMetricsRequest.MetricMatcher
+	71, // 1: ziti.mgmt_pb.StreamMetricsEvent.timestamp:type_name -> google.protobuf.Timestamp
+	62, // 2: ziti.mgmt_pb.StreamMetricsEvent.tags:type_name -> ziti.mgmt_pb.StreamMetricsEvent.TagsEntry
+	63, // 3: ziti.mgmt_pb.StreamMetricsEvent.intMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntMetricsEntry
+	64, // 4: ziti.mgmt_pb.StreamMetricsEvent.floatMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.FloatMetricsEntry
+	65, // 5: ziti.mgmt_pb.StreamMetricsEvent.intervalMetrics:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric
+	66, // 6: ziti.mgmt_pb.StreamMetricsEvent.metricGroup:type_name -> ziti.mgmt_pb.StreamMetricsEvent.MetricGroupEntry
 	2,  // 7: ziti.mgmt_pb.StreamCircuitsEvent.eventType:type_name -> ziti.mgmt_pb.StreamCircuitEventType
 	10, // 8: ziti.mgmt_pb.StreamCircuitsEvent.path:type_name -> ziti.mgmt_pb.Path
 	3,  // 9: ziti.mgmt_pb.StreamTracesRequest.filterType:type_name -> ziti.mgmt_pb.TraceFilterType
-	60, // 10: ziti.mgmt_pb.InspectResponse.values:type_name -> ziti.mgmt_pb.InspectResponse.InspectValue
+	68, // 10: ziti.mgmt_pb.InspectResponse.values:type_name -> ziti.mgmt_pb.InspectResponse.InspectValue
 	16, // 11: ziti.mgmt_pb.RaftMemberListResponse.members:type_name -> ziti.mgmt_pb.RaftMember
 	4,  // 12: ziti.mgmt_pb.TerminatorDetail.state:type_name -> ziti.mgmt_pb.TerminatorState
 	25, // 13: ziti.mgmt_pb.RouterLinkDetails.linkDetails:type_name -> ziti.mgmt_pb.RouterLinkDetail
@@ -4244,17 +4743,18 @@ var file_mgmt_proto_depIdxs = []int32{
 	4,  // 20: ziti.mgmt_pb.RouterSdkTerminatorDetail.ctrlState:type_name -> ziti.mgmt_pb.TerminatorState
 	36, // 21: ziti.mgmt_pb.RouterErtTerminatorsDetails.details:type_name -> ziti.mgmt_pb.RouterErtTerminatorDetail
 	4,  // 22: ziti.mgmt_pb.RouterErtTerminatorDetail.ctrlState:type_name -> ziti.mgmt_pb.TerminatorState
-	61, // 23: ziti.mgmt_pb.RouterCircuitDetails.details:type_name -> ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
-	62, // 24: ziti.mgmt_pb.RouterCircuitDetail.destinations:type_name -> ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
-	63, // 25: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalStartUTC:type_name -> google.protobuf.Timestamp
-	63, // 26: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalEndUTC:type_name -> google.protobuf.Timestamp
-	59, // 27: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.values:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
-	47, // 28: ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry.value:type_name -> ziti.mgmt_pb.RouterCircuitDetail
-	29, // [29:29] is the sub-list for method output_type
-	29, // [29:29] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	69, // 23: ziti.mgmt_pb.RouterCircuitDetails.details:type_name -> ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry
+	70, // 24: ziti.mgmt_pb.RouterCircuitDetail.destinations:type_name -> ziti.mgmt_pb.RouterCircuitDetail.DestinationsEntry
+	57, // 25: ziti.mgmt_pb.CompleteChangeSetResponse.results:type_name -> ziti.mgmt_pb.ChangeSetResult
+	71, // 26: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalStartUTC:type_name -> google.protobuf.Timestamp
+	71, // 27: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.intervalEndUTC:type_name -> google.protobuf.Timestamp
+	67, // 28: ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.values:type_name -> ziti.mgmt_pb.StreamMetricsEvent.IntervalMetric.ValuesEntry
+	47, // 29: ziti.mgmt_pb.RouterCircuitDetails.DetailsEntry.value:type_name -> ziti.mgmt_pb.RouterCircuitDetail
+	30, // [30:30] is the sub-list for method output_type
+	30, // [30:30] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_mgmt_proto_init() }
@@ -4269,7 +4769,7 @@ func file_mgmt_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mgmt_proto_rawDesc), len(file_mgmt_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   55,
+			NumMessages:   63,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

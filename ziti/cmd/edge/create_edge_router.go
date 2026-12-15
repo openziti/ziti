@@ -17,6 +17,7 @@
 package edge
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -71,12 +72,17 @@ func NewCreateEdgeRouterCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().StringSliceVar(&options.configs, "config", nil, "Config ids or names to associate with this edge router")
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, true)
 
 	return cmd
 }
 
 // runCreateEdgeRouter implements the command to create a gateway on the edge controller
 func runCreateEdgeRouter(o *createEdgeRouterOptions) error {
+	if o.ChangeSet != "" && o.jwtOutputFile != "" {
+		return errors.New("--jwt-output-file can't be used with --change-set: the enrollment JWT doesn't exist until the change set is applied")
+	}
+
 	entityData := gabs.New()
 	api.SetJSONValue(entityData, o.Args[0], "name")
 	api.SetJSONValue(entityData, o.isTunnelerEnabled, "isTunnelerEnabled")
@@ -89,7 +95,7 @@ func runCreateEdgeRouter(o *createEdgeRouterOptions) error {
 		api.SetJSONValue(entityData, api.ParseCtrlChanListeners(o.bootstrapCtrlChanListeners), "ctrlChanListeners")
 	}
 	if len(o.configs) > 0 {
-		configs, err := api.MapEdgeNamesToIDs("configs", &o.Options, false, o.configs...)
+		configs, err := mapNamesToIDs("configs", &o.Options, false, o.configs...)
 		if err != nil {
 			return err
 		}

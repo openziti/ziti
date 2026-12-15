@@ -28,12 +28,13 @@ import (
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/metrics"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/fields"
 	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/controller/models"
 	"github.com/openziti/ziti/v2/controller/permissions"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/response"
@@ -57,6 +58,7 @@ func NewServiceRouter() *ServiceRouter {
 
 func (r *ServiceRouter) Register(ae *env.AppEnv) {
 	r.listTimer = ae.GetHostController().GetNetwork().GetMetricsRegistry().Timer("services.list")
+	r.registerChangeSet(ae)
 
 	//Client
 	ae.ClientApi.ServiceListServicesHandler = clientService.ListServicesHandlerFunc(func(params clientService.ListServicesParams, _ interface{}) middleware.Responder {
@@ -489,4 +491,32 @@ func getServiceEdgeRouters(ae *env.AppEnv, rc *response.RequestContext, serviceI
 	}
 
 	return edgeRouters, nil
+}
+
+func (r *ServiceRouter) registerChangeSet(ae *env.AppEnv) {
+	entityType := changeset.EntityType{Name: "service", Permission: "service", Path: EntityNameService}
+
+	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ServiceCreate, res *changeset.Resolver) {
+		res.Ids("configs", m.Configs, "config")
+	}, func(actor changeset.Actor, m *rest_model.ServiceCreate) (string, error) {
+		entity := MapCreateServiceToModel(m)
+		if err := ae.Managers.EdgeService.Create(entity, actor.ChangeContext()); err != nil {
+			return "", err
+		}
+		return entity.Id, nil
+	})
+
+	ae.ChangeSetRegistry.RegisterUpdate(entityType, func(m *rest_model.ServiceUpdate, res *changeset.Resolver) {
+		res.Ids("configs", m.Configs, "config")
+	}, func(actor changeset.Actor, id string, m *rest_model.ServiceUpdate) error {
+		return ae.Managers.EdgeService.Update(MapUpdateServiceToModel(id, m), nil, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterPatch(entityType, func(m *rest_model.ServicePatch, res *changeset.Resolver) {
+		res.Ids("configs", m.Configs, "config")
+	}, func(actor changeset.Actor, id string, m *rest_model.ServicePatch, updated fields.UpdatedFields) error {
+		return ae.Managers.EdgeService.Update(MapPatchServiceToModel(id, m), updated.FilterMaps("tags").MapField("maxIdleTimeMillis", "maxIdleTime"), actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterDelete(entityType, ae.Managers.EdgeService)
 }

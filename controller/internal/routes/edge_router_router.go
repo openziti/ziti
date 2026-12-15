@@ -24,6 +24,7 @@ import (
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/controller/apierror"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/fields"
@@ -51,6 +52,7 @@ func NewEdgeRouterRouter() *EdgeRouterRouter {
 }
 
 func (r *EdgeRouterRouter) Register(ae *env.AppEnv) {
+	r.registerChangeSet(ae)
 	//CRUD
 	ae.ManagementApi.EdgeRouterDeleteEdgeRouterHandler = edge_router.DeleteEdgeRouterHandlerFunc(func(params edge_router.DeleteEdgeRouterParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "router", permissions.Delete)
@@ -240,4 +242,35 @@ func enumeratedRouterCapabilities() []rest_model.RouterCapabilities {
 		result = append(result, routerCapabilityBitNames[bit])
 	}
 	return result
+}
+
+// registerChangeSet registers edge routers for change sets under the name edge-router, checked
+// against the router permission the routes use.
+func (r *EdgeRouterRouter) registerChangeSet(ae *env.AppEnv) {
+	entityType := changeset.EntityType{Name: "edge-router", Permission: "router", Path: EntityNameEdgeRouter}
+
+	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.EdgeRouterCreate, res *changeset.Resolver) {
+		res.Ids("configs", m.Configs, "config")
+	}, func(actor changeset.Actor, m *rest_model.EdgeRouterCreate) (string, error) {
+		entity := MapCreateEdgeRouterToModel(m)
+		if err := ae.Managers.EdgeRouter.Create(entity, actor.ChangeContext()); err != nil {
+			return "", err
+		}
+		return entity.Id, nil
+	})
+
+	ae.ChangeSetRegistry.RegisterUpdate(entityType, func(m *rest_model.EdgeRouterUpdate, res *changeset.Resolver) {
+		res.Ids("configs", m.Configs, "config")
+	}, func(actor changeset.Actor, id string, m *rest_model.EdgeRouterUpdate) error {
+		return ae.Managers.EdgeRouter.Update(MapUpdateEdgeRouterToModel(id, m), false, nil, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterPatch(entityType, func(m *rest_model.EdgeRouterPatch, res *changeset.Resolver) {
+		res.Ids("configs", m.Configs, "config")
+	}, func(actor changeset.Actor, id string, m *rest_model.EdgeRouterPatch, updated fields.UpdatedFields) error {
+		fieldChecker := updated.FilterMaps(boltz.FieldTags, db.FieldEdgeRouterAppData, db.FieldRouterCtrlChanListeners)
+		return ae.Managers.EdgeRouter.Update(MapPatchEdgeRouterToModel(id, m), false, fieldChecker, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterDelete(entityType, ae.Managers.EdgeRouter)
 }

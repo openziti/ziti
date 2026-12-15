@@ -25,11 +25,17 @@ import (
 
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/controller/api"
+	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/controller/permissions"
 	"github.com/openziti/ziti/v2/controller/response"
 )
+
+// messageAllowance is the room a management channel message needs beyond the change set change it
+// carries: the channel framing, the message headers and the proto fields around the change.
+const messageAllowance = 64 * 1024
 
 // admission is who may hold a management channel: an admin, or an identity granted ops access.
 var admission = permissions.HasOneOf(permissions.IsAdmin(), permissions.HasEntityAccess())
@@ -46,11 +52,50 @@ func IsAdmitted(rc *response.RequestContext) bool {
 	return admission.IsAllowed(rc)
 }
 
-// Caller is the identity behind a management channel connection, and its API session, as
-// resolved at one moment.
+// MaxMessageSize is the largest message a management channel connection reads: a body of the
+// larger of the configured maximum change set body size and the HTTP request body limit, plus its
+// framing. The connection carries every management message, so a small change set limit does not
+// narrow the rest; a change set change over its own limit is read and refused by the change set
+// handler. The underlay buffers a whole message before any handler runs, so this bounds that
+// buffer; a larger message closes the connection without a reply.
+func MaxMessageSize(ae *env.AppEnv) int64 {
+	return max(ae.GetChangeSetConfig().MaxBodySize, api.MaxRequestBodySize) + messageAllowance
+}
+
+// Caller is the identity behind a management channel connection as resolved at one moment: who
+// they are, their API session, the permissions they held then, and the addresses of the
+// connection.
 type Caller struct {
-	Identity   *model.Identity
-	ApiSession *model.ApiSession
+	Identity    *model.Identity
+	ApiSession  *model.ApiSession
+	permissions map[string]struct{}
+	LocalAddr   string
+	RemoteAddr  string
+}
+
+// HasPermission implements changeset.Principal.
+func (c *Caller) HasPermission(permission string) bool {
+	_, ok := c.permissions[permission]
+	return ok
+}
+
+// newChangeContext attributes a change set to the caller over the websocket source.
+func (c *Caller) newChangeContext(traceId string) *change.Context {
+	changeCtx := change.New().SetSourceType(change.SourceTypeWebSocket).
+		SetSourceAuth("edge").
+		SetSourceLocal(c.LocalAddr).
+		SetSourceRemote(c.RemoteAddr)
+	if c.Identity != nil {
+		changeCtx.SetChangeAuthorType(change.AuthorTypeIdentity).
+			SetChangeAuthorId(c.Identity.Id).
+			SetChangeAuthorName(c.Identity.Name)
+	} else {
+		changeCtx.SetChangeAuthorType(change.AuthorTypeUnattributed)
+	}
+	if traceId != "" {
+		changeCtx.SetTraceId(traceId)
+	}
+	return changeCtx
 }
 
 // CallerSource resolves the caller of a management channel connection from the request that was
@@ -176,5 +221,11 @@ func (s *CallerSource) resolve(request *http.Request) (*Caller, error) {
 	if !IsAdmitted(rc) {
 		return nil, errorz.NewUnauthorized()
 	}
-	return &Caller{Identity: identity, ApiSession: apiSession}, nil
+	return &Caller{
+		Identity:    identity,
+		ApiSession:  apiSession,
+		permissions: rc.SecurityCtx.GetPermissions(),
+		LocalAddr:   request.Host,
+		RemoteAddr:  request.RemoteAddr,
+	}, nil
 }

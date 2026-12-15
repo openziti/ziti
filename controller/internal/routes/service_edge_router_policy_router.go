@@ -19,6 +19,8 @@ package routes
 import (
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/openziti/edge-api/rest_management_api_server/operations/service_edge_router_policy"
+	"github.com/openziti/edge-api/rest_model"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/fields"
 	"github.com/openziti/ziti/v2/controller/model"
@@ -42,6 +44,7 @@ func NewServiceEdgeRouterPolicyRouter() *ServiceEdgeRouterPolicyRouter {
 }
 
 func (r *ServiceEdgeRouterPolicyRouter) Register(ae *env.AppEnv) {
+	r.registerChangeSet(ae)
 	// CRUD
 	ae.ManagementApi.ServiceEdgeRouterPolicyDeleteServiceEdgeRouterPolicyHandler = service_edge_router_policy.DeleteServiceEdgeRouterPolicyHandlerFunc(func(params service_edge_router_policy.DeleteServiceEdgeRouterPolicyParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "service-edge-router-policy", permissions.Delete)
@@ -121,4 +124,35 @@ func (r *ServiceEdgeRouterPolicyRouter) ListEdgeRouters(ae *env.AppEnv, rc *resp
 
 func (r *ServiceEdgeRouterPolicyRouter) ListServices(ae *env.AppEnv, rc *response.RequestContext) {
 	ListAssociationWithHandler[*model.ServiceEdgeRouterPolicy, *model.ServiceDetail](ae, rc, ae.Managers.ServiceEdgeRouterPolicy, ae.Managers.EdgeService.GetDetailLister(), GetServiceMapper(ae))
+}
+
+func (r *ServiceEdgeRouterPolicyRouter) registerChangeSet(ae *env.AppEnv) {
+	entityType := changeset.EntityType{Name: "service-edge-router-policy", Permission: "service-edge-router-policy", Path: EntityNameServiceEdgeRouterPolicy}
+
+	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ServiceEdgeRouterPolicyCreate, res *changeset.Resolver) {
+		res.Roles("serviceRoles", m.ServiceRoles, "service")
+		res.Roles("edgeRouterRoles", m.EdgeRouterRoles, "edge-router")
+	}, func(actor changeset.Actor, m *rest_model.ServiceEdgeRouterPolicyCreate) (string, error) {
+		entity := MapCreateServiceEdgeRouterPolicyToModel(m)
+		if err := ae.Managers.ServiceEdgeRouterPolicy.Create(entity, actor.ChangeContext()); err != nil {
+			return "", err
+		}
+		return entity.Id, nil
+	})
+
+	ae.ChangeSetRegistry.RegisterUpdate(entityType, func(m *rest_model.ServiceEdgeRouterPolicyUpdate, res *changeset.Resolver) {
+		res.Roles("serviceRoles", m.ServiceRoles, "service")
+		res.Roles("edgeRouterRoles", m.EdgeRouterRoles, "edge-router")
+	}, func(actor changeset.Actor, id string, m *rest_model.ServiceEdgeRouterPolicyUpdate) error {
+		return ae.Managers.ServiceEdgeRouterPolicy.Update(MapUpdateServiceEdgeRouterPolicyToModel(id, m), nil, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterPatch(entityType, func(m *rest_model.ServiceEdgeRouterPolicyPatch, res *changeset.Resolver) {
+		res.Roles("serviceRoles", m.ServiceRoles, "service")
+		res.Roles("edgeRouterRoles", m.EdgeRouterRoles, "edge-router")
+	}, func(actor changeset.Actor, id string, m *rest_model.ServiceEdgeRouterPolicyPatch, updated fields.UpdatedFields) error {
+		return ae.Managers.ServiceEdgeRouterPolicy.Update(MapPatchServiceEdgeRouterPolicyToModel(id, m), updated.FilterMaps("tags"), actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterDelete(entityType, ae.Managers.ServiceEdgeRouterPolicy)
 }

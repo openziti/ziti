@@ -61,12 +61,13 @@ func newUpdateEdgeRouterPolicyCmd(out io.Writer, errOut io.Writer) *cobra.Comman
 	cmd.Flags().StringSliceVar(&options.identityRoles, "identity-roles", nil, "Identity roles of the edge router policy")
 
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, false)
 
 	return cmd
 }
 
 func runUpdateEdgeRouterPolicy(o *updateEdgeRouterPolicyOptions) error {
-	id, err := api.MapEdgeNameToID("edge-router-policies", &o.Options, o.Args[0])
+	id, err := mapNameToID("edge-router-policies", &o.Options, o.Args[0])
 	if err != nil {
 		return err
 	}

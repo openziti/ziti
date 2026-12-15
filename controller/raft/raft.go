@@ -17,6 +17,7 @@
 package raft
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -415,8 +416,13 @@ func (self *Controller) GetMetricsRegistry() metrics.Registry {
 }
 
 // Dispatch dispatches the given command to the current leader. If the current node is the leader, the command
-// will be applied and the result returned
+// will be applied and the result returned. Each wait along the way is bounded by the command's dispatch
+// timeout, see command.DispatchTimeoutFor.
 func (self *Controller) Dispatch(cmd command.Command) error {
+	if collected, err := command.Collect(cmd); collected {
+		return err
+	}
+
 	log := pfxlog.Logger()
 	if validatable, ok := cmd.(command.Validatable); ok {
 		if err := validatable.Validate(); err != nil {
@@ -432,10 +438,12 @@ func (self *Controller) Dispatch(cmd command.Command) error {
 		return err
 	}
 
+	timeout := command.DispatchTimeoutFor(cmd)
+
 	if self.IsLeader() {
 		idx, err := self.applyCommand(cmd)
 		if err == nil {
-			return self.indexTracker.WaitForIndex(idx, time.Now().Add(5*time.Second))
+			return self.indexTracker.WaitForIndex(idx, time.Now().Add(timeout))
 		}
 		return err
 	}
@@ -446,7 +454,7 @@ func (self *Controller) Dispatch(cmd command.Command) error {
 
 	log.WithField("cmd", reflect.TypeOf(cmd)).WithField("dest", self.GetLeaderAddr()).Debug("forwarding command")
 
-	peer, err := self.GetMesh().GetOrConnectPeer(self.GetLeaderAddr(), 5*time.Second)
+	peer, err := self.GetMesh().GetOrConnectPeer(self.GetLeaderAddr(), timeout)
 	if err != nil {
 		result := apierror.NewTooManyUpdatesError()
 		result.Cause = err
@@ -459,9 +467,10 @@ func (self *Controller) Dispatch(cmd command.Command) error {
 	}
 
 	msg := channel.NewMessage(int32(cmd_pb.ContentType_NewLogEntryType), encoded)
-	result, err := msg.WithTimeout(5 * time.Second).SendForReply(peer.Channel)
+	result, err := msg.WithTimeout(timeout).SendForReply(peer.Channel)
 	if err != nil {
-		if channel.IsTimeout(err) {
+		// a deadline that passed before the send comes back as the bare context error
+		if channel.IsTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
 			tooManyUpdatesErr := apierror.NewTooManyUpdatesError()
 			tooManyUpdatesErr.Cause = err
 			return tooManyUpdatesErr
@@ -472,7 +481,7 @@ func (self *Controller) Dispatch(cmd command.Command) error {
 	if result.ContentType == int32(cmd_pb.ContentType_SuccessResponseType) {
 		idx, found := result.GetUint64Header(int32(peermsg.HeaderIndex))
 		if found {
-			if err = self.indexTracker.WaitForIndex(idx, time.Now().Add(5*time.Second)); err != nil {
+			if err = self.indexTracker.WaitForIndex(idx, time.Now().Add(timeout)); err != nil {
 				return err
 			}
 		}

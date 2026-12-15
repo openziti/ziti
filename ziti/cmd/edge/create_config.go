@@ -57,6 +57,7 @@ func newCreateConfigCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.Flags().SetInterspersed(true)
 	cmd.Flags().StringVarP(&options.jsonFile, "json-file", "f", "", "Read config JSON from a file instead of the command line")
 	options.AddCommonFlags(cmd)
+	options.AddChangeSetFlags(cmd, true)
 
 	return cmd
 }
@@ -90,7 +91,7 @@ func runCreateConfig(o *createConfigOptions) error {
 		return errors.Errorf("unable to parse data as json: %v", err)
 	}
 
-	configTypeId, err := api.MapEdgeNameToID("config-types", &o.Options, o.Args[1])
+	configTypeId, err := mapNameToID("config-types", &o.Options, o.Args[1])
 	if err != nil {
 		return err
 	}

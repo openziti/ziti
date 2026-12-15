@@ -23,6 +23,7 @@
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
 * [Management Channel Authorization Follows the Caller](#management-channel-authorization-follows-the-caller) - Management channel websockets close when their OIDC access token expires or their caller loses access, and the CLI keeps long-running streams open by sending refreshed tokens
+* [Change Sets](#change-sets) - Apply several model changes as one unit, all of them or none, over the management API, the management channel or the CLI
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -882,6 +883,80 @@ own, refreshing its session before the token expires.
 **An older `ziti` CLI, or any other client that doesn't send token updates, will see an OIDC authorized
 management channel close when its access token expires**, which is 30 minutes after login by default.
 Connections authorized with a legacy session aren't affected by token expiry.
+
+## Change Sets
+
+A change set applies several model changes as one unit: all of them, or none. A tool that creates a
+service with its configs and policies, or tears them down, can do it in one step instead of a
+sequence that leaves half-built state behind when a step fails partway.
+
+A change set is a list of creates, updates, patches and deletes of configs, services, service
+policies, edge router policies, service edge router policies, identities and edge routers. Each
+change's `body` is what that entity's own endpoint takes. The controller accepts change sets at
+`POST /edge/management/v1/change-sets`, and over the management channel, which suits large ones.
+
+```json
+{
+  "changes": [
+    { "entityType": "config", "action": "create", "referenceId": "cfg",
+      "body": { "name": "web-intercept", "configTypeId": "...", "data": { } } },
+    { "entityType": "service", "action": "create", "referenceId": "svc",
+      "body": { "name": "web", "configs": ["${cfg}"] } },
+    { "entityType": "service-policy", "action": "create",
+      "body": { "name": "web-dial", "type": "Dial", "semantic": "AnyOf",
+                "serviceRoles": ["@${svc}"], "identityRoles": ["#clients"] } },
+    { "entityType": "service-policy", "action": "delete", "id": "...", "ifExists": true }
+  ]
+}
+```
+
+* A create can declare a label with `referenceId`. Later changes refer to the new entity as
+  `${label}` where an id goes, as `@${label}` in a role list, or as the `id` of an update, patch or
+  delete.
+* A delete with `ifExists` is skipped if the entity is already gone.
+* Each change needs the permission its own endpoint does; there is no separate change set permission.
+* On failure nothing is written, and the error names the failing change by its index and label.
+* A controller that supports change sets lists `CHANGE_SETS` in the capabilities on `/version`.
+
+### CLI
+
+`ziti edge create change-set -f <file>` applies a change set file. The create, update and delete
+commands for the supported types take `--change-set <file>`, which adds the change to the file
+instead of sending it, so a change set can be built with the usual commands:
+
+```
+ziti edge create config web-intercept intercept.v1 '{...}' --change-set share.json
+ziti edge create service web --configs web-intercept --change-set share.json
+ziti edge create service-policy web-dial Dial --service-roles @web --identity-roles '#clients' --change-set share.json
+ziti edge create change-set -f share.json
+```
+
+A name that an earlier create in the file declares refers to that create, even over an existing
+entity whose id is the same string; other names resolve against the controller when the file is
+built. `id:` names an existing entity by id. `--ref` sets a create's label.
+
+### Configuration
+
+The controller's `changeSets` section sets the limits. The defaults don't cap the number of changes.
+
+```yaml
+changeSets:
+  maxChanges: 0          # 0 means unlimited
+  maxBodySize: 1048576   # bytes, over HTTP per request and over the management channel per change set
+  applyTimeout: 5s       # how long a change set waits to be applied
+  idleTimeout: 10s       # management channel only: a change set with no message for this long is dropped
+```
+
+A large change set holds the database's write lock for its whole apply, so other writes wait. Over
+HTTP, a body that takes longer to send than the web listener's read timeout (5 seconds by default)
+needs that timeout raised too, or can go over the management channel instead.
+
+### Upgrading an HA cluster
+
+Upgrade every controller before using change sets. A cluster whose connected members run different
+versions refuses writes, but a controller that is down during the upgrade misses that check: if a
+change set commits while it's away and it comes back on the older version, it can't apply the change
+set and stops, and starts again once upgraded.
 
 ## Current Beta Features
 

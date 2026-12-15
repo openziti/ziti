@@ -19,6 +19,7 @@ package command
 import (
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
@@ -59,6 +60,28 @@ type CriticalCommand interface {
 // belongs in Apply. It is deterministic and free of side effects, since it runs more than once.
 type Validatable interface {
 	Validate() error
+}
+
+// DefaultDispatchTimeout bounds each wait a dispatching controller makes for a command that sets no
+// timeout of its own: connecting to the leader, the forwarded reply and the applied index.
+const DefaultDispatchTimeout = 5 * time.Second
+
+// DispatchTimeoutProvider marks a command that sets how long the dispatching controller waits on
+// it in place of DefaultDispatchTimeout. The value is local to the dispatching controller and is
+// not encoded. Raft's own apply timeout is unaffected.
+type DispatchTimeoutProvider interface {
+	DispatchTimeout() time.Duration
+}
+
+// DispatchTimeoutFor returns cmd's dispatch timeout, or DefaultDispatchTimeout when cmd sets none
+// or a non-positive one.
+func DispatchTimeoutFor(cmd Command) time.Duration {
+	if provider, ok := cmd.(DispatchTimeoutProvider); ok {
+		if timeout := provider.DispatchTimeout(); timeout > 0 {
+			return timeout
+		}
+	}
+	return DefaultDispatchTimeout
 }
 
 // Dispatcher instances will take a command and either send it to the leader to be applied, or if the current
@@ -152,6 +175,10 @@ func (self *LocalDispatcher) Dispatch(command Command) error {
 			panic(p)
 		}
 	}()
+
+	if collected, err := Collect(command); collected {
+		return err
+	}
 
 	if validatable, ok := command.(Validatable); ok {
 		if err := validatable.Validate(); err != nil {

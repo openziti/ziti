@@ -20,6 +20,9 @@ import (
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/openziti/edge-api/rest_management_api_server/operations/config"
+	"github.com/openziti/edge-api/rest_model"
+	"github.com/openziti/foundation/v2/errorz"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/fields"
 	"github.com/openziti/ziti/v2/controller/model"
@@ -43,6 +46,7 @@ func NewConfigRouter() *ConfigRouter {
 }
 
 func (r *ConfigRouter) Register(ae *env.AppEnv) {
+	r.registerChangeSet(ae)
 	ae.ManagementApi.ConfigDeleteConfigHandler = config.DeleteConfigHandlerFunc(func(params config.DeleteConfigParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "config", permissions.Delete)
 		return ae.IsAllowed(r.Delete, params.HTTPRequest, params.ID, "", permissions.DefaultManagementAccess())
@@ -137,4 +141,45 @@ func (r *ConfigRouter) Patch(ae *env.AppEnv, rc *response.RequestContext, params
 
 func (r *ConfigRouter) ListServices(ae *env.AppEnv, rc *response.RequestContext) {
 	ListAssociationWithHandler[*model.Config, *model.ServiceDetail](ae, rc, ae.Managers.Config, ae.Managers.EdgeService.GetDetailLister(), GetServiceMapper(ae))
+}
+
+func (r *ConfigRouter) registerChangeSet(ae *env.AppEnv) {
+	entityType := changeset.EntityType{Name: "config", Permission: "config", Path: EntityNameConfig}
+
+	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ConfigCreate, res *changeset.Resolver) {
+		res.Id("configTypeId", m.ConfigTypeID, "config-type")
+	}, func(actor changeset.Actor, m *rest_model.ConfigCreate) (string, error) {
+		if m.Data == nil {
+			return "", errorz.NewCouldNotValidate(errors.Required("data", "body", nil))
+		}
+		entity, err := MapCreateConfigToModel(m)
+		if err != nil {
+			return "", err
+		}
+		if err = ae.Managers.Config.Create(entity, actor.ChangeContext()); err != nil {
+			return "", err
+		}
+		return entity.Id, nil
+	})
+
+	ae.ChangeSetRegistry.RegisterUpdate(entityType, nil, func(actor changeset.Actor, id string, m *rest_model.ConfigUpdate) error {
+		if m.Data == nil {
+			return errorz.NewCouldNotValidate(errors.Required("data", "body", nil))
+		}
+		entity, err := MapUpdateConfigToModel(id, m)
+		if err != nil {
+			return err
+		}
+		return ae.Managers.Config.Update(entity, nil, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterPatch(entityType, nil, func(actor changeset.Actor, id string, m *rest_model.ConfigPatch, updated fields.UpdatedFields) error {
+		entity, err := MapPatchConfigToModel(id, m)
+		if err != nil {
+			return err
+		}
+		return ae.Managers.Config.Update(entity, updated.FilterMaps("tags", "data"), actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterDelete(entityType, ae.Managers.Config)
 }

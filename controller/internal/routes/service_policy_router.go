@@ -19,6 +19,8 @@ package routes
 import (
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/openziti/edge-api/rest_management_api_server/operations/service_policy"
+	"github.com/openziti/edge-api/rest_model"
+	"github.com/openziti/ziti/v2/controller/changeset"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/fields"
 	"github.com/openziti/ziti/v2/controller/model"
@@ -42,6 +44,7 @@ func NewServicePolicyRouter() *ServicePolicyRouter {
 }
 
 func (r *ServicePolicyRouter) Register(ae *env.AppEnv) {
+	r.registerChangeSet(ae)
 	//CRUD
 	ae.ManagementApi.ServicePolicyDeleteServicePolicyHandler = service_policy.DeleteServicePolicyHandlerFunc(func(params service_policy.DeleteServicePolicyParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "service-policy", permissions.Delete)
@@ -130,4 +133,38 @@ func (r *ServicePolicyRouter) ListIdentities(ae *env.AppEnv, rc *response.Reques
 
 func (r *ServicePolicyRouter) ListPostureChecks(ae *env.AppEnv, rc *response.RequestContext) {
 	ListAssociationWithHandler[*model.ServicePolicy, *model.PostureCheck](ae, rc, ae.Managers.ServicePolicy, ae.Managers.PostureCheck, MapPostureCheckToRestEntity)
+}
+
+func (r *ServicePolicyRouter) registerChangeSet(ae *env.AppEnv) {
+	entityType := changeset.EntityType{Name: "service-policy", Permission: "service-policy", Path: EntityNameServicePolicy}
+
+	ae.ChangeSetRegistry.RegisterCreate(entityType, func(m *rest_model.ServicePolicyCreate, res *changeset.Resolver) {
+		res.Roles("identityRoles", m.IdentityRoles, "identity")
+		res.Roles("serviceRoles", m.ServiceRoles, "service")
+		res.Roles("postureCheckRoles", m.PostureCheckRoles, "posture-check")
+	}, func(actor changeset.Actor, m *rest_model.ServicePolicyCreate) (string, error) {
+		entity := MapCreateServicePolicyToModel(m)
+		if err := ae.Managers.ServicePolicy.Create(entity, actor.ChangeContext()); err != nil {
+			return "", err
+		}
+		return entity.Id, nil
+	})
+
+	ae.ChangeSetRegistry.RegisterUpdate(entityType, func(m *rest_model.ServicePolicyUpdate, res *changeset.Resolver) {
+		res.Roles("identityRoles", m.IdentityRoles, "identity")
+		res.Roles("serviceRoles", m.ServiceRoles, "service")
+		res.Roles("postureCheckRoles", m.PostureCheckRoles, "posture-check")
+	}, func(actor changeset.Actor, id string, m *rest_model.ServicePolicyUpdate) error {
+		return ae.Managers.ServicePolicy.Update(MapUpdateServicePolicyToModel(id, m), nil, actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterPatch(entityType, func(m *rest_model.ServicePolicyPatch, res *changeset.Resolver) {
+		res.Roles("identityRoles", m.IdentityRoles, "identity")
+		res.Roles("serviceRoles", m.ServiceRoles, "service")
+		res.Roles("postureCheckRoles", m.PostureCheckRoles, "posture-check")
+	}, func(actor changeset.Actor, id string, m *rest_model.ServicePolicyPatch, updated fields.UpdatedFields) error {
+		return ae.Managers.ServicePolicy.Update(MapPatchServicePolicyToModel(id, m), updated.FilterMaps("tags"), actor.ChangeContext())
+	})
+
+	ae.ChangeSetRegistry.RegisterDelete(entityType, ae.Managers.ServicePolicy)
 }

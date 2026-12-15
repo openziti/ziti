@@ -104,7 +104,7 @@ func (ir *VersionRouter) buildVersions(ae *env.AppEnv) *rest_model.Version {
 		RuntimeVersion: runtime.Version(),
 		Version:        buildInfo.Version(),
 		APIVersions:    map[string]map[string]rest_model.APIVersion{},
-		Capabilities:   []string{},
+		Capabilities:   []string{string(rest_model.CapabilitiesCHANGESETS)},
 		BuildFlags:     build.GetBuildFlags(),
 	}
 
@@ -178,6 +178,7 @@ func (ir *VersionRouter) ListCapabilities(_ *env.AppEnv, rc *response.RequestCon
 		rest_model.CapabilitiesOIDCAUTH,
 		rest_model.CapabilitiesHACONTROLLER,
 		rest_model.CapabilitiesOIDCAUTHWITHCSR,
+		rest_model.CapabilitiesCHANGESETS,
 	}
 
 	rc.RespondWithOk(capabilities, &rest_model.Meta{})

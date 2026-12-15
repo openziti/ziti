@@ -38,9 +38,15 @@ func TestParseIdOrName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.val, func(t *testing.T) {
-			id, filter := parseIdOrName(tt.val)
+			id, filter, err := parseIdOrName(tt.val)
+			require.NoError(t, err)
 			require.Equal(t, tt.id, id)
 			require.Equal(t, tt.filter, filter)
 		})
 	}
+
+	t.Run("an empty id: is refused", func(t *testing.T) {
+		_, _, err := parseIdOrName("id:")
+		require.EqualError(t, err, "id: needs an id")
+	})
 }

@@ -94,6 +94,7 @@ const (
 	CommandType_UpdateEntityType           CommandType = 2
 	CommandType_DeleteEntityType           CommandType = 3
 	CommandType_DeleteTerminatorsBatchType CommandType = 4
+	CommandType_ChangeSetType              CommandType = 5
 	CommandType_SyncSnapshot               CommandType = 10
 	CommandType_InitClusterId              CommandType = 11
 )
@@ -106,6 +107,7 @@ var (
 		2:  "UpdateEntityType",
 		3:  "DeleteEntityType",
 		4:  "DeleteTerminatorsBatchType",
+		5:  "ChangeSetType",
 		10: "SyncSnapshot",
 		11: "InitClusterId",
 	}
@@ -115,6 +117,7 @@ var (
 		"UpdateEntityType":           2,
 		"DeleteEntityType":           3,
 		"DeleteTerminatorsBatchType": 4,
+		"ChangeSetType":              5,
 		"SyncSnapshot":               10,
 		"InitClusterId":              11,
 	}
@@ -809,6 +812,120 @@ func (x *DeleteTerminatorsBatchCommand) GetCtx() *ChangeContext {
 	return nil
 }
 
+type ChangeSetCommand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ctx           *ChangeContext         `protobuf:"bytes,1,opt,name=ctx,proto3" json:"ctx,omitempty"`
+	Changes       []*ChangeSetEntry      `protobuf:"bytes,2,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeSetCommand) Reset() {
+	*x = ChangeSetCommand{}
+	mi := &file_cmd_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeSetCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeSetCommand) ProtoMessage() {}
+
+func (x *ChangeSetCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_cmd_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeSetCommand.ProtoReflect.Descriptor instead.
+func (*ChangeSetCommand) Descriptor() ([]byte, []int) {
+	return file_cmd_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ChangeSetCommand) GetCtx() *ChangeContext {
+	if x != nil {
+		return x.Ctx
+	}
+	return nil
+}
+
+func (x *ChangeSetCommand) GetChanges() []*ChangeSetEntry {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+// ChangeSetEntry carries one change's command in its own encoding, type prefix included, with the
+// referenceId the request gave the change and the entity id it was assigned, each empty when absent.
+type ChangeSetEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Command       []byte                 `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
+	ReferenceId   string                 `protobuf:"bytes,2,opt,name=referenceId,proto3" json:"referenceId,omitempty"`
+	EntityId      string                 `protobuf:"bytes,3,opt,name=entityId,proto3" json:"entityId,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeSetEntry) Reset() {
+	*x = ChangeSetEntry{}
+	mi := &file_cmd_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeSetEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeSetEntry) ProtoMessage() {}
+
+func (x *ChangeSetEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_cmd_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeSetEntry.ProtoReflect.Descriptor instead.
+func (*ChangeSetEntry) Descriptor() ([]byte, []int) {
+	return file_cmd_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ChangeSetEntry) GetCommand() []byte {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *ChangeSetEntry) GetReferenceId() string {
+	if x != nil {
+		return x.ReferenceId
+	}
+	return ""
+}
+
+func (x *ChangeSetEntry) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
 type TagValue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Value:
@@ -824,7 +941,7 @@ type TagValue struct {
 
 func (x *TagValue) Reset() {
 	*x = TagValue{}
-	mi := &file_cmd_proto_msgTypes[11]
+	mi := &file_cmd_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -836,7 +953,7 @@ func (x *TagValue) String() string {
 func (*TagValue) ProtoMessage() {}
 
 func (x *TagValue) ProtoReflect() protoreflect.Message {
-	mi := &file_cmd_proto_msgTypes[11]
+	mi := &file_cmd_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -849,7 +966,7 @@ func (x *TagValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TagValue.ProtoReflect.Descriptor instead.
 func (*TagValue) Descriptor() ([]byte, []int) {
-	return file_cmd_proto_rawDescGZIP(), []int{11}
+	return file_cmd_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TagValue) GetValue() isTagValue_Value {
@@ -936,7 +1053,7 @@ type Service struct {
 
 func (x *Service) Reset() {
 	*x = Service{}
-	mi := &file_cmd_proto_msgTypes[12]
+	mi := &file_cmd_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -948,7 +1065,7 @@ func (x *Service) String() string {
 func (*Service) ProtoMessage() {}
 
 func (x *Service) ProtoReflect() protoreflect.Message {
-	mi := &file_cmd_proto_msgTypes[12]
+	mi := &file_cmd_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -961,7 +1078,7 @@ func (x *Service) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Service.ProtoReflect.Descriptor instead.
 func (*Service) Descriptor() ([]byte, []int) {
-	return file_cmd_proto_rawDescGZIP(), []int{12}
+	return file_cmd_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Service) GetId() string {
@@ -1008,7 +1125,7 @@ type CtrlChanListenerDetail struct {
 
 func (x *CtrlChanListenerDetail) Reset() {
 	*x = CtrlChanListenerDetail{}
-	mi := &file_cmd_proto_msgTypes[13]
+	mi := &file_cmd_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1020,7 +1137,7 @@ func (x *CtrlChanListenerDetail) String() string {
 func (*CtrlChanListenerDetail) ProtoMessage() {}
 
 func (x *CtrlChanListenerDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_cmd_proto_msgTypes[13]
+	mi := &file_cmd_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1033,7 +1150,7 @@ func (x *CtrlChanListenerDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CtrlChanListenerDetail.ProtoReflect.Descriptor instead.
 func (*CtrlChanListenerDetail) Descriptor() ([]byte, []int) {
-	return file_cmd_proto_rawDescGZIP(), []int{13}
+	return file_cmd_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CtrlChanListenerDetail) GetGroups() []string {
@@ -1061,7 +1178,7 @@ type Router struct {
 
 func (x *Router) Reset() {
 	*x = Router{}
-	mi := &file_cmd_proto_msgTypes[14]
+	mi := &file_cmd_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1073,7 +1190,7 @@ func (x *Router) String() string {
 func (*Router) ProtoMessage() {}
 
 func (x *Router) ProtoReflect() protoreflect.Message {
-	mi := &file_cmd_proto_msgTypes[14]
+	mi := &file_cmd_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1086,7 +1203,7 @@ func (x *Router) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Router.ProtoReflect.Descriptor instead.
 func (*Router) Descriptor() ([]byte, []int) {
-	return file_cmd_proto_rawDescGZIP(), []int{14}
+	return file_cmd_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Router) GetId() string {
@@ -1182,7 +1299,7 @@ type Terminator struct {
 
 func (x *Terminator) Reset() {
 	*x = Terminator{}
-	mi := &file_cmd_proto_msgTypes[15]
+	mi := &file_cmd_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1194,7 +1311,7 @@ func (x *Terminator) String() string {
 func (*Terminator) ProtoMessage() {}
 
 func (x *Terminator) ProtoReflect() protoreflect.Message {
-	mi := &file_cmd_proto_msgTypes[15]
+	mi := &file_cmd_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1207,7 +1324,7 @@ func (x *Terminator) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Terminator.ProtoReflect.Descriptor instead.
 func (*Terminator) Descriptor() ([]byte, []int) {
-	return file_cmd_proto_rawDescGZIP(), []int{15}
+	return file_cmd_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Terminator) GetId() string {
@@ -1329,7 +1446,7 @@ type Interface struct {
 
 func (x *Interface) Reset() {
 	*x = Interface{}
-	mi := &file_cmd_proto_msgTypes[16]
+	mi := &file_cmd_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1341,7 +1458,7 @@ func (x *Interface) String() string {
 func (*Interface) ProtoMessage() {}
 
 func (x *Interface) ProtoReflect() protoreflect.Message {
-	mi := &file_cmd_proto_msgTypes[16]
+	mi := &file_cmd_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1354,7 +1471,7 @@ func (x *Interface) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Interface.ProtoReflect.Descriptor instead.
 func (*Interface) Descriptor() ([]byte, []int) {
-	return file_cmd_proto_rawDescGZIP(), []int{16}
+	return file_cmd_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Interface) GetName() string {
@@ -1466,7 +1583,14 @@ const file_cmd_proto_rawDesc = "" +
 	"timelineId\"k\n" +
 	"\x1dDeleteTerminatorsBatchCommand\x12\x1c\n" +
 	"\tentityIds\x18\x01 \x03(\tR\tentityIds\x12,\n" +
-	"\x03ctx\x18\x02 \x01(\v2\x1a.ziti.cmd.pb.ChangeContextR\x03ctx\"\x91\x01\n" +
+	"\x03ctx\x18\x02 \x01(\v2\x1a.ziti.cmd.pb.ChangeContextR\x03ctx\"w\n" +
+	"\x10ChangeSetCommand\x12,\n" +
+	"\x03ctx\x18\x01 \x01(\v2\x1a.ziti.cmd.pb.ChangeContextR\x03ctx\x125\n" +
+	"\achanges\x18\x02 \x03(\v2\x1b.ziti.cmd.pb.ChangeSetEntryR\achanges\"h\n" +
+	"\x0eChangeSetEntry\x12\x18\n" +
+	"\acommand\x18\x01 \x01(\fR\acommand\x12 \n" +
+	"\vreferenceId\x18\x02 \x01(\tR\vreferenceId\x12\x1a\n" +
+	"\bentityId\x18\x03 \x01(\tR\bentityId\"\x91\x01\n" +
 	"\bTagValue\x12\x1e\n" +
 	"\tboolValue\x18\x01 \x01(\bH\x00R\tboolValue\x12\"\n" +
 	"\vstringValue\x18\x02 \x01(\tH\x00R\vstringValue\x12\x1a\n" +
@@ -1549,13 +1673,14 @@ const file_cmd_proto_rawDesc = "" +
 	"\x12AddPeerRequestType\x10\x85\x10\x12\x1a\n" +
 	"\x15RemovePeerRequestType\x10\x86\x10\x12\"\n" +
 	"\x1dTransferLeadershipRequestType\x10\x87\x10\x12!\n" +
-	"\x1cUpdatePeerAddressRequestType\x10\x88\x10*\x9e\x01\n" +
+	"\x1cUpdatePeerAddressRequestType\x10\x88\x10*\xb1\x01\n" +
 	"\vCommandType\x12\b\n" +
 	"\x04Zero\x10\x00\x12\x14\n" +
 	"\x10CreateEntityType\x10\x01\x12\x14\n" +
 	"\x10UpdateEntityType\x10\x02\x12\x14\n" +
 	"\x10DeleteEntityType\x10\x03\x12\x1e\n" +
-	"\x1aDeleteTerminatorsBatchType\x10\x04\x12\x10\n" +
+	"\x1aDeleteTerminatorsBatchType\x10\x04\x12\x11\n" +
+	"\rChangeSetType\x10\x05\x12\x10\n" +
 	"\fSyncSnapshot\x10\n" +
 	"\x12\x11\n" +
 	"\rInitClusterId\x10\vB&Z$github.com/openziti/fabric/pb/cmd_pbb\x06proto3"
@@ -1573,7 +1698,7 @@ func file_cmd_proto_rawDescGZIP() []byte {
 }
 
 var file_cmd_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_cmd_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_cmd_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_cmd_proto_goTypes = []any{
 	(ContentType)(0),                      // 0: ziti.cmd.pb.ContentType
 	(CommandType)(0),                      // 1: ziti.cmd.pb.CommandType
@@ -1588,21 +1713,23 @@ var file_cmd_proto_goTypes = []any{
 	(*SyncSnapshotCommand)(nil),           // 10: ziti.cmd.pb.SyncSnapshotCommand
 	(*InitClusterIdCommand)(nil),          // 11: ziti.cmd.pb.InitClusterIdCommand
 	(*DeleteTerminatorsBatchCommand)(nil), // 12: ziti.cmd.pb.DeleteTerminatorsBatchCommand
-	(*TagValue)(nil),                      // 13: ziti.cmd.pb.TagValue
-	(*Service)(nil),                       // 14: ziti.cmd.pb.Service
-	(*CtrlChanListenerDetail)(nil),        // 15: ziti.cmd.pb.CtrlChanListenerDetail
-	(*Router)(nil),                        // 16: ziti.cmd.pb.Router
-	(*Terminator)(nil),                    // 17: ziti.cmd.pb.Terminator
-	(*Interface)(nil),                     // 18: ziti.cmd.pb.Interface
-	nil,                                   // 19: ziti.cmd.pb.ChangeContext.AttributesEntry
-	nil,                                   // 20: ziti.cmd.pb.Service.TagsEntry
-	nil,                                   // 21: ziti.cmd.pb.Router.TagsEntry
-	nil,                                   // 22: ziti.cmd.pb.Router.CtrlChanListenersEntry
-	nil,                                   // 23: ziti.cmd.pb.Terminator.PeerDataEntry
-	nil,                                   // 24: ziti.cmd.pb.Terminator.TagsEntry
+	(*ChangeSetCommand)(nil),              // 13: ziti.cmd.pb.ChangeSetCommand
+	(*ChangeSetEntry)(nil),                // 14: ziti.cmd.pb.ChangeSetEntry
+	(*TagValue)(nil),                      // 15: ziti.cmd.pb.TagValue
+	(*Service)(nil),                       // 16: ziti.cmd.pb.Service
+	(*CtrlChanListenerDetail)(nil),        // 17: ziti.cmd.pb.CtrlChanListenerDetail
+	(*Router)(nil),                        // 18: ziti.cmd.pb.Router
+	(*Terminator)(nil),                    // 19: ziti.cmd.pb.Terminator
+	(*Interface)(nil),                     // 20: ziti.cmd.pb.Interface
+	nil,                                   // 21: ziti.cmd.pb.ChangeContext.AttributesEntry
+	nil,                                   // 22: ziti.cmd.pb.Service.TagsEntry
+	nil,                                   // 23: ziti.cmd.pb.Router.TagsEntry
+	nil,                                   // 24: ziti.cmd.pb.Router.CtrlChanListenersEntry
+	nil,                                   // 25: ziti.cmd.pb.Terminator.PeerDataEntry
+	nil,                                   // 26: ziti.cmd.pb.Terminator.TagsEntry
 }
 var file_cmd_proto_depIdxs = []int32{
-	19, // 0: ziti.cmd.pb.ChangeContext.attributes:type_name -> ziti.cmd.pb.ChangeContext.AttributesEntry
+	21, // 0: ziti.cmd.pb.ChangeContext.attributes:type_name -> ziti.cmd.pb.ChangeContext.AttributesEntry
 	2,  // 1: ziti.cmd.pb.AddPeerRequest.ctx:type_name -> ziti.cmd.pb.ChangeContext
 	2,  // 2: ziti.cmd.pb.RemovePeerRequest.ctx:type_name -> ziti.cmd.pb.ChangeContext
 	2,  // 3: ziti.cmd.pb.TransferLeadershipRequest.ctx:type_name -> ziti.cmd.pb.ChangeContext
@@ -1610,21 +1737,23 @@ var file_cmd_proto_depIdxs = []int32{
 	2,  // 5: ziti.cmd.pb.UpdateEntityCommand.ctx:type_name -> ziti.cmd.pb.ChangeContext
 	2,  // 6: ziti.cmd.pb.DeleteEntityCommand.ctx:type_name -> ziti.cmd.pb.ChangeContext
 	2,  // 7: ziti.cmd.pb.DeleteTerminatorsBatchCommand.ctx:type_name -> ziti.cmd.pb.ChangeContext
-	20, // 8: ziti.cmd.pb.Service.tags:type_name -> ziti.cmd.pb.Service.TagsEntry
-	21, // 9: ziti.cmd.pb.Router.tags:type_name -> ziti.cmd.pb.Router.TagsEntry
-	18, // 10: ziti.cmd.pb.Router.interfaces:type_name -> ziti.cmd.pb.Interface
-	22, // 11: ziti.cmd.pb.Router.ctrlChanListeners:type_name -> ziti.cmd.pb.Router.CtrlChanListenersEntry
-	23, // 12: ziti.cmd.pb.Terminator.peerData:type_name -> ziti.cmd.pb.Terminator.PeerDataEntry
-	24, // 13: ziti.cmd.pb.Terminator.tags:type_name -> ziti.cmd.pb.Terminator.TagsEntry
-	13, // 14: ziti.cmd.pb.Service.TagsEntry.value:type_name -> ziti.cmd.pb.TagValue
-	13, // 15: ziti.cmd.pb.Router.TagsEntry.value:type_name -> ziti.cmd.pb.TagValue
-	15, // 16: ziti.cmd.pb.Router.CtrlChanListenersEntry.value:type_name -> ziti.cmd.pb.CtrlChanListenerDetail
-	13, // 17: ziti.cmd.pb.Terminator.TagsEntry.value:type_name -> ziti.cmd.pb.TagValue
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	2,  // 8: ziti.cmd.pb.ChangeSetCommand.ctx:type_name -> ziti.cmd.pb.ChangeContext
+	14, // 9: ziti.cmd.pb.ChangeSetCommand.changes:type_name -> ziti.cmd.pb.ChangeSetEntry
+	22, // 10: ziti.cmd.pb.Service.tags:type_name -> ziti.cmd.pb.Service.TagsEntry
+	23, // 11: ziti.cmd.pb.Router.tags:type_name -> ziti.cmd.pb.Router.TagsEntry
+	20, // 12: ziti.cmd.pb.Router.interfaces:type_name -> ziti.cmd.pb.Interface
+	24, // 13: ziti.cmd.pb.Router.ctrlChanListeners:type_name -> ziti.cmd.pb.Router.CtrlChanListenersEntry
+	25, // 14: ziti.cmd.pb.Terminator.peerData:type_name -> ziti.cmd.pb.Terminator.PeerDataEntry
+	26, // 15: ziti.cmd.pb.Terminator.tags:type_name -> ziti.cmd.pb.Terminator.TagsEntry
+	15, // 16: ziti.cmd.pb.Service.TagsEntry.value:type_name -> ziti.cmd.pb.TagValue
+	15, // 17: ziti.cmd.pb.Router.TagsEntry.value:type_name -> ziti.cmd.pb.TagValue
+	17, // 18: ziti.cmd.pb.Router.CtrlChanListenersEntry.value:type_name -> ziti.cmd.pb.CtrlChanListenerDetail
+	15, // 19: ziti.cmd.pb.Terminator.TagsEntry.value:type_name -> ziti.cmd.pb.TagValue
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_cmd_proto_init() }
@@ -1632,7 +1761,7 @@ func file_cmd_proto_init() {
 	if File_cmd_proto != nil {
 		return
 	}
-	file_cmd_proto_msgTypes[11].OneofWrappers = []any{
+	file_cmd_proto_msgTypes[13].OneofWrappers = []any{
 		(*TagValue_BoolValue)(nil),
 		(*TagValue_StringValue)(nil),
 		(*TagValue_FpValue)(nil),
@@ -1644,7 +1773,7 @@ func file_cmd_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cmd_proto_rawDesc), len(file_cmd_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   23,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
