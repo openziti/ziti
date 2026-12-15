@@ -19,11 +19,11 @@ package model
 import "math"
 
 func resolveParsedNumber(v interface{}) interface{} {
-	if parsedNumber, ok := v.(ParsedNumber); ok {
+	if number, ok := v.(parsedNumber); ok {
 		//floats don't parse as int, try int first, then float, else give up
-		if intVal, err := parsedNumber.Int64(); err == nil {
+		if intVal, err := number.Int64(); err == nil {
 			v = intVal
-		} else if floatVal, err := parsedNumber.Float64(); err == nil {
+		} else if floatVal, err := number.Float64(); err == nil {
 			v = floatVal
 			intVal := math.Trunc(floatVal)
 			if intVal == floatVal {
@@ -49,6 +49,11 @@ func narrowJsonTypesList(l []interface{}) {
 	}
 }
 
+// NarrowJsonTypes replaces each number in m, nested maps and lists included, that a json.Decoder
+// produced with UseNumber: with an int64 when it is an integer literal in int64's range, and with a
+// float64 otherwise, so 3.0 stays a float64. A number outside float64's range is left as it was. m
+// is changed in place; callers narrow decoded config data with it so the data holds the same types
+// whichever path decoded it.
 func NarrowJsonTypes(m map[string]interface{}) {
 	for k, v := range m {
 		v = resolveParsedNumber(v)
@@ -64,7 +69,7 @@ func NarrowJsonTypes(m map[string]interface{}) {
 	}
 }
 
-type ParsedNumber interface {
+type parsedNumber interface {
 	String() string
 	Float64() (float64, error)
 	Int64() (int64, error)
