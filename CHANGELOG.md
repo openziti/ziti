@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [Read Permissions for Policy Advice and Attribute Usage](#read-permissions-for-policy-advice-and-attribute-usage) - Policy advice and the role-attribute usage endpoints require read access to every entity type they report on
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -859,6 +860,25 @@ quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
 
+## Read Permissions for Policy Advice and Attribute Usage
+
+Policy advice and the role-attribute usage endpoints report on more than one entity type, so they now
+require read access to every type they report on. Identities with `admin` or `admin_readonly` aren't
+affected. An identity with per-type permissions gets a 401 unless it can read each type below, through
+the type's permission (`service-policy`) or its read permission (`service-policy.read`).
+
+| Endpoint | Requires read access to |
+|---|---|
+| `/identities/{id}/policy-advice/{serviceId}` | `service`, `identity`, `service-policy`, `edge-router-policy`, `service-edge-router-policy`, `router` |
+| `/identity-role-attribute-usage` | `identity`, `service-policy`, `edge-router-policy` |
+| `/edge-router-role-attribute-usage` | `router`, `edge-router-policy`, `service-edge-router-policy` |
+| `/service-role-attribute-usage` | `service`, `service-policy`, `service-edge-router-policy` |
+| `/posture-check-role-attribute-usage` | `posture-check`, `service-policy` |
+
+Policy advice used to check only `service` read, so an identity that uses it with per-type permissions
+needs the other five reads granted. The role-attribute usage endpoints are new in this release. The
+`*-role-attributes` list endpoints still need read access to their own type only.
+
 ## Current Beta Features
 
 Beta features are still under development and are subject to change. They should
@@ -1012,6 +1032,7 @@ Thanks to the community members who contributed to this release.
 
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
+    * [Issue #4915](https://github.com/openziti/ziti/issues/4915) - Policy advice returns identity, policy and router data to callers that can only read services
     * [Issue #4895](https://github.com/openziti/ziti/issues/4895) - Role-attribute usage endpoints return policy data to callers that can't read policies
     * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator

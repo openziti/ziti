@@ -155,7 +155,15 @@ func (r *IdentityRouter) Register(ae *env.AppEnv) {
 	// policy advice URL
 	ae.ManagementApi.IdentityGetIdentityPolicyAdviceHandler = identity.GetIdentityPolicyAdviceHandlerFunc(func(params identity.GetIdentityPolicyAdviceParams, _ interface{}) middleware.Responder {
 		ae.InitPermissionsContext(params.HTTPRequest, permissions.Management, "service", permissions.Read)
-		return ae.IsAllowed(r.getPolicyAdvice, params.HTTPRequest, params.ID, params.ServiceID, permissions.DefaultManagementAccess())
+		// The advice also reports on the identity, the policies joining it to the service, and the
+		// edge routers the two share.
+		return ae.IsAllowed(r.getPolicyAdvice, params.HTTPRequest, params.ID, params.ServiceID,
+			permissions.DefaultManagementAccess(),
+			permissions.HasReadAccess("identity"),
+			permissions.HasReadAccess("service-policy"),
+			permissions.HasReadAccess("edge-router-policy"),
+			permissions.HasReadAccess("service-edge-router-policy"),
+			permissions.HasReadAccess("router"))
 	})
 
 	// posture data
