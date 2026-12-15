@@ -24,6 +24,7 @@ shows which applied migrations are rollback-safe.
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
     * [Issue #4917](https://github.com/openziti/ziti/issues/4917) - [Backport-2.0] fabric inspect data-model-index doesn't move for writes outside the router data model
+    * [Issue #4918](https://github.com/openziti/ziti/issues/4918) - [Backport-2.0] Advance the applied raft index when a configuration entry is saved
 
 
 # Release 2.0.9

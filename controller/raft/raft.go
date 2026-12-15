@@ -259,8 +259,9 @@ func (self *Controller) GetRaft() *raft.Raft {
 	return self.Raft
 }
 
-// GetAppliedIndex returns the last command index applied to the local bolt store. Deliberately not
-// Raft.AppliedIndex(), which advances when a commit is handed to the FSM, not when the FSM has finished it.
+// GetAppliedIndex returns the index of the last raft command or configuration entry applied to the local
+// bolt store, which is also what it reports after a restart. Deliberately not Raft.AppliedIndex(), which
+// advances when a commit is handed to the FSM, not when the FSM has finished it.
 func (self *Controller) GetAppliedIndex() uint64 {
 	return self.indexTracker.Index()
 }

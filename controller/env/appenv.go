@@ -558,6 +558,8 @@ type HostController interface {
 	GetCommandDispatcher() command.Dispatcher
 	GetPeerSigners() []*x509.Certificate
 	GetEventDispatcher() event.Dispatcher
+	// GetRaftIndex returns the index of the last raft command or configuration entry applied to the
+	// local bolt store.
 	GetRaftIndex() uint64
 	GetPeerAddresses() []string
 	GetRaftInfo() (string, string, string)
