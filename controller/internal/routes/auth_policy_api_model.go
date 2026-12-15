@@ -124,9 +124,9 @@ func MapPatchAuthPolicyToModel(id string, authPolicy *rest_model.AuthPolicyPatch
 		if authPolicy.Primary.Updb != nil {
 			ret.Primary.Updb = model.AuthPolicyUpdb{
 				Allowed:                BoolOrDefault(authPolicy.Primary.Updb.Allowed),
-				MinPasswordLength:      0,
+				MinPasswordLength:      Int64OrDefault(authPolicy.Primary.Updb.MinPasswordLength),
 				RequireSpecialChar:     BoolOrDefault(authPolicy.Primary.Updb.RequireSpecialChar),
-				RequireNumberChar:      BoolOrDefault(authPolicy.Primary.Updb.RequireMixedCase),
+				RequireNumberChar:      BoolOrDefault(authPolicy.Primary.Updb.RequireNumberChar),
 				RequireMixedCase:       BoolOrDefault(authPolicy.Primary.Updb.RequireMixedCase),
 				MaxAttempts:            Int64OrDefault(authPolicy.Primary.Updb.MaxAttempts),
 				LockoutDurationMinutes: Int64OrDefault(authPolicy.Primary.Updb.LockoutDurationMinutes),
