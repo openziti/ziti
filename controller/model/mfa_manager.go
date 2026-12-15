@@ -334,6 +334,10 @@ func (self *MfaManager) DeleteForIdentity(identity *Identity, code string, ctx *
 		//if MFA is enabled require a valid code
 		valid, err := self.Verify(mfa, code, ctx)
 
+		if apierror.IsMfaTooManyAttempts(err) {
+			return err
+		}
+
 		if err != nil || !valid {
 			return apierror.NewInvalidMfaTokenError()
 		}
