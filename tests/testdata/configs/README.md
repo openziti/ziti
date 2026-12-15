@@ -106,6 +106,10 @@ testdata/configs/
   `alt_server_certs` entry whose only SAN is the wildcard `*.wildcard.test`, with the `edge-oidc` binding
   setting `allowedHostnames: [ctrl.wildcard.test]`. Used by `Test_OidcDiscoveryEndpoints_WildcardIssuer`.
 
+- **`mgmt-caller-check`** (`MgmtCallerCheck`) — Controller-only config identical to
+  `default-ats/ctrl.yml` except the `fabric` binding sets `callerCheckInterval: 1s`, so management
+  channel connections recheck their caller every second. Used by `Test_MgmtChannelCallerRecheck`.
+
 ## Adding a New Config Set
 
 1. Create a subdirectory with a short, descriptive name (kebab-case).

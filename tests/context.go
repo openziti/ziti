@@ -266,6 +266,42 @@ func (ctx *TestContext) NewEdgeManagementApiWithToken(accessToken string) *Manag
 	return client
 }
 
+// NewAccessToken mints an access token for identityId in API session apiSessionId, expiring at
+// expiresAt and signed as the controller signs the access tokens it issues. It is issued a minute
+// ago, so an identity revocation created now covers it.
+func (ctx *TestContext) NewAccessToken(identityId, apiSessionId string, expiresAt time.Time) (string, error) {
+	return ctx.NewAccessTokenIssuedAt(identityId, apiSessionId, time.Now().Add(-time.Minute), expiresAt)
+}
+
+// NewAccessTokenIssuedAt is NewAccessToken with the token's issue time set to issuedAt, which may
+// be in the future: the token is valid from a minute ago either way. A token issued after an
+// identity revocation isn't covered by it.
+func (ctx *TestContext) NewAccessTokenIssuedAt(identityId, apiSessionId string, issuedAt, expiresAt time.Time) (string, error) {
+	validFrom := time.Now().Add(-time.Minute)
+	claims := &common.AccessClaims{
+		AccessTokenClaims: oidcPkg.AccessTokenClaims{
+			TokenClaims: oidcPkg.TokenClaims{
+				Issuer:     ctx.EdgeController.AppEnv.RootIssuer(),
+				Subject:    identityId,
+				Audience:   []string{common.ClaimAudienceOpenZiti},
+				Expiration: oidcPkg.FromTime(expiresAt),
+				IssuedAt:   oidcPkg.FromTime(issuedAt),
+				AuthTime:   oidcPkg.FromTime(validFrom),
+				NotBefore:  oidcPkg.FromTime(validFrom),
+				Nonce:      uuid.NewString(),
+				ClientID:   common.ClaimClientIdOpenZiti,
+				JWTID:      uuid.NewString(),
+			},
+			Scopes: []string{"openid"},
+		},
+		CustomClaims: common.CustomClaims{
+			ApiSessionId: apiSessionId,
+			Type:         common.TokenTypeAccess,
+		},
+	}
+	return ctx.EdgeController.AppEnv.GetRootTlsJwtSigner().Generate(claims)
+}
+
 // NewEdgeClientApiWithToken returns a ClientHelperClient pre-loaded with the
 // given raw OIDC access token. No authentication step is required.
 func (ctx *TestContext) NewEdgeClientApiWithToken(accessToken string) *ClientHelperClient {
@@ -390,7 +426,16 @@ func (ctx *TestContext) NewClientComponents(apiPath string) (*resty.Client, *htt
 	return client, httpClient, clientTransport
 }
 
+// NewWsMgmtChannel dials the management channel as the admin management session.
 func (ctx *TestContext) NewWsMgmtChannel(bindHandler channel.BindHandler) (channel.Channel, error) {
+	header := http.Header{}
+	header.Set(common.ZtSessionHeader, *ctx.AdminManagementSession.AuthResponse.Token)
+	return ctx.NewWsMgmtChannelWithHeader(header, bindHandler)
+}
+
+// NewWsMgmtChannelWithHeader dials the management channel with header, which carries its
+// authorization, on the websocket upgrade request. bindHandler may be nil.
+func (ctx *TestContext) NewWsMgmtChannelWithHeader(header http.Header, bindHandler channel.BindHandler) (channel.Channel, error) {
 	log := pfxlog.Logger()
 
 	wsUrl := "wss://" + ctx.ApiHost + "/fabric/v1/ws-api"
@@ -401,10 +446,7 @@ func (ctx *TestContext) NewWsMgmtChannel(bindHandler channel.BindHandler) (chann
 		HandshakeTimeout: 5 * time.Second,
 	}
 
-	authHeader := http.Header{}
-	authHeader.Set(common.ZtSessionHeader, *ctx.AdminManagementSession.AuthResponse.Token)
-
-	conn, resp, err := dialer.Dial(wsUrl, authHeader)
+	conn, resp, err := dialer.Dial(wsUrl, header)
 	if err != nil {
 		if resp != nil {
 			if body, rerr := io.ReadAll(resp.Body); rerr == nil {
