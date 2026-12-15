@@ -3,6 +3,7 @@
 ## What's New
 
 * [Named Datastore Migrations](#named-datastore-migrations) - The controller tracks datastore migrations by name. A datastore it converts can't be opened by 2.0.9 or earlier
+* [Read Permissions for Policy Advice and Attribute Usage](#read-permissions-for-policy-advice-and-attribute-usage) - Policy advice and the role-attribute usage endpoints require read access to every entity type they report on
 
 ## Named Datastore Migrations
 
@@ -19,11 +20,31 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## Read Permissions for Policy Advice and Attribute Usage
+
+Policy advice and the role-attribute usage endpoints report on more than one entity type, so they now
+require read access to every type they report on. Identities with `admin` or `admin_readonly` aren't
+affected. An identity with per-type permissions gets a 401 unless it can read each type below, through
+the type's permission (`service-policy`) or its read permission (`service-policy.read`).
+
+| Endpoint | Requires read access to |
+|---|---|
+| `/identities/{id}/policy-advice/{serviceId}` | `service`, `identity`, `service-policy`, `edge-router-policy`, `service-edge-router-policy`, `router` |
+| `/identity-role-attribute-usage` | `identity`, `service-policy`, `edge-router-policy` |
+| `/edge-router-role-attribute-usage` | `router`, `edge-router-policy`, `service-edge-router-policy` |
+| `/service-role-attribute-usage` | `service`, `service-policy`, `service-edge-router-policy` |
+| `/posture-check-role-attribute-usage` | `posture-check`, `service-policy` |
+
+Policy advice used to check only `service` read, so an identity that uses it with per-type permissions
+needs the other five reads granted. The role-attribute usage endpoints are new in this release. The
+`*-role-attributes` list endpoints still need read access to their own type only.
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
     * [Issue #4751](https://github.com/openziti/ziti/issues/4751) - [Backport-2.0] Expanded attribute query support in management API; add policy attribute support and usage count
+    * [Issue #4916](https://github.com/openziti/ziti/issues/4916) - [Backport-2.0] Policy advice returns identity, policy and router data to callers that can only read services
 
 
 # Release 2.0.9
