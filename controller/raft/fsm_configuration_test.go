@@ -45,6 +45,7 @@ func Test_BoltDbFsm_adoptConfiguration(t *testing.T) {
 		dbIndex, err := fsm.loadCurrentIndex()
 		req.NoError(err)
 		req.Equal(uint64(1796), dbIndex, "the db's raft index must not move, or replay skips the commands below the configuration entry")
+		req.Equal(uint64(1796), fsm.indexTracker.Index(), "the applied index must not move with the db's raft index left alone")
 		req.Empty(dispatcher.events(), "an adoption without announce must not dispatch an event")
 
 		req.NoError(fsm.Close())
@@ -105,6 +106,25 @@ func Test_BoltDbFsm_adoptConfiguration(t *testing.T) {
 		req.Equal(uint64(2500), state.Index)
 		req.ElementsMatch(members("ctrl1", "ctrl2"), state.Servers)
 		req.Len(dispatcher.events(), 1, "an adoption that changes nothing must not be announced")
+	})
+}
+
+func Test_BoltDbFsm_StoreConfiguration(t *testing.T) {
+	t.Run("a configuration entry's index is reported as applied the same before and after a restart", func(t *testing.T) {
+		req := require.New(t)
+
+		// arrange
+		dataDir := t.TempDir()
+		fsm, _ := newConfigurationTestFsmIn(t, dataDir, 1796, "ctrl1")
+
+		// act
+		fsm.StoreConfiguration(2414, configurationOf("ctrl1", "ctrl2", "ctrl3"))
+
+		// assert
+		req.Equal(uint64(2414), fsm.indexTracker.Index())
+		req.NoError(fsm.Close())
+		reopened, _ := newConfigurationTestFsmIn(t, dataDir, 0)
+		req.Equal(uint64(2414), reopened.indexTracker.Index())
 	})
 }
 
