@@ -196,8 +196,9 @@ func (self *BoltDbFsm) loadServers() error {
 	return err
 }
 
-// storeConfigurationInRaft saves servers, and index as the db's raft index if saveRaftIndex is set.
-func (self *BoltDbFsm) storeConfigurationInRaft(index uint64, servers []raft.Server, saveRaftIndex bool) {
+// storeConfigurationInRaft saves servers, and index as the db's raft index if saveRaftIndex is set. It
+// reports whether the save committed; a failure is logged.
+func (self *BoltDbFsm) storeConfigurationInRaft(index uint64, servers []raft.Server, saveRaftIndex bool) bool {
 	err := self.db.Update(nil, func(ctx boltz.MutateContext) error {
 		if saveRaftIndex {
 			if err := self.updateIndexInTx(ctx.Tx(), index); err != nil {
@@ -209,7 +210,9 @@ func (self *BoltDbFsm) storeConfigurationInRaft(index uint64, servers []raft.Ser
 	if err != nil {
 		pfxlog.Logger().WithField("index", index).WithField("servers", servers).
 			WithError(err).Error("failed to store current raft configuration")
+		return false
 	}
+	return true
 }
 func (self *BoltDbFsm) storeServers(tx *bbolt.Tx, servers []raft.Server) error {
 	raftBucket := boltz.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket)
@@ -306,8 +309,9 @@ func (self *BoltDbFsm) adoptConfiguration(index uint64, configuration raft.Confi
 }
 
 // applyConfiguration caches configuration and saves its servers if index is newer than the cached member
-// list's, also saving index as the db's raft index if saveRaftIndex is set. It returns the members changed
-// event to announce, or nil if it doesn't apply.
+// list's. If saveRaftIndex is set it also saves index as the db's raft index and, once that commits,
+// reports index as applied through the index tracker. It returns the members changed event to announce,
+// or nil if it doesn't apply.
 func (self *BoltDbFsm) applyConfiguration(index uint64, configuration raft.Configuration, saveRaftIndex bool) *event.ClusterEvent {
 	self.configLock.Lock()
 	defer self.configLock.Unlock()
@@ -316,7 +320,9 @@ func (self *BoltDbFsm) applyConfiguration(index uint64, configuration raft.Confi
 		return nil
 	}
 
-	self.storeConfigurationInRaft(index, configuration.Servers, saveRaftIndex)
+	if self.storeConfigurationInRaft(index, configuration.Servers, saveRaftIndex) && saveRaftIndex {
+		self.indexTracker.NotifyOfIndex(index)
+	}
 	serversWithIndex := &ServersWithIndex{
 		Servers: configuration.Servers,
 		Index:   index,
