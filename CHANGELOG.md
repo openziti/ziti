@@ -1015,6 +1015,7 @@ Thanks to the community members who contributed to this release.
     * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
+    * [Issue #4856](https://github.com/openziti/ziti/issues/4856) - Timed identity disables never expire at routers, and routers don't check the disabled state on connect
     * [Issue #4840](https://github.com/openziti/ziti/issues/4840) - Forwarder reads a payload after forwarding it
     * [Issue #4529](https://github.com/openziti/ziti/issues/4529) - Dials to terminators whose host is gone fail as ROUTER_ERR_GENERIC and keep being selected
     * [Issue #4663](https://github.com/openziti/ziti/issues/4663) - Add metrics for the router data model subscriber goroutine

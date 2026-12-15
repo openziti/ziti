@@ -684,6 +684,11 @@ func (handler *sessionConnectionHandler) validateApiSession(binding channel.Bind
 		return fmt.Errorf("no api session found for token [%s], fingerprint: [%v], subjects [%v]", token, fingerprint, subjects)
 	}
 
+	if reason := state.ApiSessionDenial(handler.stateManager.RouterDataModel(), apiSession); reason != "" {
+		_ = ch.Close()
+		return fmt.Errorf("api session [%s] for identity [%s] refused: %s", apiSession.Id, apiSession.IdentityId, reason)
+	}
+
 	edgeConn.apiSessionToken = apiSession
 
 	// A session that authenticated with TOTP has already passed MFA; seed the posture baseline

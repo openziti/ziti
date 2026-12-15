@@ -137,7 +137,8 @@ type Oidc struct {
 	RevocationMaxQueued int
 
 	// RevocationEnforcerFrequency is how often the controller purges expired
-	// revocation records from the database.
+	// revocation records from the database, and ends timed identity disables
+	// that have passed.
 	RevocationEnforcerFrequency time.Duration
 }
 
