@@ -17,6 +17,7 @@
 package apierror
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/openziti/foundation/v2/errorz"
@@ -369,6 +370,13 @@ func NewMfaTooManyAttemptsError() *errorz.ApiError {
 		Message: MfaTooManyAttemptsMessage,
 		Status:  MfaTooManyAttemptsStatus,
 	}
+}
+
+// IsMfaTooManyAttempts reports whether err is, or wraps, the refusal NewMfaTooManyAttemptsError
+// returns.
+func IsMfaTooManyAttempts(err error) bool {
+	var apiErr *errorz.ApiError
+	return errors.As(err, &apiErr) && apiErr.AppCode == MfaTooManyAttemptsCode
 }
 
 func NewInvalidBackingTokenTypeError() *errorz.ApiError {

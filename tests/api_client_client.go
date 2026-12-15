@@ -34,6 +34,7 @@ import (
 	edgeApis "github.com/openziti/sdk-golang/edge-apis"
 	"github.com/openziti/sdk-golang/ziti"
 	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 )
 
@@ -785,6 +786,28 @@ func (t *TotpProvider) Code() string {
 
 	//pad leading 0s to 6 characters
 	return fmt.Sprintf("%06d", code)
+}
+
+// WrongCode returns a well-formed six-digit code the controller rejects right now: one the secret
+// doesn't produce for any time step the controller accepts, with one step of margin either side.
+func (t *TotpProvider) WrongCode() string {
+	if t.Secret == "" {
+		panic(errors.New("secret not set"))
+	}
+
+	step := time.Now().UTC().Unix() / 30
+	reach := int64(model.WindowSizeTOTP/2) + 1
+
+	accepted := map[int]struct{}{}
+	for s := step - reach; s <= step+reach; s++ {
+		accepted[dgoogauth.ComputeCode(t.Secret, s)] = struct{}{}
+	}
+
+	for code := 0; ; code++ {
+		if _, found := accepted[code]; !found {
+			return fmt.Sprintf("%06d", code)
+		}
+	}
 }
 
 // SingularClientTransportPool is a transport pool that only allows a single transport to be used, implements ClientTransportPool
