@@ -177,3 +177,18 @@ func Test_VerifyTOTP_LimitIsPerMfaRecord(t *testing.T) {
 	_, err := mgr.VerifyTOTP(other, "000000")
 	req.NoError(err, "one identity's failures must not hold another identity")
 }
+
+// Test_AdmitAttempt_CountsAttemptsInFlight admits attempts without verifying any, which is how
+// concurrent requests look while their codes are being checked. They count against the limit as
+// they are admitted, so the attempt after the limit is refused before any of them has failed.
+func Test_AdmitAttempt_CountsAttemptsInFlight(t *testing.T) {
+	req := require.New(t)
+
+	mgr := newMfaManagerForAttemptTest()
+
+	for i := 0; i < TotpMaxFailedAttempts; i++ {
+		req.True(mgr.admitAttempt(testMfaId), "attempt %d should be admitted", i+1)
+	}
+
+	req.False(mgr.admitAttempt(testMfaId), "the attempt after the limit should be refused")
+}
