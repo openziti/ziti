@@ -20,7 +20,7 @@ package dns
 
 // these functions are only implemented when OS=linux
 
-func NewDnsServer(addrs []string, upstreams []string, unanswered unansweredDisposition, mode upstreamMode) (Resolver, error) {
+func NewDnsServer(addrs []string, upstreams []string, unanswered unansweredDisposition, mode upstreamMode, _ *localOverrides) (Resolver, error) {
 	return nil, nil
 }
 

@@ -50,6 +50,8 @@ const (
 	dnsUpstreamFlag     = "dnsUpstream"
 	dnsUpstreamModeFlag = "dnsUpstreamMode"
 	dnsUnanswerableFlag = "dnsUnanswerable"
+	dnsHostsFileFlag    = "dnsHostsFile"
+	dnsExcludeFlag      = "dnsExclude"
 )
 
 var hostSpecificCmds []func() *cobra.Command
@@ -70,6 +72,8 @@ func NewTunnelCmd(legacy bool) *cobra.Command {
 	root.PersistentFlags().StringSlice(dnsUpstreamFlag, nil, "Upstream DNS server(s) for recursive queries (e.g., udp://10.96.0.10:53 or tcp://8.8.8.8:53). Repeat or comma-separate to specify multiple. See --dnsUpstreamMode for how multiple upstreams are queried.")
 	root.PersistentFlags().String(dnsUpstreamModeFlag, "", "How multiple DNS upstreams are queried (parallel|serial|failover|random, default: parallel). parallel fans out to all at once; serial/failover/random query one at a time and fail through to the next.")
 	root.PersistentFlags().String(dnsUnanswerableFlag, "", "Disposition for unanswerable DNS queries (timeout|servfail|refused, default: refused)")
+	root.PersistentFlags().String(dnsHostsFileFlag, "", "hosts-format file (e.g. /etc/hosts) whose names are answered before ziti intercepts are considered; re-read when it changes")
+	root.PersistentFlags().StringSlice(dnsExcludeFlag, nil, "names (or *.suffix wildcards) that must never resolve to a ziti address; they are forwarded to --dnsUpstream instead")
 	root.PersistentFlags().StringVar(&logFormatter, "log-formatter", "", "Specify log formatter [json|pretty|text]; default is pretty on a terminal and json when redirected (ZITI_LOG_NO_JSON forces pretty)")
 	root.PersistentFlags().StringP(dnsSvcIpRangeFlag, "d", "100.64.0.1/10", "cidr to use when assigning IPs to unresolvable intercept hostnames")
 	root.PersistentFlags().BoolVar(&cliAgentEnabled, "cli-agent", true, "Enable/disable CLI Agent (enabled by default)")
@@ -174,7 +178,10 @@ func rootPostRun(cmd *cobra.Command, _ []string) {
 	upstreams, _ := cmd.Flags().GetStringSlice(dnsUpstreamFlag)
 	upstreamMode, _ := cmd.Flags().GetString(dnsUpstreamModeFlag)
 	unansweredDisposition, _ := cmd.Flags().GetString(dnsUnanswerableFlag)
-	resolver, err := dns.NewResolver([]string{resolverConfig}, upstreams, unansweredDisposition, upstreamMode)
+	hostsFile, _ := cmd.Flags().GetString(dnsHostsFileFlag)
+	excludes, _ := cmd.Flags().GetStringSlice(dnsExcludeFlag)
+	resolver, err := dns.NewResolver([]string{resolverConfig}, upstreams, unansweredDisposition, upstreamMode,
+		dns.LocalOverrideConfig{HostsFile: hostsFile, Exclude: excludes})
 	if err != nil {
 		log.WithError(err).Fatal("failed to start DNS resolver")
 	}

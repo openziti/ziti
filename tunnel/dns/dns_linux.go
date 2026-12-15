@@ -36,7 +36,7 @@ import (
 // addresses. Each upstream is a URL of the form udp://host:port or
 // tcp://host:port. The mode argument selects how multiple upstreams are queried;
 // see resolver.queryUpstreams for the dispatch and winner-selection semantics.
-func NewDnsServer(addrs []string, upstreams []string, unanswered unansweredDisposition, mode upstreamMode) (Resolver, error) {
+func NewDnsServer(addrs []string, upstreams []string, unanswered unansweredDisposition, mode upstreamMode, overrides *localOverrides) (Resolver, error) {
 	log.Infof("starting dns server...")
 
 	r := &resolver{
@@ -47,6 +47,7 @@ func NewDnsServer(addrs []string, upstreams []string, unanswered unansweredDispo
 		domainsMtx:   sync.Mutex{},
 		upstreamMode: mode,
 		unanswered:   unanswered,
+		overrides:    overrides,
 	}
 
 	for _, upstreamConfig := range upstreams {

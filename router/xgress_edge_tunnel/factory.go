@@ -168,6 +168,8 @@ type Options struct {
 	dnsUpstreams     []string
 	dnsUpstreamMode  string
 	dnsUnanswerable  string
+	dnsHostsFile     string
+	dnsExclude       []string
 	lanIf            []string
 	services         []string
 	udpIdleTimeout   time.Duration
@@ -247,6 +249,39 @@ func (options *Options) load(data xgress.OptionsData) error {
 			default:
 				return errors.Errorf("invalid value '%v' for dnsUpstream, must be string or list of strings", value)
 			}
+		}
+
+		if value, found := data["dnsHostsFile"]; found {
+			if strVal, ok := value.(string); ok {
+				options.dnsHostsFile = strVal
+			} else {
+				return errors.Errorf("invalid value '%v' for dnsHostsFile, must be string value", value)
+			}
+		}
+
+		if value, found := data["dnsExclude"]; found {
+			switch v := value.(type) {
+			case string:
+				if v != "" {
+					options.dnsExclude = []string{v}
+				}
+			case []interface{}:
+				for _, item := range v {
+					strVal, ok := item.(string)
+					if !ok {
+						return errors.Errorf("invalid value '%v' in dnsExclude list, must be a string", item)
+					}
+					if strVal != "" {
+						options.dnsExclude = append(options.dnsExclude, strVal)
+					}
+				}
+			default:
+				return errors.Errorf("invalid value '%v' for dnsExclude, must be string or list of strings", value)
+			}
+		}
+
+		if err := dns.ValidateExclusions(options.dnsExclude); err != nil {
+			return errors.Wrap(err, "invalid value for dnsExclude")
 		}
 
 		if value, found := data["dnsUpstreamMode"]; found {
