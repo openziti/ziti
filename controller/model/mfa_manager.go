@@ -66,15 +66,18 @@ func NewMfaManager(env Env) *MfaManager {
 
 	RegisterManagerDecoder[*Mfa](env, manager)
 
+	env.GetStores().Mfa.AddEntityIdListener(manager.clearFailedAttempts, boltz.EntityDeleted)
+	go manager.purgeExpiredAttemptsUntilClosed(env.GetCloseNotifyChannel())
+
 	return manager
 }
 
 type MfaManager struct {
 	baseEntityManager[*Mfa, *db.Mfa]
 
-	// failedAttempts holds one entry per MFA record that has recently failed a code check, so
-	// it is bounded by the number of enrolled identities. Entries are dropped on a correct
-	// code and when the record is deleted.
+	// failedAttempts holds one entry per MFA record with attempts counted in its current window.
+	// Entries are dropped on a correct code, when the record is deleted by any path, and by a
+	// periodic sweep once their window has passed.
 	failedAttempts cmap.ConcurrentMap[string, *totpFailedAttempts]
 }
 
@@ -283,8 +286,37 @@ func (self *MfaManager) admitAttempt(mfaId string) bool {
 	return admitted
 }
 
+// clearFailedAttempts drops the attempt count of an MFA record. It also runs on every MFA record
+// delete, on each controller as it applies the delete. MFA ids are always generated when the record
+// is created, so a deleted id isn't reused and a late delete can't clear a newer record's count.
 func (self *MfaManager) clearFailedAttempts(mfaId string) {
 	self.failedAttempts.Remove(mfaId)
+}
+
+// purgeExpiredAttemptsUntilClosed removes attempt counts whose window has passed, once per
+// TotpFailedAttemptWindow, until closeNotify is closed.
+func (self *MfaManager) purgeExpiredAttemptsUntilClosed(closeNotify <-chan struct{}) {
+	ticker := time.NewTicker(TotpFailedAttemptWindow)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-closeNotify:
+			return
+		case now := <-ticker.C:
+			self.purgeExpiredAttempts(now)
+		}
+	}
+}
+
+// purgeExpiredAttempts removes the attempt counts whose window ended at or before now. Each entry is
+// re-checked under its shard lock, so one renewed since the keys were listed is kept.
+func (self *MfaManager) purgeExpiredAttempts(now time.Time) {
+	for _, mfaId := range self.failedAttempts.Keys() {
+		self.failedAttempts.RemoveCb(mfaId, func(_ string, attempts *totpFailedAttempts, exists bool) bool {
+			return exists && (attempts == nil || !now.Before(attempts.windowEnd))
+		})
+	}
 }
 
 func (self *MfaManager) DeleteForIdentity(identity *Identity, code string, ctx *change.Context) error {
@@ -310,8 +342,6 @@ func (self *MfaManager) DeleteForIdentity(identity *Identity, code string, ctx *
 	if err = self.Delete(mfa.Id, ctx); err != nil {
 		return err
 	}
-
-	self.clearFailedAttempts(mfa.Id)
 
 	return nil
 }

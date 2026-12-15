@@ -26,6 +26,7 @@ import (
 
 	"github.com/dgryski/dgoogauth"
 	"github.com/openziti/foundation/v2/errorz"
+	"github.com/openziti/ziti/controller/change"
 	"github.com/openziti/ziti/controller/models"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/stretchr/testify/require"
@@ -236,4 +237,58 @@ func Test_WrongTotpCode_IsNeverAccepted(t *testing.T) {
 				"the code returned for %v is accepted at that time", at)
 		}
 	}
+}
+
+// Test_MfaDelete_ClearsAttemptCounts counts attempts against an MFA record, deletes the record
+// through each path that removes MFA, and requires the count is gone afterwards.
+func Test_MfaDelete_ClearsAttemptCounts(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+
+	for _, path := range []struct {
+		name   string
+		delete func(identity *Identity, mfaId string) error
+	}{
+		{"deleting the MFA record", func(_ *Identity, mfaId string) error {
+			return ctx.managers.Mfa.Delete(mfaId, change.New())
+		}},
+		{"removing the identity's MFA", func(identity *Identity, _ string) error {
+			return ctx.managers.Mfa.DeleteAllForIdentity(identity.Id, change.New())
+		}},
+		{"deleting the identity", func(identity *Identity, _ string) error {
+			return ctx.managers.Identity.Delete(identity.Id, change.New())
+		}},
+	} {
+		t.Run(path.name+" clears its attempt count", func(t *testing.T) {
+			req := require.New(t)
+			identity := ctx.requireNewIdentity(false)
+			mfaId, err := ctx.managers.Mfa.CreateForIdentity(identity, change.New())
+			req.NoError(err)
+			req.True(ctx.managers.Mfa.admitAttempt(mfaId))
+			req.True(ctx.managers.Mfa.failedAttempts.Has(mfaId))
+
+			err = path.delete(identity, mfaId)
+
+			req.NoError(err)
+			req.False(ctx.managers.Mfa.failedAttempts.Has(mfaId), "the deleted record's attempt count should be dropped")
+		})
+	}
+}
+
+// Test_PurgeExpiredAttempts_RemovesOnlyExpiredWindows sweeps counts whose window has passed and
+// keeps the ones still counting.
+func Test_PurgeExpiredAttempts_RemovesOnlyExpiredWindows(t *testing.T) {
+	req := require.New(t)
+
+	mgr := newMfaManagerForAttemptTest()
+	now := time.Now()
+	mgr.failedAttempts.Set("expired", &totpFailedAttempts{count: 3, windowEnd: now.Add(-time.Second)})
+	mgr.failedAttempts.Set("ending-now", &totpFailedAttempts{count: 3, windowEnd: now})
+	mgr.failedAttempts.Set("live", &totpFailedAttempts{count: 3, windowEnd: now.Add(time.Minute)})
+
+	mgr.purgeExpiredAttempts(now)
+
+	req.False(mgr.failedAttempts.Has("expired"))
+	req.False(mgr.failedAttempts.Has("ending-now"))
+	req.True(mgr.failedAttempts.Has("live"))
 }
