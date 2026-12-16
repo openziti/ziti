@@ -3,6 +3,7 @@
 ## What's New
 
 * [Named Datastore Migrations](#named-datastore-migrations) - The controller tracks datastore migrations by name. A datastore it converts can't be opened by 2.0.9 or earlier
+* [MFA Attempt Limit](#mfa-attempt-limit) - After ten wrong TOTP or recovery codes in five minutes, an MFA record refuses further codes with 429 `MFA_TOO_MANY_ATTEMPTS`
 
 ## Named Datastore Migrations
 
@@ -19,9 +20,33 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## MFA Attempt Limit
+
+Nothing limited how many TOTP or recovery codes could be submitted for an MFA record, so a caller
+holding an identity's first factor could guess its way through the six-digit codes
+([#4421](https://github.com/openziti/ziti/issues/4421)). An MFA record now accepts ten wrong codes in
+five minutes. After that, every route that checks a code refuses further codes until five minutes
+after the first wrong one, correct codes included. A correct code before the limit clears the count, so
+a user who mistypes and then gets it right isn't held.
+
+* TOTP and recovery codes share the limit.
+* A refusal answers 429 `MFA_TOO_MANY_ATTEMPTS`: on `/authenticate/mfa`, the OIDC TOTP login, TOTP
+  enrollment, the current identity's MFA routes, and `/current-api-session/totp-token`. The OIDC
+  login page shows its message.
+* Each controller counts attempts on its own, and a restart clears its counts.
+
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@dmuensterer](https://github.com/dmuensterer) reported and fixed the missing limit on MFA code
+  attempts ([#4421](https://github.com/openziti/ziti/issues/4421)).
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4931](https://github.com/openziti/ziti/issues/4931) - [Backport-2.0] TOTP attempt limit: concurrent requests get past it, counts outlive their records, and refusals don't always answer 429
+    * [Issue #4930](https://github.com/openziti/ziti/issues/4930) - [Backport-2.0] Failed TOTP attempts are not rate-limited/unlimited
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
 
 
