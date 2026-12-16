@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [MFA Attempt Limit](#mfa-attempt-limit) - After ten wrong TOTP or recovery codes in five minutes, an MFA record refuses further codes with 429 `MFA_TOO_MANY_ATTEMPTS`
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -859,6 +860,21 @@ quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
 
+## MFA Attempt Limit
+
+Nothing limited how many TOTP or recovery codes could be submitted for an MFA record, so a caller
+holding an identity's first factor could guess its way through the six-digit codes
+([#4421](https://github.com/openziti/ziti/issues/4421)). An MFA record now accepts ten wrong codes in
+five minutes. After that, every route that checks a code refuses further codes until five minutes
+after the first wrong one, correct codes included. A correct code before the limit clears the count, so
+a user who mistypes and then gets it right isn't held.
+
+* TOTP and recovery codes share the limit.
+* A refusal answers 429 `MFA_TOO_MANY_ATTEMPTS`: on `/authenticate/mfa`, the OIDC TOTP login, TOTP
+  enrollment, the current identity's MFA routes, and `/current-api-session/totp-token`. The OIDC
+  login page shows its message.
+* Each controller counts attempts on its own, and a restart clears its counts.
+
 ## Current Beta Features
 
 Beta features are still under development and are subject to change. They should
@@ -922,6 +938,8 @@ Thanks to the community members who contributed to this release.
 * [@msbusk](https://github.com/msbusk) diagnosed the circuit leak in
   [#4184](https://github.com/openziti/ziti/issues/4184) and validated the fix against a
   production workload.
+* [@dmuensterer](https://github.com/dmuensterer) reported and fixed the missing limit on MFA code
+  attempts ([#4421](https://github.com/openziti/ziti/issues/4421)).
 
 ## Component Updates and Bug Fixes
 
@@ -1012,6 +1030,8 @@ Thanks to the community members who contributed to this release.
 
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
+    * [Issue #4914](https://github.com/openziti/ziti/issues/4914) - TOTP attempt limit: concurrent requests get past it, counts outlive their records, and refusals don't always answer 429
+    * [Issue #4421](https://github.com/openziti/ziti/issues/4421) - Failed TOTP attempts are not rate-limited/unlimited
     * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default

@@ -32,6 +32,7 @@ import (
 	edgeApis "github.com/openziti/sdk-golang/v2/edge-apis"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/ziti/util"
 )
 
@@ -977,6 +978,29 @@ func (helper *ManagementHelperClient) CreateUpdbIdentityWithAuthPolicy(authPolic
 	}
 
 	return edgeApis.NewUpdbCredentials(username, password), nil
+}
+
+// CreateUpdbIdentityWithTotp creates a non-admin identity with a password authenticator under the
+// default auth policy, authenticates it on a new client API session, and enrolls and verifies TOTP from
+// that session. It returns the identity's credentials, the session that enrolled, and its TOTP provider.
+func (helper *ManagementHelperClient) CreateUpdbIdentityWithTotp() (*edgeApis.UpdbCredentials, *ClientHelperClient, *TotpProvider, error) {
+	creds, err := helper.CreateUpdbIdentityWithAuthPolicy(db.DefaultAuthPolicyId)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	creds.CaPool = helper.testCtx.ControllerCaPool()
+
+	client := helper.testCtx.NewEdgeClientApi(nil)
+	if _, err = client.Authenticate(creds, nil); err != nil {
+		return nil, nil, nil, fmt.Errorf("could not authenticate the new identity: %w", rest_util.WrapErr(err))
+	}
+
+	totp, _, err := client.EnrollTotpMfa()
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("could not enroll totp: %w", err)
+	}
+
+	return creds, client, totp, nil
 }
 
 // CreateRevocation creates a new revocation entry for the given id and type via the Management API.
