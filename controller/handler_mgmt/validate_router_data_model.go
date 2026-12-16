@@ -24,6 +24,7 @@ import (
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/channel/v5/protobufs"
 	"github.com/openziti/foundation/v2/concurrenz"
+	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/common/pb/mgmt_pb"
 	"github.com/openziti/ziti/v2/controller/env"
@@ -138,7 +139,9 @@ func (handler *validateRouterDataModelHandler) ValidateRouterDataModel(req *mgmt
 				// Each router gets a per-router-filtered snapshot: router-target
 				// configs not associated with this router are excluded, matching
 				// what the rtx filter delivers in normal operation.
-				dataState := handler.appEnv.Broker.GetRouterDataModel().GetDataStateForRouter(router.Id)
+				receivesExternalChecks := connectedRouter.Capabilities != nil &&
+					connectedRouter.Capabilities.IsSet(capabilities.RouterExternalPostureChecks)
+				dataState := handler.appEnv.Broker.GetRouterDataModel().GetDataStateForRouter(router.Id, receivesExternalChecks)
 				sem.Acquire()
 				go func() {
 					defer sem.Release()

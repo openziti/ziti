@@ -21,6 +21,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"sort"
+	"sync/atomic"
 
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/foundation/v2/concurrenz"
@@ -82,6 +83,8 @@ type RouterDataModelSender struct {
 	// timelineId identifies the database that events are flowing from. This will be reset whenever we change the
 	// underlying datastore
 	timelineSource TimelineIdSource
+
+	externalFilter atomic.Pointer[externalCheckFilter]
 }
 
 // NewRouterDataModelSender creates a new RouterDataModelSender that will store events in a circular buffer of
@@ -144,6 +147,7 @@ func (rdm *RouterDataModelSender) ApplyChangeSet(change *edge_ctrl_pb.DataState_
 				Debug("handling change set entry")
 			rdm.Handle(event)
 		}
+		rdm.updateExternalCheckFilter(change)
 		changeAccepted = true
 	})
 
@@ -432,25 +436,33 @@ func (rdm *RouterDataModelSender) GetDataState() *edge_ctrl_pb.DataState {
 	return result
 }
 
-// GetDataStateForRouter returns a full snapshot scoped to the given router:
-// router-target configs the router isn't associated with are filtered out.
-// All other entity types (services, identities, policies, router-entity events,
-// service-target configs, etc.) flow unchanged. Used by both the rtx full-sync
-// path and the controller-side validation handler.
-func (rdm *RouterDataModelSender) GetDataStateForRouter(routerId string) *edge_ctrl_pb.DataState {
-	state := rdm.GetDataState()
+// GetDataStateForRouter returns a full snapshot scoped to the given router, filtered as
+// FilterEventsForRouter filters. receivesExternalChecks reports whether the router advertises
+// RouterExternalPostureChecks. The snapshot and the filter are read together, so a change applied
+// meanwhile can't leave them out of step. Used by both the rtx full-sync path and the controller-side
+// validation handler.
+func (rdm *RouterDataModelSender) GetDataStateForRouter(routerId string, receivesExternalChecks bool) *edge_ctrl_pb.DataState {
+	var state *edge_ctrl_pb.DataState
+	var filter *RouterFilter
+	rdm.EventCache.WhileLocked(func(currentIndex uint64) {
+		filter = rdm.FilterForRouter(routerId, receivesExternalChecks)
+		state = rdm.getDataStateAlreadyLocked(currentIndex)
+	})
 	if state == nil {
 		return nil
 	}
-	if filtered, changed := rdm.FilterEventsForRouter(routerId, state.Events, false); changed {
+	if filtered, changed := rdm.FilterEventsForRouter(filter, state.Events, false); changed {
 		state.Events = filtered
 	}
 	return state
 }
 
-// FilterEventsForRouter returns the events to deliver to the given router. Config
+// FilterEventsForRouter returns the events to deliver to the filter's router. Config
 // events whose ConfigType targets routers flow only when the router's Configs list
-// contains them; service-target configs and all other event types pass through.
+// contains them; service-target configs pass through. A router without
+// RouterExternalPostureChecks is sent no EXTERNAL posture check event, and no event
+// for a service policy that references one, its relationship changes included. All
+// other event types pass through.
 //
 // When synthesizeMissing is true (delta path) and the routerId's own Router event
 // flows, emit synthetic Config events for every config currently in the router's
@@ -462,10 +474,11 @@ func (rdm *RouterDataModelSender) GetDataStateForRouter(routerId string) *edge_c
 // The returned changed flag is true when the result differs from the input. When
 // false, the caller can reuse the original slice and skip rebuilding the
 // enclosing change set.
-func (rdm *RouterDataModelSender) FilterEventsForRouter(routerId string, events []*edge_ctrl_pb.DataState_Event, synthesizeMissing bool) ([]*edge_ctrl_pb.DataState_Event, bool) {
+func (rdm *RouterDataModelSender) FilterEventsForRouter(filter *RouterFilter, events []*edge_ctrl_pb.DataState_Event, synthesizeMissing bool) ([]*edge_ctrl_pb.DataState_Event, bool) {
 	if len(events) == 0 {
 		return events, false
 	}
+	routerId := filter.routerId
 
 	var routerConfigs map[string]struct{}
 	var configsCached bool
@@ -493,6 +506,10 @@ func (rdm *RouterDataModelSender) FilterEventsForRouter(routerId string, events 
 	// Fast path: scan once to see whether any event needs filtering or synthesis.
 	needsRebuild := false
 	for _, e := range events {
+		if filter.withholds(e) {
+			needsRebuild = true
+			break
+		}
 		switch m := e.Model.(type) {
 		case *edge_ctrl_pb.DataState_Event_Config:
 			if isRouterTargetConfig(m.Config.TypeId) && !isConfigForRouter(m.Config.Id) {
@@ -514,6 +531,9 @@ func (rdm *RouterDataModelSender) FilterEventsForRouter(routerId string, events 
 
 	out := make([]*edge_ctrl_pb.DataState_Event, 0, len(events))
 	for _, e := range events {
+		if filter.withholds(e) {
+			continue
+		}
 		switch m := e.Model.(type) {
 		case *edge_ctrl_pb.DataState_Event_Config:
 			if !isRouterTargetConfig(m.Config.TypeId) || isConfigForRouter(m.Config.Id) {

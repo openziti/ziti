@@ -374,6 +374,8 @@ func MapPostureDataFailedSessionRequestToRestModel(modelFailedSessionRequests []
 					checks = append(checks, MapPostureCheckFailureOsToRestModel(pdCheck))
 				case string(rest_model.PostureCheckTypeMFA):
 					checks = append(checks, MapPostureCheckFailureMfaToRestModel(pdCheck))
+				case string(rest_model.PostureCheckTypeEXTERNAL):
+					// EXTERNAL checks have no failure model, so a failed one is left out of the policy's checks.
 				}
 				policyFailure.SetChecks(checks)
 			}

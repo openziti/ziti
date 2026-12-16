@@ -125,7 +125,11 @@ func (r *PostureCheckRouter) Detail(ae *env.AppEnv, rc *response.RequestContext)
 
 func (r *PostureCheckRouter) Create(ae *env.AppEnv, rc *response.RequestContext, params posture_checks.CreatePostureCheckParams) {
 	Create(rc, rc, PostureCheckLinkFactory, func() (string, error) {
-		return MapCreate(ae.Managers.PostureCheck.Create, MapCreatePostureCheckToModel(params.PostureCheck), rc)
+		id, err := MapCreate(ae.Managers.PostureCheck.Create, MapCreatePostureCheckToModel(params.PostureCheck), rc)
+		if err == nil {
+			r.addWarnings(ae, rc, id)
+		}
+		return id, err
 	})
 }
 
@@ -135,7 +139,11 @@ func (r *PostureCheckRouter) Delete(ae *env.AppEnv, rc *response.RequestContext)
 
 func (r *PostureCheckRouter) Update(ae *env.AppEnv, rc *response.RequestContext, params posture_checks.UpdatePostureCheckParams) {
 	Update(rc, func(id string) error {
-		return ae.Managers.PostureCheck.Update(MapUpdatePostureCheckToModel(params.ID, params.PostureCheck), nil, rc.NewChangeContext())
+		err := ae.Managers.PostureCheck.Update(MapUpdatePostureCheckToModel(params.ID, params.PostureCheck), nil, rc.NewChangeContext())
+		if err == nil {
+			r.addWarnings(ae, rc, id)
+		}
+		return err
 	})
 }
 
@@ -170,6 +178,17 @@ func (r *PostureCheckRouter) Patch(ae *env.AppEnv, rc *response.RequestContext, 
 			fields.AddField(db.FieldPostureCheckProcessMultiHashes)
 		}
 
-		return ae.Managers.PostureCheck.Update(check, fields.FilterMaps("tags"), rc.NewChangeContext())
+		err := ae.Managers.PostureCheck.Update(check, fields.FilterMaps("tags", "rule"), rc.NewChangeContext())
+		if err == nil {
+			r.addWarnings(ae, rc, id)
+		}
+		return err
 	})
+}
+
+// addWarnings adds the warnings a write that left the posture check as it now is carries.
+func (r *PostureCheckRouter) addWarnings(ae *env.AppEnv, rc *response.RequestContext, id string) {
+	for _, warning := range ae.Managers.PostureCheck.ExternalCheckWarnings(id) {
+		rc.AddWarning(warning)
+	}
 }

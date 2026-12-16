@@ -25,12 +25,12 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/stringz"
-	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/controller/models"
 	"github.com/openziti/ziti/v2/controller/response"
+	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"go.etcd.io/bbolt"
 )
 
@@ -221,6 +221,11 @@ func MapServiceToRestModel(ae *env.AppEnv, rc *response.RequestContext, service 
 		}
 
 		for _, postureCheck := range policyPostureChecks.PostureChecks {
+			// Routers evaluate EXTERNAL checks; the controller can't, and SDKs have nothing to submit
+			// for them, so they are left out and the policy's isPassing covers the rest.
+			if postureCheck.TypeId == model.PostureCheckTypeExternal {
+				continue
+			}
 			query := PostureCheckToQueries(postureCheck)
 
 			isCheckPassing := false

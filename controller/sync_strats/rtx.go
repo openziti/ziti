@@ -28,6 +28,7 @@ import (
 	"github.com/openziti/channel/v5/protobufs"
 	"github.com/openziti/foundation/v2/stringz"
 	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/common/ctrlchan"
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
@@ -189,6 +190,11 @@ func (rtx *RouterSender) subscribe(request *edge_ctrl_pb.SubscribeToDataModelReq
 func (rtx *RouterSender) handleSyncRequest(req *edge_ctrl_pb.SubscribeToDataModelRequest) {
 	if !req.Renew || req.SubscriptionId != rtx.subscriptionId {
 		rtx.currentIndex = req.CurrentIndex
+		// A router without the capability may be a downgraded build resuming on a persisted model that
+		// holds EXTERNAL checks, which it may not be able to handle, so it starts over from a full state.
+		if !rtx.receivesExternalChecks() && rtx.routerDataModel.HasExternalCheckPolicies() {
+			rtx.currentIndex = 0
+		}
 	}
 
 	if req.SubscriptionDurationSeconds < 10 {
@@ -232,9 +238,14 @@ func (rtx *RouterSender) handleModelChange() {
 
 	var events []*edge_ctrl_pb.DataState_ChangeSet
 	replayResult := common.ReplayResultFullSyncRequired
+	filter := rtx.routerDataModel.FilterForRouter(rtx.Router.Id, rtx.receivesExternalChecks())
 
 	if rtx.currentIndex > 0 && rtx.timelineId == rtx.routerDataModel.GetTimelineId() {
 		events, replayResult = rtx.routerDataModel.ReplayFrom(rtx.currentIndex)
+		if replayResult == common.ReplayResultSuccess && filter.RequiresFullSync(rtx.currentIndex) {
+			logger.Info("the policies withheld from this router changed in the replay range, sending a full state")
+			events, replayResult = nil, common.ReplayResultFullSyncRequired
+		}
 	}
 
 	var err error
@@ -257,7 +268,7 @@ func (rtx *RouterSender) handleModelChange() {
 			// non-empty one) is racy under subscription churn and produced gap
 			// detection storms.
 			toSend := curEvent
-			filtered, changed := rtx.filterEventsForRouter(curEvent.Changes, true)
+			filtered, changed := rtx.routerDataModel.FilterEventsForRouter(filter, curEvent.Changes, true)
 			if changed {
 				toSend = &edge_ctrl_pb.DataState_ChangeSet{
 					Index:         curEvent.Index,
@@ -298,14 +309,14 @@ func (rtx *RouterSender) handleModelChange() {
 	} else if replayResult == common.ReplayResultFullSyncRequired {
 		fullSync = true
 		logger.Info("required sync events not found in event cache, attempting full state sync")
-	} else if rtx.ae.GetCommandDispatcher().IsLeader() && replayResult == common.ReplayResultRequestFromFuture {
+	} else if replayResult == common.ReplayResultRequestFromFuture && rtx.ae.GetCommandDispatcher().IsLeader() {
 		fullSync = true
 		logger.Info("index is in future, and this node is the leader, attempting full state sync")
 	}
 
 	if fullSync {
 		//full sync — already filtered per-router (router-target configs only)
-		dataState := rtx.routerDataModel.GetDataStateForRouter(rtx.Router.Id)
+		dataState := rtx.routerDataModel.GetDataStateForRouter(rtx.Router.Id, rtx.receivesExternalChecks())
 
 		if dataState == nil {
 			return
@@ -326,10 +337,16 @@ func (rtx *RouterSender) handleModelChange() {
 	}
 }
 
-// filterEventsForRouter delegates to the shared RouterDataModelSender filter.
+// filterEventsForRouter filters events for this router with a filter taken now.
 // See RouterDataModelSender.FilterEventsForRouter for behavior.
 func (rtx *RouterSender) filterEventsForRouter(events []*edge_ctrl_pb.DataState_Event, synthesizeMissing bool) ([]*edge_ctrl_pb.DataState_Event, bool) {
-	return rtx.routerDataModel.FilterEventsForRouter(rtx.Router.Id, events, synthesizeMissing)
+	filter := rtx.routerDataModel.FilterForRouter(rtx.Router.Id, rtx.receivesExternalChecks())
+	return rtx.routerDataModel.FilterEventsForRouter(filter, events, synthesizeMissing)
+}
+
+// receivesExternalChecks reports whether the router advertises RouterExternalPostureChecks.
+func (rtx *RouterSender) receivesExternalChecks() bool {
+	return rtx.Router.Capabilities != nil && rtx.Router.Capabilities.IsSet(capabilities.RouterExternalPostureChecks)
 }
 
 func (rtx *RouterSender) marshal(message protobufs.TypedMessage) (*channel.Message, error) {

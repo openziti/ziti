@@ -66,6 +66,7 @@ const (
 	PostureCheckTypeProcessMulti = "PROCESS_MULTI"
 	PostureCheckTypeMAC          = "MAC"
 	PostureCheckTypeMFA          = "MFA"
+	PostureCheckTypeExternal     = "EXTERNAL"
 )
 
 var postureCheckSubTypeMap = map[string]newPostureCheckSubType{
@@ -75,6 +76,7 @@ var postureCheckSubTypeMap = map[string]newPostureCheckSubType{
 	PostureCheckTypeProcessMulti: newPostureCheckProcessMulti,
 	PostureCheckTypeMAC:          newPostureCheckMacAddresses,
 	PostureCheckTypeMFA:          newPostureCheckMfa,
+	PostureCheckTypeExternal:     newPostureCheckExternal,
 }
 
 func newSubType(typeId string) PostureCheckSubType {

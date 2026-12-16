@@ -58,6 +58,19 @@ type RequestContext struct {
 
 	// SecurityCtx holds the resolved authentication and authorization state for the request.
 	SecurityCtx SecurityCtx
+
+	warnings []string
+}
+
+// AddWarning adds a warning to the response's meta: a condition the request succeeded despite. Only a
+// successful response carries warnings.
+func (rc *RequestContext) AddWarning(warning string) {
+	rc.warnings = append(rc.warnings, warning)
+}
+
+// Warnings returns the warnings added to the request so far.
+func (rc *RequestContext) Warnings() []string {
+	return rc.warnings
 }
 
 // GetSecurityTokenCtx returns the raw token context from the resolved security context,

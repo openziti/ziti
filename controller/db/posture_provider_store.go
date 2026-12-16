@@ -28,6 +28,7 @@ import (
 
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/foundation/v2/errorz"
+	"github.com/openziti/ziti/v2/common/jsonpointer"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
@@ -156,7 +157,8 @@ func newPostureProviderStore(stores *stores) *postureProviderStoreImpl {
 
 type postureProviderStoreImpl struct {
 	*baseStore[*PostureProvider]
-	indexName boltz.ReadIndex
+	indexName           boltz.ReadIndex
+	symbolPostureChecks boltz.EntitySetSymbol
 }
 
 func (store *postureProviderStoreImpl) GetNameIndex() boltz.ReadIndex {
@@ -181,6 +183,7 @@ func (store *postureProviderStoreImpl) initializeLocal() {
 	store.AddSymbol(FieldPostureProviderGeneration, ast.NodeTypeInt64)
 	store.AddSymbol(FieldPostureProviderAssignedAt, ast.NodeTypeDatetime)
 	store.AddSymbol(FieldPostureProviderGenerationFloor, ast.NodeTypeInt64)
+	store.symbolPostureChecks = store.AddFkSetSymbol(EntityTypePostureChecks, store.stores.postureCheck)
 }
 
 func (store *postureProviderStoreImpl) initializeLinked() {
@@ -282,7 +285,7 @@ func (store *postureProviderStoreImpl) validate(entity *PostureProvider, ctx *bo
 			fieldErr(FieldPostureProviderKeepPaths, len(entity.KeepPaths), "at most %d keepPaths are allowed", PostureProviderMaxKeepPaths)
 		}
 		for _, path := range entity.KeepPaths {
-			if err := ValidateFieldPointer(path); err != nil {
+			if err := jsonpointer.ValidateField(path); err != nil {
 				fieldErr(FieldPostureProviderKeepPaths, path, "invalid keep path: %s", err.Error())
 			}
 		}
@@ -362,6 +365,11 @@ func generationEndsFromMap(m map[string]interface{}) []PostureProviderGeneration
 }
 
 func (store *postureProviderStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+	if checkIds := store.GetRelatedEntitiesIdList(ctx.Tx(), id, EntityTypePostureChecks); len(checkIds) > 0 {
+		return boltz.NewReferenceByIdsError(EntityTypePostureProviders, id, EntityTypePostureChecks, checkIds,
+			FieldPostureCheckExternalProviderId)
+	}
+
 	var identityIds []string
 	store.IterateMappings(ctx.Tx(), id, "", func(identityId, _ string) bool {
 		identityIds = append(identityIds, identityId)

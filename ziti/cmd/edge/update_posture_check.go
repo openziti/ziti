@@ -38,6 +38,7 @@ func newUpdatePostureCheckCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.AddCommand(newUpdatePostureCheckProcessCmd(out, errOut))
 	cmd.AddCommand(newUpdatePostureCheckOsCmd(out, errOut))
 	cmd.AddCommand(newUpdatePostureCheckMfaCmd(out, errOut))
+	cmd.AddCommand(newUpdatePostureCheckExternalCmd(out, errOut))
 
 	return cmd
 }

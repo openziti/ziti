@@ -136,9 +136,14 @@ const (
 	// waiting out the request timeout.
 	RouterStaleLinkCheck RouterCapability = -3
 
-	// Next free slot is -4.
+	// RouterExternalPostureChecks indicates the router evaluates EXTERNAL posture checks. A router
+	// without it is sent no EXTERNAL check and no service policy that references one. -4 is
+	// RouterLinkGossip on the gossip-links branch.
+	RouterExternalPostureChecks RouterCapability = -5
+
+	// Next free slot is -6.
 	//
-	// RouterExampleControlOnly RouterCapability = -4
+	// RouterExampleControlOnly RouterCapability = -6
 )
 
 // GetRouterCapabilitiesMask returns the full router capability bitmask advertised
