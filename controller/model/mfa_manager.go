@@ -20,6 +20,10 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"fmt"
+	"time"
+
+	"strings"
+
 	"github.com/dgryski/dgoogauth"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/foundation/v2/errorz"
@@ -31,30 +35,57 @@ import (
 	"github.com/openziti/ziti/controller/db"
 	"github.com/openziti/ziti/controller/fields"
 	"github.com/openziti/ziti/controller/models"
+	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/pkg/errors"
 	"github.com/skip2/go-qrcode"
 	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
-	"strings"
 )
 
 const (
 	WindowSizeTOTP int = 5
+
+	// TotpMaxFailedAttempts is how many codes an MFA record may get wrong inside
+	// TotpFailedAttemptWindow before further attempts are refused. A TOTP code is six digits
+	// and WindowSizeTOTP of them are valid at any moment, so without a cap an attacker holding
+	// the first factor can reach a working code by guessing.
+	TotpMaxFailedAttempts int = 10
+
+	// TotpFailedAttemptWindow is how long failed attempts count against the limit, and how
+	// long a record stays refused once the limit is reached. A correct code clears the count,
+	// so a user who mistypes and then gets it right is never held.
+	TotpFailedAttemptWindow = 5 * time.Minute
 )
 
 func NewMfaManager(env Env) *MfaManager {
 	manager := &MfaManager{
 		baseEntityManager: newBaseEntityManager[*Mfa, *db.Mfa](env, env.GetStores().Mfa),
+		failedAttempts:    cmap.New[*totpFailedAttempts](),
 	}
 	manager.impl = manager
 
 	RegisterManagerDecoder[*Mfa](env, manager)
+
+	env.GetStores().Mfa.AddEntityIdListener(manager.clearFailedAttempts, boltz.EntityDeleted)
+	go manager.purgeExpiredAttemptsUntilClosed(env.GetCloseNotifyChannel())
 
 	return manager
 }
 
 type MfaManager struct {
 	baseEntityManager[*Mfa, *db.Mfa]
+
+	// failedAttempts holds one entry per MFA record with attempts counted in its current window.
+	// Entries are dropped on a correct code, when the record is deleted by any path, and by a
+	// periodic sweep once their window has passed.
+	failedAttempts cmap.ConcurrentMap[string, *totpFailedAttempts]
+}
+
+// totpFailedAttempts counts the attempts admitted for a single MFA record inside one window. A
+// correct code removes it, so every attempt it counts is either in flight or failed.
+type totpFailedAttempts struct {
+	count     int
+	windowEnd time.Time
 }
 
 func (self *MfaManager) newModelEntity() *Mfa {
@@ -165,8 +196,13 @@ func (self *MfaManager) ReadOneByIdentityId(identityId string) (*Mfa, error) {
 	return resultList.Mfas[0], nil
 }
 
-// Verify will attempt to check a code (recovery or totp) against the current secret.
+// Verify checks code against mfa's recovery codes and its TOTP secret, consuming a matching recovery
+// code. It counts as one attempt against the limit VerifyTOTP describes, and is refused the same way.
 func (self *MfaManager) Verify(mfa *Mfa, code string, ctx *change.Context) (bool, error) {
+	if !self.admitAttempt(mfa.Id) {
+		return false, apierror.NewMfaTooManyAttemptsError()
+	}
+
 	//check recovery codes
 	for i, recoveryCode := range mfa.RecoveryCodes {
 		if recoveryCode == code {
@@ -174,22 +210,113 @@ func (self *MfaManager) Verify(mfa *Mfa, code string, ctx *change.Context) (bool
 			if err := self.Update(mfa, nil, ctx); err != nil {
 				return false, err
 			}
+			self.clearFailedAttempts(mfa.Id)
 			return true, nil
 		}
 	}
 
-	return self.VerifyTOTP(mfa, code)
+	return self.checkTotp(mfa, code)
 }
 
-// VerifyTOTP verifies TOTP values only, not recovery codes
+// VerifyTOTP checks code against mfa's TOTP secret only, not its recovery codes. An MFA record admits
+// TotpMaxFailedAttempts attempts inside TotpFailedAttemptWindow, counted as they are admitted, so
+// concurrent requests can't exceed it; further attempts are refused with MFA_TOO_MANY_ATTEMPTS until
+// the window passes. A correct code clears the count. Verify shares the limit. Both decide admission
+// only through admitAttempt: a separate check before it would reopen the gap between checking and
+// counting.
 func (self *MfaManager) VerifyTOTP(mfa *Mfa, code string) (bool, error) {
+	if !self.admitAttempt(mfa.Id) {
+		return false, apierror.NewMfaTooManyAttemptsError()
+	}
+
+	return self.checkTotp(mfa, code)
+}
+
+// checkTotp checks code against mfa's TOTP secret, for a caller that has already admitted the
+// attempt. A correct code clears the record's attempt count; a wrong one leaves the attempt counted.
+func (self *MfaManager) checkTotp(mfa *Mfa, code string) (bool, error) {
 	otp := dgoogauth.OTPConfig{
 		Secret:     mfa.Secret,
 		WindowSize: WindowSizeTOTP,
 		UTC:        true,
 	}
 
-	return otp.Authenticate(code)
+	ok, err := otp.Authenticate(code)
+
+	if errors.Is(err, dgoogauth.ErrInvalidCode) {
+		// A code that is not six digits is reported as an error rather than a false result.
+		// Callers treat both the same way, so it counts as a failed attempt and returns false.
+		err = nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if !ok {
+		return false, nil
+	}
+
+	self.clearFailedAttempts(mfa.Id)
+
+	return true, nil
+}
+
+// admitAttempt counts one attempt for the record and reports whether it is admitted. It refuses the
+// attempt once the record has TotpMaxFailedAttempts counted inside its window. Counting and checking
+// happen together under the map's shard lock, so attempts in flight count against the limit. The
+// window opens with the first attempt and isn't extended by later ones.
+func (self *MfaManager) admitAttempt(mfaId string) bool {
+	admitted := false
+	self.failedAttempts.Upsert(mfaId, nil, func(exists bool, current *totpFailedAttempts, _ *totpFailedAttempts) *totpFailedAttempts {
+		now := time.Now()
+
+		if !exists || current == nil || !now.Before(current.windowEnd) {
+			admitted = true
+			return &totpFailedAttempts{count: 1, windowEnd: now.Add(TotpFailedAttemptWindow)}
+		}
+
+		if current.count >= TotpMaxFailedAttempts {
+			return current
+		}
+
+		admitted = true
+		return &totpFailedAttempts{count: current.count + 1, windowEnd: current.windowEnd}
+	})
+	return admitted
+}
+
+// clearFailedAttempts drops the attempt count of an MFA record. It also runs on every MFA record
+// delete, on each controller as it applies the delete. MFA ids are always generated when the record
+// is created, so a deleted id isn't reused and a late delete can't clear a newer record's count.
+func (self *MfaManager) clearFailedAttempts(mfaId string) {
+	self.failedAttempts.Remove(mfaId)
+}
+
+// purgeExpiredAttemptsUntilClosed removes attempt counts whose window has passed, once per
+// TotpFailedAttemptWindow, until closeNotify is closed.
+func (self *MfaManager) purgeExpiredAttemptsUntilClosed(closeNotify <-chan struct{}) {
+	ticker := time.NewTicker(TotpFailedAttemptWindow)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-closeNotify:
+			return
+		case now := <-ticker.C:
+			self.purgeExpiredAttempts(now)
+		}
+	}
+}
+
+// purgeExpiredAttempts removes the attempt counts whose window ended at or before now. Each entry is
+// re-checked under its shard lock, so one renewed since the keys were listed is kept.
+func (self *MfaManager) purgeExpiredAttempts(now time.Time) {
+	for _, mfaId := range self.failedAttempts.Keys() {
+		self.failedAttempts.RemoveCb(mfaId, func(_ string, attempts *totpFailedAttempts, exists bool) bool {
+			return exists && (attempts == nil || !now.Before(attempts.windowEnd))
+		})
+	}
 }
 
 func (self *MfaManager) DeleteForIdentity(identity *Identity, code string, ctx *change.Context) error {
@@ -206,6 +333,10 @@ func (self *MfaManager) DeleteForIdentity(identity *Identity, code string, ctx *
 	if mfa.IsVerified {
 		//if MFA is enabled require a valid code
 		valid, err := self.Verify(mfa, code, ctx)
+
+		if apierror.IsMfaTooManyAttempts(err) {
+			return err
+		}
 
 		if err != nil || !valid {
 			return apierror.NewInvalidMfaTokenError()
@@ -328,6 +459,13 @@ func (self *MfaManager) CompleteTotpEnrollment(identityId string, code string, c
 	ok, err := self.VerifyTOTP(mfa, code)
 
 	if err != nil {
+		// A refused attempt is reported as such. Anything else is a verification failure and
+		// stays indistinguishable from a wrong code.
+		apiErr := &errorz.ApiError{}
+		if errors.As(err, &apiErr) {
+			return apiErr
+		}
+
 		pfxlog.Logger().WithError(err).Error("could not verify TOTP code")
 		return apierror.NewInvalidMfaTokenError()
 	}

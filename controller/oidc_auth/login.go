@@ -258,6 +258,10 @@ func (l *login) checkTotp(w http.ResponseWriter, r *http.Request) {
 
 	if verifyErr != nil {
 		if responseType == JsonContentType {
+			if apierror.IsMfaTooManyAttempts(verifyErr) {
+				renderJsonError(w, verifyErr)
+				return
+			}
 			renderJsonApiError(w, &errorz.ApiError{
 				AppCode: "INVALID TOTP CODE",
 				Message: "an invalid TOTP code was supplied",

@@ -167,6 +167,11 @@ const (
 	MfaInvalidTokenMessage string = "An invalid token/code was provided"
 	MfaInvalidTokenStatus  int    = http.StatusBadRequest
 
+	/* #nosec */
+	MfaTooManyAttemptsCode    string = "MFA_TOO_MANY_ATTEMPTS"
+	MfaTooManyAttemptsMessage string = "Too many invalid tokens/codes were provided, try again later"
+	MfaTooManyAttemptsStatus  int    = http.StatusTooManyRequests
+
 	MfaNotEnrolledCode    string = "MFA_NOT_ENROLLED"
 	MfaNotEnrolledMessage string = "The current identity is not enrolled in MFA"
 	MfaNotEnrolledStatus  int    = http.StatusConflict
