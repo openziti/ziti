@@ -1164,13 +1164,14 @@ func (x *DataState) GetCaches() map[string]*Cache {
 }
 
 type ApiSession struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Token            string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	CertFingerprints []string               `protobuf:"bytes,2,rep,name=certFingerprints,proto3" json:"certFingerprints,omitempty"`
-	Id               string                 `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
-	IdentityId       string                 `protobuf:"bytes,4,opt,name=identityId,proto3" json:"identityId,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Token               string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	CertFingerprints    []string               `protobuf:"bytes,2,rep,name=certFingerprints,proto3" json:"certFingerprints,omitempty"`
+	Id                  string                 `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
+	IdentityId          string                 `protobuf:"bytes,4,opt,name=identityId,proto3" json:"identityId,omitempty"`
+	AuthCertFingerprint string                 `protobuf:"bytes,5,opt,name=authCertFingerprint,proto3" json:"authCertFingerprint,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ApiSession) Reset() {
@@ -1227,6 +1228,13 @@ func (x *ApiSession) GetId() string {
 func (x *ApiSession) GetIdentityId() string {
 	if x != nil {
 		return x.IdentityId
+	}
+	return ""
+}
+
+func (x *ApiSession) GetAuthCertFingerprint() string {
+	if x != nil {
+		return x.AuthCertFingerprint
 	}
 	return ""
 }
@@ -5720,7 +5728,7 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\n" +
 	"\x06Update\x10\x01\x12\n" +
 	"\n" +
-	"\x06Delete\x10\x02\"~\n" +
+	"\x06Delete\x10\x02\"\xb0\x01\n" +
 	"\n" +
 	"ApiSession\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12*\n" +
@@ -5728,7 +5736,8 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x1e\n" +
 	"\n" +
 	"identityId\x18\x04 \x01(\tR\n" +
-	"identityId\"t\n" +
+	"identityId\x120\n" +
+	"\x13authCertFingerprint\x18\x05 \x01(\tR\x13authCertFingerprint\"t\n" +
 	"\x0fApiSessionAdded\x12 \n" +
 	"\visFullState\x18\x01 \x01(\bR\visFullState\x12?\n" +
 	"\vapiSessions\x18\x02 \x03(\v2\x1d.ziti.edge_ctrl.pb.ApiSessionR\vapiSessions\"T\n" +

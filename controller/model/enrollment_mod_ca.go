@@ -119,6 +119,19 @@ func (module *EnrollModuleCa) Process(context EnrollmentContext) (*EnrollmentRes
 		return nil, apierror.NewCertFailedValidation()
 	}
 
+	fingerprint := module.fingerprintGenerator.FromCert(clientCert)
+
+	isRevoked, err := module.env.GetManagers().Revocation.IsCertRevoked(fingerprint)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if isRevoked {
+		log.WithField("fingerprint", fingerprint).Error("enrollment failed, client certificate is revoked")
+		return nil, apierror.NewCertRevoked()
+	}
+
 	externalId, err := enrollmentCa.GetExternalId(clientCert)
 
 	if err != nil {

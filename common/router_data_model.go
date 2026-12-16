@@ -58,6 +58,7 @@ const (
 	RevocationTypeApiSession = string(rest_model.RevocationTypeEnumAPISESSION) // "API_SESSION"; Id is an api-session id (z_asid)
 	RevocationTypeIdentity   = string(rest_model.RevocationTypeEnumIDENTITY)   // "IDENTITY"; Id is an identity id
 	RevocationTypeToken      = string(rest_model.RevocationTypeEnumJTI)        // "JTI"; Id is a token id (jti)
+	RevocationTypeCertFp     = string(rest_model.RevocationTypeEnumCERTFP)     // "CERTFP"; Id is a certificate's SHA-1 fingerprint
 )
 
 // RouterDataModelConfig contains the configuration values for a RouterDataModel
@@ -1669,6 +1670,14 @@ func (rdm *RouterDataModel) HandleRevocationEvent(event *edge_ctrl_pb.DataState_
 func (rdm *RouterDataModel) IsApiSessionRevoked(apiSessionId string) bool {
 	if revocation, found := rdm.Revocations.Get(apiSessionId); found {
 		return revocation.Type == RevocationTypeApiSession
+	}
+	return false
+}
+
+// IsCertRevoked reports whether the certificate with the given SHA-1 fingerprint has been revoked.
+func (rdm *RouterDataModel) IsCertRevoked(fingerprint string) bool {
+	if revocation, found := rdm.Revocations.Get(fingerprint); found {
+		return revocation.Type == RevocationTypeCertFp
 	}
 	return false
 }

@@ -22,9 +22,10 @@ import (
 
 	"github.com/openziti/foundation/v2/errorz"
 	nfpem "github.com/openziti/foundation/v2/pem"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
+	"github.com/openziti/ziti/v2/common/spiffehlp"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/models"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"go.etcd.io/bbolt"
 )
 
@@ -50,6 +51,23 @@ func NewApiSessionCertificate(cert *x509.Certificate) *ApiSessionCertificate {
 	ret.PEM = nfpem.EncodeToString(cert)
 
 	return ret
+}
+
+// isIssuedFor reports whether the certificate was issued by the controller as an API session
+// certificate for the API session apiSessionId of identity identityId. It is false for the client
+// certificate stored at authentication.
+func (entity *ApiSessionCertificate) isIssuedFor(identityId, apiSessionId string) bool {
+	certs := nfpem.PemStringToCertificates(entity.PEM)
+	if len(certs) == 0 {
+		return false
+	}
+
+	spiffeId, err := spiffehlp.GetSpiffeIdFromCert(certs[0])
+	if err != nil || spiffeId == nil {
+		return false
+	}
+
+	return spiffehlp.VerifySpiffeId(spiffeId, identityId, apiSessionId) == spiffehlp.SpiffeMatchApiSession
 }
 
 func (entity *ApiSessionCertificate) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSessionCertificate, error) {

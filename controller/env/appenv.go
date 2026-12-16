@@ -243,6 +243,18 @@ func (ae *AppEnv) ValidateAccessToken(token string) (*common.AccessClaims, error
 		return nil, errors.New("access token has been revoked by api session")
 	}
 
+	if accessClaims.AuthCertFingerprint != "" {
+		isAuthCertRevoked, err := ae.GetManagers().Revocation.IsCertRevoked(accessClaims.AuthCertFingerprint)
+
+		if err != nil {
+			return nil, err
+		}
+
+		if isAuthCertRevoked {
+			return nil, errors.New("access token has been revoked by authenticating certificate")
+		}
+	}
+
 	return accessClaims, nil
 }
 
