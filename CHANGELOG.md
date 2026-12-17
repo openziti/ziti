@@ -19,9 +19,17 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@dmuensterer](https://github.com/dmuensterer) reported and fixed router server certs taking their
+  common name from the CSR ([#4776](https://github.com/openziti/ziti/issues/4776)).
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4937](https://github.com/openziti/ziti/issues/4937) - [Backport-2.0] Router enrollment signs SPIFFE ids and a free common name taken from the CSR
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
 
 
