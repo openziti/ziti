@@ -601,6 +601,7 @@ func newReconnectTestRegistry(t *testing.T) (*linkRegistryImpl, *testEnv) {
 		ctrls:            routerEnv.ctrls,
 		destinations:     map[string]*linkDest{},
 		linkMap:          map[string]xlink.Xlink{},
+		linkByIdMap:      map[string]xlink.Xlink{},
 		events:           make(chan event, 16),
 		triggerNotifyC:   make(chan struct{}, 1),
 		ctrlSynchronizer: newCtrlSynchronizer(),
@@ -1065,6 +1066,214 @@ func Test_evaluateLinkStateQueue_SkipsDetachedState(t *testing.T) {
 
 	req.False(removed.dialed, "detached queued state must not dial through its removed dialer")
 	req.Equal(StatusPending, detached.status, "detached queued state should be dropped, not evaluated")
+}
+
+// addressRecordingDialer reports the address of each dial it is handed.
+type addressRecordingDialer struct {
+	stubDialer
+	dialed chan string
+}
+
+func newAddressRecordingDialer() *addressRecordingDialer {
+	return &addressRecordingDialer{
+		stubDialer: stubDialer{binding: "transport", groups: []string{"default"}},
+		dialed:     make(chan string, 1),
+	}
+}
+
+func (d *addressRecordingDialer) Dial(dial xlink.Dial) (xlink.Xlink, error) {
+	select {
+	case d.dialed <- dial.GetAddress():
+	default:
+	}
+	return nil, fmt.Errorf("addressRecordingDialer never connects")
+}
+
+// holdDialerPool occupies both of the test env's dialer pool workers, so a dial queued after it waits behind
+// them, and returns the func that frees them. The workers are also freed when t ends.
+func holdDialerPool(t *testing.T, tenv *testEnv) func() {
+	t.Helper()
+	held := make(chan struct{})
+	for i := 0; i < 2; i++ {
+		require.NoError(t, tenv.GetLinkDialerPool().QueueOrError(func() { <-held }))
+	}
+	var once sync.Once
+	release := func() { once.Do(func() { close(held) }) }
+	t.Cleanup(release)
+	return release
+}
+
+// reportDestAt returns a func that has a controller report destination "dest" healthy with one tls listener
+// at the given address.
+func reportDestAt(reg *linkRegistryImpl) func(address string) {
+	return func(address string) {
+		(&linkDestUpdate{id: "dest", ctrlId: "ctrl1", healthy: true, listeners: []*ctrl_pb.Listener{
+			{Address: address, Protocol: "tls", Groups: []string{"default"}},
+		}}).Handle(reg)
+	}
+}
+
+// gatedCloseXlink is a stubXlink whose Close signals closeCalled and then waits for release, as a channel
+// teardown held up in a close callback does.
+type gatedCloseXlink struct {
+	stubXlink
+	closeCalled chan struct{}
+	release     chan struct{}
+	closeOnce   sync.Once
+	closed      atomic.Bool
+}
+
+func (l *gatedCloseXlink) Close() error {
+	l.closeOnce.Do(func() { close(l.closeCalled) })
+	<-l.release
+	l.closed.Store(true)
+	return nil
+}
+
+func (l *gatedCloseXlink) IsClosed() bool { return l.closed.Load() }
+
+// linkReturningDialer connects every dial, returning a gatedCloseXlink to the address it was handed. Its
+// links' Close blocks until release is closed.
+type linkReturningDialer struct {
+	stubDialer
+	links   chan *gatedCloseXlink
+	release chan struct{}
+}
+
+func newLinkReturningDialer(t *testing.T) *linkReturningDialer {
+	d := &linkReturningDialer{
+		stubDialer: stubDialer{binding: "transport", groups: []string{"default"}},
+		links:      make(chan *gatedCloseXlink, 1),
+		release:    make(chan struct{}),
+	}
+	t.Cleanup(func() { close(d.release) })
+	return d
+}
+
+func (d *linkReturningDialer) Dial(dial xlink.Dial) (xlink.Xlink, error) {
+	link := &gatedCloseXlink{
+		stubXlink: stubXlink{
+			id:           dial.GetLinkId(),
+			dialed:       true,
+			dialAddress:  dial.GetAddress(),
+			linkProtocol: dial.GetLinkProtocol(),
+			destId:       dial.GetRouterId(),
+			linkKey: xlink.LinkKey{
+				DialerBinding:   d.binding,
+				Protocol:        dial.GetLinkProtocol(),
+				DestId:          dial.GetRouterId(),
+				ListenerBinding: dial.GetListenerBinding(),
+			},
+		},
+		closeCalled: make(chan struct{}),
+		release:     d.release,
+	}
+	d.links <- link
+	return link, nil
+}
+
+// handleNextEvent handles the next event the registry queued, as its event loop would.
+func handleNextEvent(t *testing.T, reg *linkRegistryImpl) {
+	t.Helper()
+	select {
+	case evt := <-reg.events:
+		evt.Handle(reg)
+	case <-time.After(2 * time.Second):
+		require.Fail(t, "the registry queued no event")
+	}
+}
+
+// Test_evaluateLinkState_DialUsesTheStateAsQueued: a dial runs on the dialer pool while the event loop goes on
+// updating its link state, and a peer listener update in that time can move the listener's address and
+// replace the dialer. The dial works from the state as it was when the dial was queued.
+func Test_evaluateLinkState_DialUsesTheStateAsQueued(t *testing.T) {
+	req := require.New(t)
+	reg, tenv := newReconnectTestRegistry(t)
+	report := reportDestAt(reg)
+
+	release := holdDialerPool(t, tenv)
+
+	queued, replacement := newAddressRecordingDialer(), newAddressRecordingDialer()
+	tenv.setDialers([]xlink.Dialer{queued})
+	report("tls:peer:6000")
+	req.Len(reg.destinations["dest"].linkMap, 1)
+
+	tenv.setDialers([]xlink.Dialer{replacement})
+	report("tls:peer:6001")
+	req.Len(reg.destinations["dest"].linkMap, 1, "the second report updates the same link state")
+	release()
+
+	select {
+	case address := <-queued.dialed:
+		req.Equal("tls:peer:6000", address, "the dial goes to the address it was queued for")
+	case address := <-replacement.dialed:
+		req.Failf("the dial used a dialer that replaced the one it was queued with", "dialed %s", address)
+	case <-time.After(2 * time.Second):
+		req.Fail("the queued dial never ran")
+	}
+}
+
+// Test_updateLinkStatusForLink_ClosesALinkDialedToAMovedAddress: a dial queued before the destination moved
+// its listener still runs against the old address. If the old address answers, the link is closed rather
+// than recorded, so it can't stay on an address the destination no longer advertises, and its failure
+// re-dials at the new one. The close happens off the event loop, since channel teardown can block.
+func Test_updateLinkStatusForLink_ClosesALinkDialedToAMovedAddress(t *testing.T) {
+	req := require.New(t)
+	reg, tenv := newReconnectTestRegistry(t)
+	report := reportDestAt(reg)
+	releasePool := holdDialerPool(t, tenv)
+
+	queued, replacement := newLinkReturningDialer(t), newAddressRecordingDialer()
+	tenv.setDialers([]xlink.Dialer{queued})
+	report("tls:peer:6000")
+	tenv.setDialers([]xlink.Dialer{replacement})
+	report("tls:peer:6001")
+	releasePool()
+
+	var link *gatedCloseXlink
+	select {
+	case link = <-queued.links:
+	case <-time.After(2 * time.Second):
+		req.Fail("the queued dial never ran")
+	}
+	req.Equal("tls:peer:6000", link.DialAddress())
+
+	var established event
+	select {
+	case established = <-reg.events:
+	case <-time.After(2 * time.Second):
+		req.Fail("the dial queued no established status")
+	}
+	handled := make(chan struct{})
+	go func() {
+		established.Handle(reg)
+		close(handled)
+	}()
+	select {
+	case <-handled:
+	case <-time.After(2 * time.Second):
+		req.Fail("the event loop blocked on closing the link")
+	}
+
+	select {
+	case <-link.closeCalled:
+	case <-time.After(2 * time.Second):
+		req.Fail("a link dialed to a superseded address must be closed")
+	}
+	state := reg.destinations["dest"].linkMap[link.Key()]
+	req.Nil(state.link, "a link dialed to a superseded address must not be recorded")
+	req.NotEqual(StatusEstablished, state.status)
+
+	// The re-dial needs the first dial's pool job to have finished and released the state.
+	req.Eventually(func() bool { return !state.dialActive.Load() }, 2*time.Second, 10*time.Millisecond)
+	reg.LinkClosed(link)    // what the link's close handler does
+	handleNextEvent(t, reg) // the closed link's failed status, which re-dials
+	select {
+	case address := <-replacement.dialed:
+		req.Equal("tls:peer:6001", address, "the re-dial goes to the address the destination advertises")
+	case <-time.After(2 * time.Second):
+		req.Fail("the closed link was never re-dialed")
+	}
 }
 
 func Test_updateLinkStatusForLink_ReportsFaultWhenStateMissing(t *testing.T) {

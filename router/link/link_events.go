@@ -276,6 +276,20 @@ func (self *updateLinkStatusForLink) Handle(registry *linkRegistryImpl) {
 		return
 	}
 
+	// A dial runs against the address it was queued with, so the destination may have moved its listener
+	// since. The move closed any link already established; close this one too, and its failure re-dials
+	// from the current address. Channel teardown can block, so the close runs off the event loop.
+	if self.status == StatusEstablished && link.IsDialed() && link.DialAddress() != state.listener.Address {
+		log.WithField("dialAddress", link.DialAddress()).WithField("currentAddress", state.listener.Address).
+			Info("closing link dialed to an address its destination no longer advertises")
+		go func() {
+			if err := link.Close(); err != nil {
+				log.WithError(err).Error("error closing link dialed to a superseded address")
+			}
+		}()
+		return
+	}
+
 	state.updateStatus(self.status)
 	if state.status == StatusEstablished {
 		state.connectedCount++
