@@ -176,6 +176,10 @@ func (module *EnrollModuleEr) ProcessServerCsrPem(serverCertCsrPem []byte, route
 		return nil, err
 	}
 
+	// The peer id of a channel can be derived from the common name of the presented certificate, so
+	// it is always the router's id rather than whatever the CSR asks for.
+	serverCsr.Subject.CommonName = routerId
+
 	so := &cert.SigningOpts{
 		DNSNames:       serverCsr.DNSNames,
 		EmailAddresses: serverCsr.EmailAddresses,
