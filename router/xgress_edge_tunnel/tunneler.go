@@ -90,7 +90,8 @@ func (self *tunneler) Start() error {
 	log := pfxlog.Logger()
 	if strings.HasPrefix(self.listenOptions.mode, "tproxy") {
 		log.WithField("mode", self.listenOptions.mode).Info("creating interceptor")
-		resolver, err = dns.NewResolver(self.listenOptions.resolver, self.listenOptions.dnsUpstreams, self.listenOptions.dnsUnanswerable, self.listenOptions.dnsUpstreamMode)
+		resolver, err = dns.NewResolver(self.listenOptions.resolver, self.listenOptions.dnsUpstreams, self.listenOptions.dnsUnanswerable, self.listenOptions.dnsUpstreamMode,
+			dns.LocalOverrideConfig{HostsFile: self.listenOptions.dnsHostsFile, Exclude: self.listenOptions.dnsExclude})
 		if err != nil {
 			pfxlog.Logger().WithError(err).Error("failed to start DNS resolver. using dummy resolver")
 			resolver = dns.NewDummyResolver()

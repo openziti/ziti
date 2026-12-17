@@ -113,6 +113,7 @@ type resolver struct {
 	upstreamMode upstreamMode
 	preferred    atomic.Uint32 // start index for upstreamFailover mode
 	unanswered   unansweredDisposition
+	overrides    *localOverrides
 }
 
 func parseUnansweredDisposition(raw string) (unansweredDisposition, error) {
@@ -140,7 +141,10 @@ func ValidateUnansweredDisposition(raw string) error {
 // slice disables upstream forwarding. The upstreamModeConfig keyword (parallel, serial,
 // failover, or random; empty defaults to parallel) selects how multiple upstreams are
 // queried (see queryUpstreams).
-func NewResolver(configs []string, upstreams []string, unansweredConfig string, upstreamModeConfig string) (Resolver, error) {
+//
+// overrideConfig names an optional hosts file and exclusion list that are checked
+// before the resolver's own intercept tables; see LocalOverrideConfig.
+func NewResolver(configs []string, upstreams []string, unansweredConfig string, upstreamModeConfig string, overrideConfig LocalOverrideConfig) (Resolver, error) {
 	flushDnsCaches()
 	if len(configs) == 0 || (len(configs) == 1 && configs[0] == "") {
 		return nil, nil
@@ -190,6 +194,9 @@ func NewResolver(configs []string, upstreams []string, unansweredConfig string, 
 		if len(configs) > 1 {
 			return nil, fmt.Errorf("file:// resolver does not support multiple addresses")
 		}
+		if overrideConfig.HostsFile != "" || len(overrideConfig.Exclude) > 0 {
+			log.Warn("dnsHostsFile/dnsExclude are ignored by the file:// resolver")
+		}
 		return NewRefCountingResolver(NewHostFile(firstURL.Path)), nil
 	case "udp":
 		addrs := make([]string, 0, len(configs))
@@ -203,7 +210,11 @@ func NewResolver(configs []string, upstreams []string, unansweredConfig string, 
 			}
 			addrs = append(addrs, u.Host)
 		}
-		dnsResolver, err := NewDnsServer(addrs, upstreams, unanswered, mode)
+		overrides, err := newLocalOverrides(overrideConfig)
+		if err != nil {
+			return nil, err
+		}
+		dnsResolver, err := NewDnsServer(addrs, upstreams, unanswered, mode, overrides)
 		if err != nil {
 			return nil, err
 		}
@@ -433,6 +444,21 @@ func (r *resolver) ServeDNS(w dns.ResponseWriter, query *dns.Msg) {
 	msg.SetReply(query)
 	msg.RecursionAvailable = len(r.upstreams) > 0
 	q := query.Question[0]
+
+	// Local overrides take precedence over Ziti intercepts, the way libc
+	// consults /etc/hosts before DNS.
+	if q.Qtype == dns.TypeA || q.Qtype == dns.TypeAAAA {
+		if ips, matched := r.overrides.lookup(q.Name); matched {
+			if len(ips) > 0 {
+				r.answerFromOverrides(w, &msg, q, ips)
+			} else {
+				log.Debugf("%s is excluded from ziti resolution; forwarding", q.Name)
+				r.forwardOrUnanswerable(w, query)
+			}
+			return
+		}
+	}
+
 	switch q.Qtype {
 	case dns.TypeA:
 		name := q.Name
@@ -488,6 +514,47 @@ func (r *resolver) ServeDNS(w dns.ResponseWriter, query *dns.Msg) {
 		return
 	}
 
+	r.handleUnanswerable(w, query)
+}
+
+// answerFromOverrides writes an authoritative answer built from hosts-file
+// addresses. A name with addresses of only the other family gets NOERROR with
+// no answer records (NODATA), so clients don't fall through to a Ziti address.
+func (r *resolver) answerFromOverrides(w dns.ResponseWriter, msg *dns.Msg, q dns.Question, ips []net.IP) {
+	msg.Authoritative = true
+	msg.Rcode = dns.RcodeSuccess
+	for _, ip := range ips {
+		v4 := ip.To4()
+		switch {
+		case q.Qtype == dns.TypeA && v4 != nil:
+			msg.Answer = append(msg.Answer, &dns.A{
+				Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+				A:   v4,
+			})
+		case q.Qtype == dns.TypeAAAA && v4 == nil:
+			msg.Answer = append(msg.Answer, &dns.AAAA{
+				Hdr:  dns.RR_Header{Name: q.Name, Rrtype: dns.TypeAAAA, Class: dns.ClassINET, Ttl: 60},
+				AAAA: ip,
+			})
+		}
+	}
+	log.Tracef("hosts-file response:\n%s\n", msg.String())
+	if err := w.WriteMsg(msg); err != nil {
+		log.Errorf("write failed: %s", err)
+	}
+}
+
+// forwardOrUnanswerable sends query to the upstreams if any are configured,
+// otherwise (or if they all fail) applies the unanswerable disposition.
+func (r *resolver) forwardOrUnanswerable(w dns.ResponseWriter, query *dns.Msg) {
+	if len(r.upstreams) > 0 {
+		if upstreamResp, err := r.queryUpstreams(query); err == nil {
+			if err := w.WriteMsg(upstreamResp); err != nil {
+				log.Errorf("write failed: %s", err)
+			}
+			return
+		}
+	}
 	r.handleUnanswerable(w, query)
 }
 

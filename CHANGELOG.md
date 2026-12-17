@@ -14,6 +14,7 @@
 * [Multiple LAN Interfaces for tproxy](#multiple-lan-interfaces-for-tproxy) - `lanIf` now accepts a single interface or a list of interfaces
 * [Multiple Resolver Addresses for tproxy](#multiple-resolver-addresses-for-tproxy) - `resolver` now accepts a single address or a list of addresses
 * [DNS Upstream Query Modes](#dns-upstream-query-modes) - choose how multiple DNS upstreams are queried: parallel fan-out (default) or serial fail-through
+* [DNS Hosts File and Exclusions for tproxy](#dns-hosts-file-and-exclusions-for-tproxy) - the tproxy resolver can answer names from a hosts file, and skip named hosts, before handing out a Ziti intercept address
 * [Posture Ordering and Circuit Fault Delivery](#posture-ordering-and-circuit-fault-delivery) - Routers apply posture responses in order, and retry circuit endpoint faults they couldn't send, for a configurable window
 * [Controller Read Throughput Under Load](#controller-read-throughput-under-load) - a bbolt upgrade lifts a ceiling on concurrent read transactions that could stall a busy controller
 * [Policy Evaluation Without Store Scans](#policy-evaluation-without-store-scans) - creating, updating or deleting a policy or a policy target no longer scans every entity or policy in the store
@@ -617,6 +618,52 @@ ziti tunnel run --dnsUpstreamMode serial \
   --dnsUpstream udp://10.96.0.10:53 \
   --dnsUpstream tcp://8.8.8.8:53
 ```
+
+## DNS Hosts File and Exclusions for tproxy
+
+The tproxy resolver answers every name that matches an intercept, including wildcard
+intercepts, with an address from `dnsSvcIpRange`. There was no way to carve a host out
+of a wildcard: with `*.example.ziti` intercepted, `gateway.example.ziti` always resolved
+to a Ziti address for clients using the router as their DNS server, even when it is a
+local host that should be reached directly. An `/etc/hosts` entry on the router only
+helps processes on the router itself, because libc consults it but LAN clients query the
+resolver directly.
+
+Two new options are checked before the resolver's own intercept tables, for A and AAAA
+queries:
+
+* `dnsHostsFile` - a file in `/etc/hosts` format. A name found there is answered with the
+  address(es) from the file, the same precedence libc gives `files` over `dns`. If the
+  name has only addresses of the other family, the answer is NOERROR with no records, so
+  the client does not fall back to a Ziti address. The file is re-read when its mtime or
+  size changes (checked at most every 5 seconds), so no restart is needed. A missing file
+  is not an error. Lines marked `# NetFoundry`, which the `file://` resolver writes, are
+  ignored.
+* `dnsExclude` - names that must never receive a Ziti address: exact names, or a leading
+  `*.` wildcard (`*.mgmt.example.ziti` matches subdomains, not `mgmt.example.ziti`
+  itself). An excluded name that is not in the hosts file is forwarded to `dnsUpstream`,
+  or gets the `dnsUnanswerable` response if no upstream is configured. Malformed entries
+  are rejected when the config is loaded.
+
+Both are unset by default, and behavior is unchanged when they are absent. They do not
+change interception itself: a name answered with its real address is not intercepted
+unless that address is also covered by an intercept.
+
+In a router's `xgress_edge_tunnel` tproxy config:
+
+```yaml
+- binding: tunnel
+  options:
+    mode: tproxy
+    resolver: udp://192.168.1.1:53
+    dnsUpstream: udp://192.168.1.254:53
+    dnsHostsFile: /etc/hosts
+    dnsExclude:
+      - gateway.example.ziti
+      - "*.mgmt.example.ziti"
+```
+
+The standalone `ziti tunnel` gains matching `--dnsHostsFile` and `--dnsExclude` flags.
 
 ## Posture Ordering and Circuit Fault Delivery
 
