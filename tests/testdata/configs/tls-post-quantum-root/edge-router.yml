@@ -1,0 +1,75 @@
+v: 3
+
+identity:
+  cert: testdata/edge-router/edge-router-client.cert.pem
+  server_cert: testdata/edge-router/edge-router-server.cert.pem
+  key: testdata/edge-router/edge-router.key.pem
+  ca: testdata/edge-router/edge-router-ca-chain.cert.pem
+
+tls:
+  minTLSVersion: TLS1.3
+  maxTLSVersion: TLS1.3
+  curvePreferences:
+    - X25519MLKEM768
+
+ctrl:
+  endpoint: tls:127.0.0.1:6262
+  listeners:
+    - bind: tls:127.0.0.1:6263
+
+link:
+  listeners:
+    - binding: transport
+      bind: tls:127.0.0.1:6004
+      advertise: tls:127.0.0.1:6004
+    - binding: transport
+      bind: wss:127.0.0.1:6314
+      advertise: wss:127.0.0.1:6314
+
+web:
+  - name: health-check
+    bindPoints:
+      - interface: 127.0.0.1:6315
+        address: 127.0.0.1:6315
+    apis:
+      - binding: health-checks
+
+edge:
+  heartbeatIntervalSeconds: 10
+  csr:
+    country: US
+    province: NC
+    locality: Charlotte
+    organization: NetFoundry
+    organizationalUnit: Ziti
+    sans:
+      dns:
+        - "localhost"
+        - "test-network"
+        - "test-network.localhost"
+        - "ziti-dev-ingress01"
+      email:
+        - "admin@example.com"
+      ip:
+        - "127.0.0.1"
+      uri:
+        - "ziti://ziti-dev-router01/made/up/example"
+
+dialers:
+  - binding: udp
+  - binding: transport
+
+listeners:
+  - binding: edge
+    address: tls:0.0.0.0:3022
+    options:
+      advertise: 127.0.0.1:3022
+  - binding: edge
+    address: wss:127.0.0.1:6313
+    options:
+      advertise: 127.0.0.1:6313
+  - binding: transport
+    address: tls:127.0.0.1:6311
+  - binding: proxy
+    address: tls:127.0.0.1:6312
+    service: tls-post-quantum-proxy

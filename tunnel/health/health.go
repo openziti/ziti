@@ -10,6 +10,7 @@ import (
 
 	health "github.com/AppsFlyer/go-sundheit"
 	"github.com/michaelquigley/pfxlog"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/sirupsen/logrus"
@@ -109,8 +110,15 @@ type checkContext struct {
 }
 
 func NewManager() Manager {
+	return NewManagerWithTlsConfig(nil)
+}
+
+// NewManagerWithTlsConfig returns a Manager whose http checks use the process-wide TLS settings, then the
+// set values of tlsOverride.
+func NewManagerWithTlsConfig(tlsOverride *tlz.Config) Manager {
 	result := &manager{
-		results: make(chan *result, 16),
+		results:     make(chan *result, 16),
+		tlsOverride: tlsOverride,
 	}
 	result.health = health.New(health.WithCheckListeners(result))
 
@@ -131,6 +139,16 @@ type manager struct {
 	health  health.Health
 	results chan *result
 	closed  atomic.Bool
+	// tlsOverride holds the TLS settings every http check applies over the process-wide ones. May be nil.
+	tlsOverride *tlz.Config
+}
+
+// createCheck creates the check of checkDefinition, passing tlsOverride to an http check.
+func (self *manager) createCheck(id string, checkDefinition CheckDefinition) (Check, error) {
+	if httpCheckDefinition, ok := checkDefinition.(*HttpCheckDefinition); ok {
+		return httpCheckDefinition.CreateCheckWithTlsConfig(id, self.tlsOverride)
+	}
+	return checkDefinition.CreateCheck(id)
 }
 
 func (self *manager) Shutdown() {
@@ -217,7 +235,7 @@ func (self *manager) RegisterServiceChecks(service *ServiceState, checkDefinitio
 			actions:      actions,
 		}
 
-		check, err := checkDefinition.CreateCheck(id)
+		check, err := self.createCheck(id, checkDefinition)
 		if err != nil {
 			return err
 		}

@@ -33,8 +33,10 @@ import (
 
 	"github.com/michaelquigley/pfxlog"
 	nfpem "github.com/openziti/foundation/v2/pem"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/identity"
 	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/pkg/errors"
 	"golang.org/x/net/idna"
@@ -207,6 +209,10 @@ type JwksFetch struct {
 	// MaxRedirects bounds how many redirects a JWKS fetch will follow. Every hop is
 	// address-checked. Zero disables redirects.
 	MaxRedirects int
+
+	// Tls holds the TLS settings of the jwksFetch.tls section, applied to every JWKS fetch. Nil when
+	// the section is absent.
+	Tls *tlz.Config
 }
 
 type EdgeConfig struct {
@@ -902,6 +908,13 @@ func (c *EdgeConfig) loadExternalJwtSignersSection(edgeConfigMap map[any]any) er
 
 		jwksFetch.MaxRedirects = intVal
 	}
+
+	tlsOverride, err := config.LoadTlsOverride("edge.externalJwtSigners.jwksFetch", jwksFetchMap)
+	if err != nil {
+		return err
+	}
+	config.LogTlsWarnings("edge.externalJwtSigners.jwksFetch.tls", tlsOverride)
+	jwksFetch.Tls = tlsOverride
 
 	return nil
 }

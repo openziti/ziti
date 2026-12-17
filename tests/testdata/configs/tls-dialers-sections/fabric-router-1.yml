@@ -1,0 +1,70 @@
+v: 3
+
+identity:
+  cert: testdata/pki/ctrl1/certs/001-client.chain.pem
+  server_cert: testdata/pki/ctrl1/certs/001-server.chain.pem
+  key: testdata/pki/ctrl1/keys/001.key
+  ca: testdata/pki/root/certs/root.cert
+
+ctrl:
+  endpoint: tls:127.0.0.1:6273
+  dataDir: testdata/router1
+  options:
+    tls:
+      minTLSVersion: TLS1.3
+      maxTLSVersion: TLS1.3
+      curvePreferences:
+        - X25519MLKEM768
+
+csr:
+  country: US
+  province: NC
+  locality: Charlotte
+  organization: NetFoundry
+  organizationalUnit: Ziti
+  sans:
+    dns:
+      - "localhost"
+    ip:
+      - "127.0.0.1"
+
+dialers:
+  - binding: transport
+    options:
+      tls:
+        minTLSVersion: TLS1.3
+        maxTLSVersion: TLS1.3
+        curvePreferences:
+          - X25519MLKEM768
+  - binding: edge_transport
+    options:
+      tls:
+        minTLSVersion: TLS1.3
+        maxTLSVersion: TLS1.3
+        curvePreferences:
+          - X25519MLKEM768
+
+listeners:
+  - binding: proxy
+    address: tcp:127.0.0.1:6292
+    service: tls-dialers-transport
+  - binding: proxy
+    address: tcp:127.0.0.1:6298
+    service: tls-dialers-edge-transport
+
+link:
+  dialers:
+    - binding: transport
+      options:
+        tls:
+          minTLSVersion: TLS1.3
+          maxTLSVersion: TLS1.3
+          curvePreferences:
+            - X25519MLKEM768
+  listeners:
+    - binding: transport
+      bind: tls:127.0.0.1:6004
+      advertise: tls:127.0.0.1:6016
+
+interfaceDiscovery:
+  disabled: true

@@ -26,9 +26,11 @@ import (
 
 	"github.com/michaelquigley/pfxlog"
 	"github.com/mitchellh/mapstructure"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/identity"
 	"github.com/openziti/transport/v2"
 	"github.com/openziti/ziti/v2/common"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/pkg/errors"
 )
@@ -40,6 +42,9 @@ const (
 	DefaultSessionValidateChunkSize   = 1000
 	DefaultSessionValidateMinInterval = "250ms"
 	DefaultSessionValidateMaxInterval = "1500ms"
+
+	// enrollmentSectionKey is the configuration key of the enrollment section inside the edge section.
+	enrollmentSectionKey = "enrollment"
 )
 
 type EdgeConfig struct {
@@ -52,6 +57,10 @@ type EdgeConfig struct {
 	SessionValidateMaxInterval time.Duration
 	Tcfg                       transport.Configuration
 	ForceExtendEnrollment      bool
+
+	// EnrollmentTls holds the TLS settings of the edge.enrollment.tls section. Router enrollment applies
+	// them over the process-wide values on every connection it opens. It is nil when the section is absent.
+	EnrollmentTls *tlz.Config
 
 	RouterConfig *Config
 
@@ -118,6 +127,10 @@ func (config *EdgeConfig) LoadEdgeConfigFromMap(configMap map[interface{}]interf
 		}
 	} else {
 		return nil
+	}
+
+	if err = config.loadEnrollmentTls(edgeConfigMap); err != nil {
+		return err
 	}
 
 	if loadIdentity {
@@ -304,6 +317,25 @@ func parseEdgeListenerOptions(index int, address string, edgeListenerMap map[int
 	} else {
 		return nil, fmt.Errorf("required value [listeners[%d].options] for edge binding not found", index)
 	}
+}
+
+// loadEnrollmentTls reads the optional edge.enrollment.tls section of edgeConfigMap, the edge section, into
+// EnrollmentTls. A config with no edge.enrollment section, or with no tls section inside it, stores nil.
+func (config *EdgeConfig) loadEnrollmentTls(edgeConfigMap map[interface{}]interface{}) error {
+	value, found := edgeConfigMap[enrollmentSectionKey]
+	if !found || value == nil {
+		return nil
+	}
+
+	enrollmentMap, ok := value.(map[interface{}]interface{})
+	if !ok {
+		return errors.New("expected map as edge.enrollment configuration")
+	}
+
+	var err error
+	config.EnrollmentTls, err = commonconfig.LoadTlsOverride("edge."+enrollmentSectionKey, enrollmentMap)
+
+	return err
 }
 
 // loadCsr search for a root `csr` path or an `edge.csr` path for a CSR definition. The root path is preferred.

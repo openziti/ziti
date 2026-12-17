@@ -25,6 +25,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/messaging/azservicebus"
 	"github.com/cenkalti/backoff/v4"
+	"github.com/openziti/foundation/v2/tlz"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )
@@ -187,8 +189,9 @@ func (wc *serviceBusWriteCloser) connect() {
 		}
 		
 		// Create client options
-		clientOptions := &azservicebus.ClientOptions{}
-		
+		clientOptions := &azservicebus.ClientOptions{TLSConfig: tlz.NewTlsConfig()}
+		wc.config.tls.Apply(clientOptions.TLSConfig)
+
 		// Create the client
 		client, err := azservicebus.NewClientFromConnectionString(wc.config.connectionString, clientOptions)
 		if err != nil {
@@ -247,6 +250,8 @@ type serviceBusConfig struct {
 	topicName        string
 	queueName        string
 	bufferSize       int
+	// tls holds the TLS settings of the handler's tls section. Nil when the section is absent.
+	tls *tlz.Config
 }
 
 func parseServiceBusConfig(config map[interface{}]interface{}) (*serviceBusConfig, error) {
@@ -286,6 +291,12 @@ func parseServiceBusConfig(config map[interface{}]interface{}) (*serviceBusConfi
 			ret.bufferSize = u
 		}
 	}
+
+	var err error
+	if ret.tls, err = commonconfig.LoadTlsOverride("handler", config); err != nil {
+		return nil, err
+	}
+	commonconfig.LogTlsWarnings("handler.tls", ret.tls)
 
 	return ret, nil
 }

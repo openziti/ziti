@@ -20,6 +20,7 @@ import (
 	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/transport/v2"
+	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/router/env"
 	"github.com/openziti/ziti/v2/router/xgress_router"
 	"github.com/pkg/errors"
@@ -43,7 +44,11 @@ func (factory *factory) CreateListener(optionsData xgress.OptionsData) (xgress_r
 	if err != nil {
 		return nil, errors.Wrap(err, "error loading options")
 	}
-	return newListener(factory.id, factory.ctrl, options, factory.tcfg), nil
+	tlsOverride, err := config.LoadOptionsTlsOverride("listeners[]", optionsData)
+	if err != nil {
+		return nil, err
+	}
+	return newListener(factory.id, factory.ctrl, options, config.WithTlsOverride(factory.tcfg, tlsOverride)), nil
 }
 
 func (factory *factory) CreateDialer(optionsData xgress.OptionsData) (xgress_router.Dialer, error) {
@@ -51,5 +56,9 @@ func (factory *factory) CreateDialer(optionsData xgress.OptionsData) (xgress_rou
 	if err != nil {
 		return nil, errors.Wrap(err, "error loading options")
 	}
-	return newDialer(factory.id, factory.ctrl, options, factory.tcfg)
+	tlsOverride, err := config.LoadOptionsTlsOverride("dialers[]", optionsData)
+	if err != nil {
+		return nil, err
+	}
+	return newDialer(factory.id, factory.ctrl, options, config.WithTlsOverride(factory.tcfg, tlsOverride))
 }

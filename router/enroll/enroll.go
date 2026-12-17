@@ -18,7 +18,6 @@ package enroll
 
 import (
 	"crypto"
-	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
@@ -36,6 +35,7 @@ import (
 	"github.com/go-resty/resty/v2"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/edge-api/rest_model"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/identity/certtools"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/sdk-golang/v2/ziti/enroll"
@@ -75,7 +75,7 @@ func (re *RestEnroller) Enroll(jwtBuf []byte, silent bool, engine string, keyAlg
 		log.Warnf("identity detected, note that any identity information will be overwritten when enrolling")
 	}
 
-	ec, _, err := enroll.ParseToken(strings.TrimSpace(string(jwtBuf)))
+	ec, _, err := enroll.ParseTokenWithTlsConfig(strings.TrimSpace(string(jwtBuf)), re.config.EnrollmentTls)
 	if err != nil {
 		log.WithField("cause", err).Fatal("failed to parse JWT")
 	}
@@ -85,7 +85,7 @@ func (re *RestEnroller) Enroll(jwtBuf []byte, silent bool, engine string, keyAlg
 	rootCaPool := x509.NewCertPool()
 	rootCaPool.AddCert(ec.SignatureCert)
 
-	rootCas := enroll.FetchCertificates(ec.Issuer, rootCaPool)
+	rootCas := enroll.FetchCertificatesWithTlsConfig(ec.Issuer, rootCaPool, re.config.EnrollmentTls)
 
 	if len(rootCas) == 0 {
 		log.Fatal("no valid root CAs were found")
@@ -146,10 +146,9 @@ func (re *RestEnroller) Enroll(jwtBuf []byte, silent bool, engine string, keyAlg
 		caCertPool.AddCert(cert)
 	}
 
-	tc := &tls.Config{
-		RootCAs:    caCertPool,
-		MinVersion: tls.VersionTLS12,
-	}
+	tc := tlz.NewTlsConfig()
+	re.config.EnrollmentTls.Apply(tc)
+	tc.RootCAs = caCertPool
 
 	client.SetTLSClientConfig(tc)
 

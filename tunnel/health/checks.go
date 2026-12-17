@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	health "github.com/AppsFlyer/go-sundheit"
 	"github.com/AppsFlyer/go-sundheit/checks"
 	"github.com/michaelquigley/pfxlog"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/pkg/errors"
 )
@@ -223,6 +225,12 @@ func (self *HttpCheckDefinition) GetType() string {
 }
 
 func (self *HttpCheckDefinition) CreateCheck(name string) (Check, error) {
+	return self.CreateCheckWithTlsConfig(name, nil)
+}
+
+// CreateCheckWithTlsConfig creates the http check with a client that uses the process-wide TLS settings,
+// then the set values of tlsOverride.
+func (self *HttpCheckDefinition) CreateCheckWithTlsConfig(name string, tlsOverride *tlz.Config) (Check, error) {
 	if self.Method == "" {
 		self.Method = "GET"
 	}
@@ -239,7 +247,15 @@ func (self *HttpCheckDefinition) CreateCheck(name string) (Check, error) {
 		}
 	}
 
+	httpTransport := &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true}
+	if defaultTransport, ok := http.DefaultTransport.(*http.Transport); ok {
+		httpTransport = defaultTransport.Clone()
+	}
+	httpTransport.TLSClientConfig = tlz.NewTlsConfig()
+	tlsOverride.Apply(httpTransport.TLSClientConfig)
+
 	httpCheckConfig := checks.HTTPCheckConfig{
+		Client:         &http.Client{Transport: httpTransport},
 		CheckName:      name,
 		URL:            self.Url,
 		Method:         self.Method,

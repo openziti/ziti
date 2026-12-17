@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openziti/channel/v5"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/transport/v2"
 	"github.com/openziti/transport/v2/tls"
 	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
@@ -101,6 +102,7 @@ func Test_initializeCtrlEndpoints(t *testing.T) {
 				StartupTimeout        time.Duration
 				RateLimit             command.AdaptiveRateLimitTrackerConfig
 				Listeners             []*env.CtrlListenerConfig
+				Tls                   *tlz.Config
 			}{
 				EndpointsFile:    filepath.Join(tmpDir, "endpoints"),
 				InitialEndpoints: []*env.UpdatableAddress{env.NewUpdatableAddress(addr)},
@@ -141,6 +143,7 @@ func Test_updateCtrlEndpoints(t *testing.T) {
 			StartupTimeout        time.Duration
 			RateLimit             command.AdaptiveRateLimitTrackerConfig
 			Listeners             []*env.CtrlListenerConfig
+			Tls                   *tlz.Config
 		}{
 			EndpointsFile:         filepath.Join(tmpDir, "endpoints"),
 			InitialEndpoints:      []*env.UpdatableAddress{env.NewUpdatableAddress(addr), env.NewUpdatableAddress(addr2)},

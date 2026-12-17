@@ -1,0 +1,59 @@
+v: 3
+
+identity:
+  cert: testdata/edge-router/edge-router-client.cert.pem
+  server_cert: testdata/edge-router/edge-router-server.cert.pem
+  key: testdata/edge-router/edge-router.key.pem
+  ca: testdata/edge-router/edge-router-ca-chain.cert.pem
+
+tls:
+  minTLSVersion: TLS1.3
+
+ctrl:
+  endpoint: tls:127.0.0.1:6262
+  options:
+    tls:
+      minTLSVersion: TLS1.2
+      maxTLSVersion: TLS1.2
+
+link:
+  listeners:
+    - binding: transport
+      bind: tls:127.0.0.1:6004
+      advertise: tls:127.0.0.1:6004
+
+edge:
+  heartbeatIntervalSeconds: 10
+  csr:
+    country: US
+    province: NC
+    locality: Charlotte
+    organization: NetFoundry
+    organizationalUnit: Ziti
+    sans:
+      dns:
+        - "localhost"
+        - "test-network"
+        - "test-network.localhost"
+        - "ziti-dev-ingress01"
+      email:
+        - "admin@example.com"
+      ip:
+        - "127.0.0.1"
+      uri:
+        - "ziti://ziti-dev-router01/made/up/example"
+
+dialers:
+  - binding: udp
+  - binding: transport
+
+listeners:
+  - binding: edge
+    address: tls:0.0.0.0:3022
+    options:
+      advertise: 127.0.0.1:3022
+      tls:
+        minTLSVersion: TLS1.2
+        maxTLSVersion: TLS1.2
+        curvePreferences:
+          - CurveP384

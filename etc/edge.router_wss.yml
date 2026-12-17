@@ -29,6 +29,27 @@ identity:
 #  cpu:
 #    path:               001.cpuprof
 
+# tls configures TLS for every listener and dialer in this process.
+#
+# minTLSVersion, maxTLSVersion, curvePreferences, and cipherSuites set the default for every TLS connection. Any
+# listener or dialer entry takes a tls section inside its options with the same four keys, and each key set there
+# wins over the value here: ctrl.options.tls, ctrl.listeners[].options.tls, link.listeners[].options.tls,
+# link.dialers[].options.tls, listeners[].options.tls, dialers[].options.tls, and edge.enrollment.tls. An invalid
+# value, or a tls section on an entry with a dtls address, stops the router from starting.
+#tls:
+#  # TLS1.2 or TLS1.3. Defaults: TLS1.2 minimum, TLS1.3 maximum
+#  minTLSVersion:        TLS1.2
+#  maxTLSVersion:        TLS1.3
+#  # key exchange groups in order of preference, by the names Go's crypto/tls uses. Default: Go's own list
+#  curvePreferences:
+#    - X25519
+#    - CurveP256
+#    - CurveP384
+#  # cipher suites by the names Go's crypto/tls uses
+#  cipherSuites:
+#    - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+#    - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+
 ctrl:
   endpoint:             tls:127.0.0.1:6262
 
@@ -42,6 +63,11 @@ link:
 edge:
   # (required to engage this router for WSS)
   underlay_type: wss
+  # (optional) TLS settings for the connections router enrollment makes to the controller. Each key set here
+  # wins over the root tls section.
+  #enrollment:
+  #  tls:
+  #    minTLSVersion: TLS1.3
   # (required) Information used to generate the initial registration CSR. For documentation on these fields please
   # refer to the openssl documentation. These values MUST be supplied and have no defaults.
   csr:
@@ -79,4 +105,7 @@ listeners:
     options:
       # (required) The public hostname and port combination that Ziti SDKs should connect on. Previously this was in the chanIngress section.
       advertise: 127.0.0.1:3023
+      # TLS settings for this listener. Each key set here wins over the root tls section.
+      #tls:
+      #  minTLSVersion: TLS1.3
 

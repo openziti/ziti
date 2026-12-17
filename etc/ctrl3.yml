@@ -197,12 +197,17 @@ web:
       # responded too. A higher value can allow long running requests to consume resources on the host. A lower value
       # can risk ending requests before the server has a chance to respond.
       writeTimeout: 100000ms
-      # minTLSVersion - optional, default TSL1.2
-      # The minimum version of TSL to support
-      minTLSVersion: TLS1.2
-      # maxTLSVersion - optional, default TSL1.3
-      # The maximum version of TSL to support
-      maxTLSVersion: TLS1.3
+      # tls - optional
+      # TLS settings for this webListener. Each key set here wins over the root tls section. The keys are
+      # minTLSVersion, maxTLSVersion, curvePreferences, and cipherSuites. minTLSVersion and maxTLSVersion
+      # directly under options still work when this section is absent.
+      tls:
+        # minTLSVersion - optional, default TLS1.2
+        # The minimum version of TLS to support
+        minTLSVersion: TLS1.2
+        # maxTLSVersion - optional, default TLS1.3
+        # The maximum version of TLS to support
+        maxTLSVersion: TLS1.3
     # apis - required
     # Allows one or more APIs to be bound to this webListener
     apis:

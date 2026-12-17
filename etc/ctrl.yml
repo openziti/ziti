@@ -149,9 +149,27 @@ db:                     /tmp/devctrl.db
 
 # TLS Configuration
 #
-# Configure TLS handshake settings for incoming connections.
+# Configure TLS for every listener and dialer in this process, and the handshake settings for incoming connections.
+#
+# minTLSVersion, maxTLSVersion, curvePreferences, and cipherSuites set the default for every TLS connection. Any
+# section that owns a listener or dialer takes a tls section of its own with the same four keys, and each key set
+# there wins over the value here: ctrl.options.tls, ctrl.dialer.tls, cluster.dialer.tls, web[].options.tls,
+# events.<name>.handler.tls for amqp and servicebus handlers, and edge.externalJwtSigners.jwksFetch.tls.
+# An invalid value stops the controller from starting.
 #
 #tls:
+#  # TLS1.2 or TLS1.3. Defaults: TLS1.2 minimum, TLS1.3 maximum
+#  minTLSVersion: TLS1.2
+#  maxTLSVersion: TLS1.3
+#  # key exchange groups in order of preference, by the names Go's crypto/tls uses. Default: Go's own list
+#  curvePreferences:
+#    - X25519
+#    - CurveP256
+#    - CurveP384
+#  # cipher suites by the names Go's crypto/tls uses
+#  cipherSuites:
+#    - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+#    - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
 #  handshakeTimeout: 10s
 #  rateLimiter:
 #    enabled: true
@@ -186,6 +204,9 @@ ctrl:
       # Ignored by a clustered controller, which sends routers its cluster members' addresses; change
       # advertiseAddress instead.
       #newListener: tls:localhost:6262
+      # TLS settings for the ctrl listener. Each key set here wins over the root tls section.
+      #tls:
+      #  minTLSVersion: TLS1.3
 
 # Management Channel Configuration
 #
@@ -263,12 +284,17 @@ web:
       # responded too. A higher value can allow long running requests to consume resources on the host. A lower value
       # can risk ending requests before the server has a chance to respond.
       writeTimeout: 100000ms
-      # minTLSVersion - optional, default TSL1.2
-      # The minimum version of TSL to support
-      minTLSVersion: TLS1.2
-      # maxTLSVersion - optional, default TSL1.3
-      # The maximum version of TSL to support
-      maxTLSVersion: TLS1.3
+      # tls - optional
+      # TLS settings for this webListener. Each key set here wins over the root tls section. The keys are
+      # minTLSVersion, maxTLSVersion, curvePreferences, and cipherSuites. minTLSVersion and maxTLSVersion
+      # directly under options still work when this section is absent.
+      tls:
+        # minTLSVersion - optional, default TLS1.2
+        # The minimum version of TLS to support
+        minTLSVersion: TLS1.2
+        # maxTLSVersion - optional, default TLS1.3
+        # The maximum version of TLS to support
+        maxTLSVersion: TLS1.3
     # apis - required
     # Allows one or more APIs to be bound to this webListener
     apis:
