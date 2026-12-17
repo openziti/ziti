@@ -102,7 +102,7 @@ func (re *RestEnroller) Enroll(jwtBuf []byte, silent bool, engine string, keyAlg
 	//writes key if it is file based
 	var key crypto.PrivateKey
 	if keyAlg.EC() {
-		key, err = certtools.GetKey(engUrl, identityConfig.Key, "ec:P-256")
+		key, err = certtools.GetKey(engUrl, identityConfig.Key, "ec:P-384")
 	} else if keyAlg.RSA() {
 		key, err = certtools.GetKey(engUrl, identityConfig.Key, "rsa:4096")
 	} else {

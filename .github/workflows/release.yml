@@ -138,6 +138,8 @@ jobs:
     name: ZET Integration Tests
     if: contains(github.ref_name, '-pre') || contains(github.ref_name, '-rc')
     needs: [ linux-build, mac-os-build, windows-build ]
+    # ZET's main tests skip what the ZET under test predates, and ZET's nightly runs them against
+    # the latest release, so @main stays compatible with zetA-version: latest.
     uses: openziti/ziti-tunnel-sdk-c/.github/workflows/integration-tests.yml@main
     with:
       ziti-artifact: release-${{ github.run_id }}

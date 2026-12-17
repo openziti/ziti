@@ -119,21 +119,36 @@ func (forwarder *Forwarder) RegisterDestination(circuitId string, address xgress
 	forwarder.destinations.linkDestinationToCircuit(circuitId, address)
 }
 
+// UnregisterDestinations removes every destination linked to the circuit and calls Unrouted on each.
 func (forwarder *Forwarder) UnregisterDestinations(circuitId string) {
 	log := routeLog.With("circuitId", circuitId)
-	if addresses, found := forwarder.destinations.getAddressesForCircuit(circuitId); found {
+	if addresses, found := forwarder.destinations.takeAddressesForCircuit(circuitId); found {
 		for _, address := range addresses {
-			if destination, found := forwarder.destinations.getDestination(address); found {
+			if destination, found := forwarder.destinations.takeDestination(address); found {
 				log.Debug("unregistering destination for circuit", "address", address)
-				forwarder.destinations.removeDestination(address)
 				go destination.(XgressDestination).Unrouted()
 			} else {
 				log.Debug("no destinations found for address", "address", address)
 			}
 		}
-		forwarder.destinations.unlinkCircuit(circuitId)
 	} else {
 		log.Debug("found no addresses to unregister for circuit")
+	}
+}
+
+// UnregisterDestination removes destination from address if it is still registered there, unlinks
+// address from the circuit and calls destination's Unrouted, leaving the circuit's other destinations
+// on this router in place. It does nothing if address is unregistered or holds a different destination.
+// A destination that UnregisterDestinations removes concurrently is unrouted once, by whichever call
+// removes it.
+func (forwarder *Forwarder) UnregisterDestination(circuitId string, address xgress.Address, destination env.Destination) {
+	log := routeLog.With("circuitId", circuitId, "address", address)
+	if forwarder.destinations.takeDestinationIfMatches(address, destination) {
+		log.Debug("unregistering single destination for circuit")
+		forwarder.destinations.unlinkDestinationFromCircuit(circuitId, address)
+		go destination.(XgressDestination).Unrouted()
+	} else {
+		log.Debug("destination not removed, address unregistered or holding another destination")
 	}
 }
 
@@ -214,13 +229,14 @@ func (forwarder *Forwarder) forwardPayload(srcAddr xgress.Address, payload *xgre
 				} else if timeout == 0 {
 					payloadType = xgress.PayloadTypeFwd
 				}
-				if err := dst.SendPayload(payload, timeout, payloadType); err != nil {
-					return err
-				}
 				// Per-payload hot path: build the attrs only if Trace is enabled, so
 				// the level check is the only cost when this channel is above Trace.
+				// The attrs are read from the payload before it is sent: once the
+				// destination has it, the destination may modify it on another
+				// goroutine (an xgress removes headers in its tx loop).
+				var attrs []any
 				if routeLog.Enabled(context.Background(), logging.LevelTrace) {
-					attrs := []any{
+					attrs = []any{
 						"srcAddr", string(srcAddr),
 						"dstAddr", string(dstAddr),
 						"circuitId", circuitId,
@@ -232,6 +248,11 @@ func (forwarder *Forwarder) forwardPayload(srcAddr xgress.Address, payload *xgre
 					if uuidVal, found := payload.Headers[xgress.HeaderKeyUUID]; found {
 						attrs = append(attrs, "uuid", uuidz.ToString(uuidVal))
 					}
+				}
+				if err := dst.SendPayload(payload, timeout, payloadType); err != nil {
+					return err
+				}
+				if attrs != nil {
 					routeLog.Log(context.Background(), logging.LevelTrace, "forwarded payload", attrs...)
 				}
 				return nil
@@ -317,6 +338,19 @@ func (forwarder *Forwarder) ForwardControl(srcAddr xgress.Address, control *xgre
 	}
 
 	return err
+}
+
+// ReportCircuitEndpointFault hands the fault to the faulter, which owns delivery, retry and
+// expiry. Like ReportForwardingFault it resolves the owning controller from the forward table when
+// the caller does not know it.
+func (forwarder *Forwarder) ReportCircuitEndpointFault(circuitId string, ctrlId string, subject ctrl_pb.FaultSubject) {
+	if ctrlId == "" {
+		if ct, _ := forwarder.circuits.getForwardTable(circuitId, false); ct != nil {
+			ctrlId = ct.ctrlId
+		}
+	}
+
+	forwarder.faulter.ReportEndpointFault(circuitId, ctrlId, subject)
 }
 
 func (forwarder *Forwarder) ReportForwardingFault(circuitId string, ctrlId string) {

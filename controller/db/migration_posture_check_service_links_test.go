@@ -28,13 +28,13 @@ import (
 )
 
 // Test_RebuildPostureCheckServiceLinks damages the posture check to service tables the way the
-// previous layout left them, with a wrong count, a missing entry and a posture check id in a
-// service's identity table, then runs the rebuild and checks the tables are consistent with the
-// policies and the identity tables hold only identities. Running the rebuild again changes nothing.
+// previous layout left them, with a wrong count, a missing entry, a pair no policy links and a posture
+// check id in a service's identity table, then runs the rebuild and checks the tables are consistent
+// with the policies and the identity tables hold only identities. Running the rebuild again changes
+// nothing.
 func Test_RebuildPostureCheckServiceLinks(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
-	ctx.Init()
 	ctx.CleanupAll()
 
 	identity := ctx.RequireNewIdentity(eid.New(), false)
@@ -65,6 +65,10 @@ func Test_RebuildPostureCheckServiceLinks(t *testing.T) {
 		if _, _, err := stores.postureCheck.bindServicesCollection.SetLinkCount(tx, []byte(p2.Id), []byte(s2.Id), 0); err != nil {
 			return err
 		}
+		// a pair no policy links
+		if _, _, err := stores.postureCheck.dialServicesCollection.SetLinkCount(tx, []byte(p2.Id), []byte(s1.Id), 1); err != nil {
+			return err
+		}
 		// a posture check id in a service's identity table, where the previous layout wrote it
 		serviceBucket := stores.service.GetEntityBucket(tx, []byte(s1.Id))
 		_, err := serviceBucket.GetOrCreatePath(FieldEdgeServiceDialIdentities).SetLinkCount(boltz.TypeString, []byte(p1.Id), 1)
@@ -79,7 +83,7 @@ func Test_RebuildPostureCheckServiceLinks(t *testing.T) {
 	rebuild := func() {
 		migrations := &Migrations{stores: ctx.stores}
 		err := ctx.GetDb().Update(change.New().NewMutateContext(), func(mctx boltz.MutateContext) error {
-			step := &boltz.MigrationStep{Component: "edge", Ctx: mctx, CurrentVersion: CurrentDbVersion - 1}
+			step := &boltz.MigrationStep{Component: "edge", Ctx: mctx, CurrentVersion: MaxLegacyDbVersion - 1}
 			migrations.rebuildPostureCheckServiceLinks(step)
 			return step.GetError()
 		})

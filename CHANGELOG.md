@@ -14,15 +14,19 @@
 * [Multiple LAN Interfaces for tproxy](#multiple-lan-interfaces-for-tproxy) - `lanIf` now accepts a single interface or a list of interfaces
 * [Multiple Resolver Addresses for tproxy](#multiple-resolver-addresses-for-tproxy) - `resolver` now accepts a single address or a list of addresses
 * [DNS Upstream Query Modes](#dns-upstream-query-modes) - choose how multiple DNS upstreams are queried: parallel fan-out (default) or serial fail-through
+* [Posture Ordering and Circuit Fault Delivery](#posture-ordering-and-circuit-fault-delivery) - Routers apply posture responses in order, and retry circuit endpoint faults they couldn't send, for a configurable window
 * [Controller Read Throughput Under Load](#controller-read-throughput-under-load) - a bbolt upgrade lifts a ceiling on concurrent read transactions that could stall a busy controller
 * [Policy Evaluation Without Store Scans](#policy-evaluation-without-store-scans) - creating, updating or deleting a policy or a policy target no longer scans every entity or policy in the store
+* [Router Data Model Subscriber Metrics](#router-data-model-subscriber-metrics) - New router metrics for diagnosing router data model performance issues
 * [Logging Now Uses slog with an Async Handler](#logging-now-uses-slog-with-an-async-handler) - Logging moves to Go's `log/slog` behind an asynchronous sink; output is unchanged by default, with new flags to tune buffering
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
-* [Security Advisories](#security-advisories) - Eight security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
+* [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
+* [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
 
-This release addresses nine security advisories. It also includes the two control-plane certificate and
+This release addresses eleven security advisories. It also includes the two control-plane certificate and
 identity validation fixes first released in 2.0.2 and 1.6.18; anyone upgrading from 2.0.1 or earlier is
 picking those up here for the first time. See the linked GitHub Security Advisories for full details, impact,
 and affected versions.
@@ -40,6 +44,13 @@ and affected versions.
   identity or enrollment read access could read an admin identity's enrollment secret and redeem it through
   the public enrollment endpoints, minting a certificate or password authenticator on that admin identity
   and escalating to admin. The top level `/enrollments` routes were already scoped.
+* [GHSA-5m4x-r6jg-v3wq](https://github.com/openziti/ziti/security/advisories/GHSA-5m4x-r6jg-v3wq) (High) - Router enrollment and
+  certificate renewal copied the URI SANs a router's CSRs requested into the signed certificates, SPIFFE IDs
+  included. A router could obtain a certificate naming a controller, which an HA cluster whose edge signer
+  shares the controllers' root CA accepts as a cluster peer, or naming another identity's API session, which
+  satisfies the certificate binding of that session's access tokens. Router CSRs that request a SPIFFE ID are
+  now rejected with `ROUTER_CSR_SPIFFE_ID_NOT_ALLOWED`. A router whose configuration lists a SPIFFE URI under
+  `csr.sans.uri` can't enroll or renew until that entry is removed.
 * [GHSA-hhm9-wf63-g7qj](https://github.com/openziti/ziti/security/advisories/GHSA-hhm9-wf63-g7qj) (Medium) - When accepting an incoming router-to-router link, a
   router verified the dialing router's identity against the whole presented certificate chain instead of the
   leaf certificate whose key the TLS handshake proved. An attacker holding enrolled router credentials could
@@ -607,6 +618,28 @@ ziti tunnel run --dnsUpstreamMode serial \
   --dnsUpstream tcp://8.8.8.8:53
 ```
 
+## Posture Ordering and Circuit Fault Delivery
+
+Routers now apply an SDK's posture responses in the order they arrive, before handling a dial or bind
+sent after them. Re-evaluating access after a posture change runs on its own worker pool.
+
+When a circuit's ingress or egress on a router goes away, the router sends the controller a circuit
+endpoint fault. Those faults are now retried until sent, including when a controller reconnects. A
+fault still unsent after the retention window is dropped, which bounds what a router holds through a
+long controller outage. The window is set in the router's `forwarder` section, and takes a duration:
+
+```yaml
+forwarder:
+  endpointFaultRetention: 5m  # default 5m
+```
+
+New router metrics:
+
+* `faults.circuit.endpoint` - a meter of circuit endpoint faults sent to a controller
+* `faults.circuit.endpoint.expired` - a meter of circuit endpoint faults dropped after the retention window
+* `pool.posture.eval.queue_size`, `.worker_count`, `.busy_workers`, `.work_timer` - the worker pool that
+  re-evaluates access after a posture change
+
 ## Controller Read Throughput Under Load
 
 This release picks up bbolt v1.5.0, which removes a scalability limit that could
@@ -664,6 +697,19 @@ service-updated events when a posture check changes. They were only maintained w
 posture checks changed, not when its services did, and their service-side entries had been written
 into the services' identity tables. The rebuild logs a `rebuilt posture check to service links`
 line. No configuration changes.
+
+## Router Data Model Subscriber Metrics
+
+Routers now report metrics for processing router data model subscriber updates, to help diagnose
+router data model performance issues.
+
+* `rdm.subscriber.event` - a timer of processing one queued subscriber event
+* `rdm.subscriber.event.queue_time` - a timer of how long a subscriber event waited in the queue
+* `rdm.subscriber.event.queue_size` - a gauge of the number of subscriber events waiting
+* `rdm.subscriber.scan` - a timer of a scan of identities marked for a check while the event queue was full
+* `rdm.subscriber.scan.queue_time` - a timer of how long a scan request waited
+* `rdm.subscriber.scan.identities` - a histogram of the number of identities each scan processed
+* `rdm.subscriber.full_sync` - a timer of a check of every subscription, as done after the router data model is replaced
 
 ## Logging Now Uses slog with an Async Handler
 
@@ -749,6 +795,70 @@ the controller offers over the API, is defined by this repository, and is
 enumerated at `/enumerated-capabilities`. Build flags describe how the binary
 was built, are open-ended, and are enumerated nowhere.
 
+## Edge Router Tunneler Policy Enforcement
+
+When an edge router tunneler (ER/T) intercepts a service and the router's identity later loses dial
+access to that service, through a service policy change, an identity being disabled, or the identity
+being deleted, the router now closes the circuits it established for that service. Previously only new
+intercepts were stopped, and existing connections kept flowing until the application or the router
+ended them. The same applies to circuits created through the router-embedded SDK. See
+[#4330](https://github.com/openziti/ziti/issues/4330).
+
+Three related gaps are closed at the same time:
+
+* The router's pre-dial policy check for tunneler circuits was miswritten and never denied a dial.
+* The controller did not verify the dial service policy when a router requested a tunneler circuit;
+  it verified only edge router and service edge router policy. It now rejects the request when no dial
+  policy grants the router's identity access to the service.
+* Adding a posture check to a service policy did not re-check existing circuits or hosted terminators
+  when the identity already had that check through another policy. This affected SDK clients using
+  OIDC sessions, whose posture the router enforces directly. The router now re-checks them whenever
+  a policy granting the service changes.
+
+### Warning: posture checks and edge router tunnelers
+
+Edge routers do not submit posture data. Because the tunneler's dial check previously never denied,
+a service policy that carried posture checks and granted access to a router identity, whether
+directly or through `#all`, let the router dial the service as though the checks had passed.
+
+That is no longer the case. The router now evaluates the dial policy the same way it does for any
+other identity, and with no posture data every posture check fails. **After upgrading, a router
+granted dial access only through a policy with posture checks will be denied**, and connections that
+were flowing through such a policy before the upgrade will not re-establish. Before upgrading, find
+any service policies that both carry posture checks and include router identities, and split the
+routers out into their own policy without posture checks. `ziti edge list service-policies` shows the
+Identity Roles and Posture Check Roles of each policy; `#all` in Identity Roles includes every router
+identity.
+
+## EC Keys by Default for ziti pki and Enrollment
+
+`ziti pki create ca`, `intermediate`, `server`, `client` and `key` now generate EC P-384 private keys
+by default. They previously generated RSA-4096 keys unless `--curve` was given. See
+[#4861](https://github.com/openziti/ziti/issues/4861).
+
+The key flags are the same on all five commands:
+
+* `--curve` selects the EC curve: `P224`, `P256`, `P384` (the default) or `P521`.
+* `--private-key-size <bits>` generates an RSA key of that size instead, and takes precedence over
+  `--curve`. Pass `--private-key-size 4096` to keep generating RSA-4096 keys.
+
+`ziti router enroll` now generates an EC P-384 private key by default instead of RSA-4096, and
+`--keyAlg RSA` keeps generating RSA keys. `--keyAlg EC` also generates P-384 now; it used to generate
+P-256. A router whose key file already exists must match the requested algorithm and curve. Re-enrolling
+a router that already has an RSA key needs `--keyAlg RSA`, and a router with a P-256 key from an
+earlier `--keyAlg EC` needs its key file removed so enrollment generates a new one.
+
+`ziti edge enroll` (also `ziti enroll identity`) now generates an EC P-384 private key by default
+instead of RSA-4096, and `--keyAlg RSA` keeps generating RSA keys. `--keyAlg EC` already generated
+P-384. This applies only when enrollment generates the key; a key supplied with `--key` is used as is.
+
+Existing keys and certificates are unchanged, and an RSA CA can sign the new EC certificates, so EC
+certificates can be added to an existing PKI without replacing it. Anything that calls `pki create`,
+`router enroll` or `edge enroll` without key flags, including `ziti edge quickstart` and the docker
+quickstart scripts, now gets EC keys.
+
+`--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
+
 ## Current Beta Features
 
 Beta features are still under development and are subject to change. They should
@@ -777,6 +887,16 @@ in a future release. Plan to migrate off them.
   be interpreted as a multi-underlay link with one ack and one payload channel,
   retiring the separate split implementation; in OpenZiti 4.0 the `split`
   configuration option will be removed entirely.
+* **Creating a router outside enrollment** - `ziti fabric create router <cert>`,
+  and the caller-supplied `id` on the fabric router create API, are deprecated.
+  This is the only way a router gets an id that was chosen rather than assigned,
+  and it dates from when a router had a single identifier taken from its
+  certificate, before routers gained separate ids and names. Enroll routers
+  instead, which assigns the id.
+
+  A controller now logs a warning whenever a router is created this way, so
+  operators can tell whether anything still depends on it. If you do, please open
+  an issue describing the use case.
 
 ## Removed Features
 
@@ -805,7 +925,7 @@ Thanks to the community members who contributed to this release.
 
 ## Component Updates and Bug Fixes
 
-* github.com/openziti/channel/v5: [v4.3.11 -> v5.0.39](https://github.com/openziti/channel/compare/v4.3.11...v5.0.39)
+* github.com/openziti/channel/v5: [v4.3.11 -> v5.0.40](https://github.com/openziti/channel/compare/v4.3.11...v5.0.40)
     * [Issue #315](https://github.com/openziti/channel/issues/315) - Hellos with a value other than 4 bytes under the ReplyFor header key are rejected
     * [Issue #311](https://github.com/openziti/channel/issues/311) - A queued message can be discarded unwritten after Send reports success
     * [Issue #301](https://github.com/openziti/channel/issues/301) - ReplyFor header with a length other than 4 causes a nil pointer dereference on the rx path
@@ -836,7 +956,8 @@ Thanks to the community members who contributed to this release.
 * github.com/openziti/edge-api: [v0.31.0 -> v0.36.1](https://github.com/openziti/edge-api/compare/v0.31.0...v0.36.1)
     * [Issue #198](https://github.com/openziti/edge-api/issues/198) - Advertise edge router capabilities in the service edge-router list
 
-* github.com/openziti/foundation/v2: [v2.0.91 -> v2.0.105](https://github.com/openziti/foundation/compare/v2.0.91...v2.0.105)
+* github.com/openziti/foundation/v2: [v2.0.91 -> v2.0.106](https://github.com/openziti/foundation/compare/v2.0.91...v2.0.106)
+    * [Issue #505](https://github.com/openziti/foundation/issues/505) - Add pfxlog-shaped output handlers to the logging package
     * [Issue #502](https://github.com/openziti/foundation/issues/502) - logging registry forwards records its root handler would decline
     * [Issue #499](https://github.com/openziti/foundation/issues/499) - AtomicBitSet has no set-and-return-previous operation
     * [Issue #494](https://github.com/openziti/foundation/issues/494) - Add package-level Panic logging helper
@@ -844,14 +965,18 @@ Thanks to the community members who contributed to this release.
     * [Issue #488](https://github.com/openziti/foundation/issues/488) - Add package-level Fatal and SyncEmit helpers to logging
     * [Issue #484](https://github.com/openziti/foundation/issues/484) - Add slog logging core (foundation/v2/logging) for upstream libraries
 
-* github.com/openziti/identity: [v1.0.129 -> v1.0.144](https://github.com/openziti/identity/compare/v1.0.129...v1.0.144)
+* github.com/openziti/identity: [v1.0.129 -> v1.0.145](https://github.com/openziti/identity/compare/v1.0.129...v1.0.145)
     * [Issue #72](https://github.com/openziti/identity/issues/72) - Convert logging from pfxlog/logrus to foundation slog logging
     * [Issue #74](https://github.com/openziti/identity/issues/74) - golangci-lint CI fails on go 1.25 module (action installs golangci-lint v1.x)
 
-* github.com/openziti/runzmd: [v1.0.90 -> v1.0.97](https://github.com/openziti/runzmd/compare/v1.0.90...v1.0.97)
+* github.com/openziti/runzmd: [v1.0.90 -> v1.0.98](https://github.com/openziti/runzmd/compare/v1.0.90...v1.0.98)
     * [Issue #58](https://github.com/openziti/runzmd/issues/58) - Variables are not expanded correctly in code blocks
 
-* github.com/openziti/sdk-golang/v2: [v1.7.0 -> v2.0.0-pre5](https://github.com/openziti/sdk-golang/compare/v1.7.0...v2.0.0-pre5)
+* github.com/openziti/sdk-golang/v2: [v1.7.0 -> v2.0.0-pre6](https://github.com/openziti/sdk-golang/compare/v1.7.0...v2.0.0-pre6)
+    * [Issue #1074](https://github.com/openziti/sdk-golang/issues/1074) - Legacy conn with a slow reader blocks every connection on its router channel
+    * [Issue #1052](https://github.com/openziti/sdk-golang/issues/1052) - Hosting listener blocks when a hosting connection closes with a full accept queue
+    * [Issue #1079](https://github.com/openziti/sdk-golang/issues/1079) - SDK logs every payload, ack, read and write at debug level
+    * [Issue #1070](https://github.com/openziti/sdk-golang/issues/1070) - Move xgress wire constants into edge_client.proto
     * [Issue #1048](https://github.com/openziti/sdk-golang/issues/1048) - Write-failed payload is written to the peer as empty data, failing encrypted reads with invalid input
     * [Issue #1036](https://github.com/openziti/sdk-golang/issues/1036) - Closing an SDK-hosted xgress conn before its circuit starts blocks for the circuit start timeout
     * [Issue #1041](https://github.com/openziti/sdk-golang/issues/1041) - Cost and precedence updates on a hosted service are lost when its listener rebinds
@@ -881,13 +1006,26 @@ Thanks to the community members who contributed to this release.
     * [Issue #932](https://github.com/openziti/sdk-golang/issues/932) - API Session Certificate chain is not preserved
 
 * github.com/openziti/secretstream: [v0.1.49 -> v0.1.53](https://github.com/openziti/secretstream/compare/v0.1.49...v0.1.53)
-* github.com/openziti/transport/v2: [v2.0.215 -> v2.0.228](https://github.com/openziti/transport/compare/v2.0.215...v2.0.228)
+* github.com/openziti/transport/v2: [v2.0.215 -> v2.0.229](https://github.com/openziti/transport/compare/v2.0.215...v2.0.229)
     * [Issue #176](https://github.com/openziti/transport/issues/176) - tcp.Connection hides CloseWrite, so callers cannot half-close a TCP transport connection
     * [Issue #173](https://github.com/openziti/transport/issues/173) - Convert logging from pfxlog/logrus to foundation slog logging
 
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
+    * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
+    * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator
+    * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
+    * [Issue #4840](https://github.com/openziti/ziti/issues/4840) - Forwarder reads a payload after forwarding it
+    * [Issue #4529](https://github.com/openziti/ziti/issues/4529) - Dials to terminators whose host is gone fail as ROUTER_ERR_GENERIC and keep being selected
+    * [Issue #4663](https://github.com/openziti/ziti/issues/4663) - Add metrics for the router data model subscriber goroutine
+    * [Issue #4330](https://github.com/openziti/ziti/issues/4330) - ER/T does not close existing circuits when the router loses dial access to a service
+    * [Issue #4693](https://github.com/openziti/ziti/issues/4693) - Router xgress Close can block indefinitely on a congested circuit
+    * [Issue #4638](https://github.com/openziti/ziti/issues/4638) - Deprecate creating a router outside enrollment
+    * [Issue #4639](https://github.com/openziti/ziti/issues/4639) - Metrics event filtering builds and maps every metric before discarding the ones it filters out
+    * [Issue #4753](https://github.com/openziti/ziti/issues/4753) - Routers drop controllers on a stale member list from a leader restarted after a snapshot install
     * [Issue #4705](https://github.com/openziti/ziti/issues/4705) - Version built-in config types independently of the database version
+    * [Issue #4745](https://github.com/openziti/ziti/issues/4745) - Track edge datastore migrations by name instead of a single version
+    * [Issue #4102](https://github.com/openziti/ziti/issues/4102) - Controller RouterDataModel rebuild (BuildAll) drops all existing revocations
     * [Issue #4712](https://github.com/openziti/ziti/issues/4712) - Identity PUT re-enables a disabled identity
     * [Issue #4713](https://github.com/openziti/ziti/issues/4713) - Terminator PUT clears hostId, peerData and sourceCtrl
     * [Issue #4714](https://github.com/openziti/ziti/issues/4714) - Fabric router PUT crashes the controller

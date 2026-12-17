@@ -84,11 +84,24 @@ func (module *EnrollModuleRouterOtt) Process(context EnrollmentContext) (*Enroll
 		return nil, apiErr
 	}
 
+	serverUris, err := routerCsrUris(serverCsr, txRouter.Id, "server")
+	if err != nil {
+		apiErr := apierror.NewCouldNotProcessCsr()
+		apiErr.Cause = err
+		apiErr.AppendCause = true
+		return nil, apiErr
+	}
+
 	// The peer id of a channel can be derived from the common name of the presented certificate, so
 	// it is always the router's id rather than whatever the CSR asks for.
 	serverCsr.Subject.CommonName = txRouter.Id
 
-	signingOpts := routerCertSigningOpts(serverCsr)
+	signingOpts := &cert.SigningOpts{
+		DNSNames:       serverCsr.DNSNames,
+		EmailAddresses: serverCsr.EmailAddresses,
+		IPAddresses:    serverCsr.IPAddresses,
+		URIs:           serverUris,
+	}
 
 	srvCert, err := module.env.GetApiServerCsrSigner().SignCsr(serverCsr, signingOpts)
 
@@ -108,7 +121,20 @@ func (module *EnrollModuleRouterOtt) Process(context EnrollmentContext) (*Enroll
 		return nil, apierror.NewCouldNotProcessCsr()
 	}
 
-	signingOpts = routerCertSigningOpts(clientCsr)
+	clientUris, err := routerCsrUris(clientCsr, txRouter.Id, "client")
+	if err != nil {
+		apiErr := apierror.NewCouldNotProcessCsr()
+		apiErr.Cause = err
+		apiErr.AppendCause = true
+		return nil, apiErr
+	}
+
+	signingOpts = &cert.SigningOpts{
+		DNSNames:       clientCsr.DNSNames,
+		EmailAddresses: clientCsr.EmailAddresses,
+		IPAddresses:    clientCsr.IPAddresses,
+		URIs:           clientUris,
+	}
 
 	clientCsr.Subject.CommonName = txRouter.Id
 

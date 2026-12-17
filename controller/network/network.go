@@ -77,6 +77,8 @@ type Config interface {
 	GetVersionProvider() versions.VersionProvider
 	GetEventDispatcher() event.Dispatcher
 	GetCloseNotify() <-chan struct{}
+	IsRaftEnabled() bool
+	IsRaftLeader() bool
 }
 
 type InspectTarget func(string) (bool, *string, error)
@@ -121,6 +123,7 @@ type Network struct {
 
 	Inspections         *InspectionsManager
 	RouterMessaging     *RouterMessaging
+	unusableTerminators *unusableTerminators
 	inspectionTargets   concurrenz.CopyOnWriteSlice[InspectTarget]
 	ctrlDialerValidator CtrlDialerValidator
 }
@@ -159,6 +162,8 @@ func NewNetwork(config Config, env model.Env) (*Network, error) {
 		serviceInvalidTerminatorCounter:           serviceEventMetrics.IntervalCounter("service.dial.terminator.invalid", time.Minute),
 		serviceMisconfiguredTerminatorCounter:     serviceEventMetrics.IntervalCounter("service.dial.terminator.misconfigured", time.Minute),
 
+		unusableTerminators: newUnusableTerminators(unusableTerminatorTTL),
+
 		config: config,
 	}
 
@@ -172,14 +177,39 @@ func NewNetwork(config Config, env model.Env) (*Network, error) {
 	network.RouterMessaging = NewRouterMessaging(env, routerCommPool)
 
 	env.GetManagers().Router.Store.AddEntityIdListener(network.HandleRouterDelete, boltz.EntityDeletedAsync)
+	env.GetManagers().Terminator.Store.AddEntityIdListener(network.unusableTerminators.Unmark, boltz.EntityCreated, boltz.EntityDeleted)
 
 	network.AddCapability("ziti.fabric")
 	network.showOptions()
 	network.relayControllerMetrics()
+	servermetrics.RegisterHostStats(network.metricsRegistry, servermetrics.HostStatsConfig{
+		Enabled: config.GetOptions().HostMetrics.Enabled,
+	})
+
+	// ctrl.is_leader is 1 on the raft leader, 0 otherwise (always 1 in non-HA).
+	// Lets the metrics timeseries correlate per-controller load with leadership,
+	// which matters under chaos/partitions that shuffle leadership. The closure
+	// reads IsLeader() dynamically, so it tracks leadership set later by HA init.
+	network.metricsRegistry.FuncGauge("ctrl.is_leader", func() int64 {
+		if network.IsLeader() {
+			return 1
+		}
+		return 0
+	})
 	network.AddRouterPresenceHandler(network.RouterMessaging)
 	go network.RouterMessaging.run()
 
 	return network, nil
+}
+
+// IsLeader reports whether this controller speaks for the cluster: always true where raft is not
+// enabled, the raft leader where it is. For picking a single controller to do work that must not be
+// done by several, and for reporting which one is currently in that position.
+func (network *Network) IsLeader() bool {
+	if !network.config.IsRaftEnabled() {
+		return true
+	}
+	return network.config.IsRaftLeader()
 }
 
 func (self *Network) HandleRouterDelete(id string) {
@@ -324,13 +354,31 @@ func (network *Network) RouteResult(rs *RouteStatus) bool {
 }
 
 func (network *Network) newRouteSender(circuitId string) *routeSender {
-	rs := newRouteSender(circuitId, network.options.RouteTimeout, network, network.Terminator)
+	rs := newRouteSender(circuitId, network.options.RouteTimeout, network)
 	network.routeSenderController.addRouteSender(rs)
 	return rs
 }
 
 func (network *Network) removeRouteSender(rs *routeSender) {
 	network.routeSenderController.removeRouteSender(rs)
+}
+
+// GetManagers returns the model managers the network was built with.
+func (network *Network) GetManagers() *model.Managers {
+	return network.Managers
+}
+
+// MarkTerminatorUnusable makes path selection on this controller pass over terminatorId while any other
+// terminator for the service instance is selectable. The mark lasts until the terminator is created,
+// deleted or established again, or for at most a minute.
+func (network *Network) MarkTerminatorUnusable(terminatorId string) {
+	network.unusableTerminators.Mark(terminatorId)
+}
+
+// TerminatorEstablished clears this controller's unusable mark on terminatorId. Create handlers call it
+// when a router asks to create a terminator that already exists, since that fires no create event.
+func (network *Network) TerminatorEstablished(terminatorId string) {
+	network.unusableTerminators.Unmark(terminatorId)
 }
 
 func (network *Network) GetEventDispatcher() event.Dispatcher {
@@ -879,11 +927,7 @@ func (network *Network) selectPath(params model.CreateCircuitParams, svc *model.
 	hasOfflineRouters := false
 	pathError := false
 
-	for _, terminator := range svc.Terminators {
-		if terminator.InstanceId != instanceId {
-			continue
-		}
-
+	addTerminator := func(terminator *model.Terminator) {
 		pathAndCost, found := paths[terminator.Router]
 		if !found {
 			dstR := network.Router.GetConnected(terminator.GetRouterId())
@@ -894,7 +938,7 @@ func (network *Network) selectPath(params model.CreateCircuitParams, svc *model.
 
 				errList = append(errList, err)
 				hasOfflineRouters = true
-				continue
+				return
 			}
 
 			path, cost, err := network.shortestPath(params.GetSourceRouter(), dstR)
@@ -902,7 +946,7 @@ func (network *Network) selectPath(params model.CreateCircuitParams, svc *model.
 				log.Debugf("error while calculating path for service %v: %v", svc.Id, err)
 				errList = append(errList, err)
 				pathError = true
-				continue
+				return
 			}
 
 			pathAndCost = newPathAndCost(path, cost)
@@ -917,6 +961,30 @@ func (network *Network) selectPath(params model.CreateCircuitParams, svc *model.
 			RouteCost:  biasedCost,
 		}
 		weightedTerminators = append(weightedTerminators, costedTerminator)
+	}
+
+	var marked []*model.Terminator
+	for _, terminator := range svc.Terminators {
+		if terminator.InstanceId != instanceId {
+			continue
+		}
+
+		if network.unusableTerminators.IsMarked(terminator.Id) {
+			log.Debugf("deferring terminator with id=%v for service %v, reported unusable", terminator.Id, svc.Id)
+			marked = append(marked, terminator)
+			continue
+		}
+
+		addTerminator(terminator)
+	}
+
+	// Marks are local to this controller and can outlive the fault they record, so they steer selection
+	// instead of refusing the dial. A terminator that is still unusable fails fast at its router.
+	if len(weightedTerminators) == 0 && len(marked) > 0 {
+		log.Debugf("no unmarked terminator is selectable for service %v, selecting among %d reported unusable", svc.Id, len(marked))
+		for _, terminator := range marked {
+			addTerminator(terminator)
+		}
 	}
 
 	if len(svc.Terminators) == 0 {

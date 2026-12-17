@@ -43,7 +43,7 @@ func NewEnrollEdgeRouterCmd() *cobra.Command {
 
 	enrollEdgeRouterCmd.Flags().StringVarP(&action.jwtPath, "jwt", "j", "", "The path to a JWT file")
 	enrollEdgeRouterCmd.Flags().StringVarP(&action.engine, "engine", "e", "", "An engine")
-	if err := action.keyAlg.Set("RSA"); err != nil { // set default
+	if err := action.keyAlg.Set("EC"); err != nil { // set default
 		panic(err)
 	}
 	enrollEdgeRouterCmd.Flags().VarP(&action.keyAlg, "keyAlg", "a", "Crypto algorithm to use when generating private key")

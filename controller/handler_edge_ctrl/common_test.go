@@ -35,6 +35,8 @@ func (*legacySessionTestHandler) Label() string {
 }
 
 func newLegacySessionTestEntities(t *testing.T, testCtx *model.TestContext) (*model.Managers, *model.Identity, *model.EdgeService) {
+	t.Helper()
+
 	managers := testCtx.GetManagers()
 	identity := &model.Identity{
 		Name:           uuid.NewString(),
@@ -79,7 +81,6 @@ func newLegacySessionTestEntities(t *testing.T, testCtx *model.TestContext) (*mo
 func TestLoadFromBoltSupportsOpaqueServiceSessionTokens(t *testing.T) {
 	testCtx := model.NewTestContext(t)
 	defer testCtx.Cleanup()
-	testCtx.Init()
 
 	managers, identity, service := newLegacySessionTestEntities(t, testCtx)
 
@@ -117,7 +118,6 @@ func TestLoadFromBoltSupportsOpaqueServiceSessionTokens(t *testing.T) {
 func TestLoadFromBoltRejectsOpaqueServiceSessionForDifferentApiSession(t *testing.T) {
 	testCtx := model.NewTestContext(t)
 	defer testCtx.Cleanup()
-	testCtx.Init()
 
 	managers, identity, service := newLegacySessionTestEntities(t, testCtx)
 

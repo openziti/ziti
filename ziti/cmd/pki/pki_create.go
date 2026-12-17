@@ -414,15 +414,16 @@ func (o *PKICreateOptions) ObtainIPsAndDNSNames() ([]net.IP, []string, error) {
 	return IPs, o.Flags.DNSName, nil
 }
 
-// ObtainPrivateKeyOptions returns the private key options necessary to generate a private key
+// ObtainPrivateKeyOptions returns the private key options necessary to generate a private key.
+// An explicit RSA key size takes precedence over the EC curve, which has a non-empty default.
+// Otherwise an EC key is generated, so an empty or unknown curve is an error rather than a
+// fallback to RSA.
 func (o *PKICreateOptions) ObtainPrivateKeyOptions() (pki.PrivateKeyOptions, error) {
-	isEc := o.Flags.EcCurve != ""
-
-	if isEc {
-		return o.obtainEcOptions()
+	if o.Flags.CAPrivateKeySize != 0 {
+		return o.obtainRsaOptions()
 	}
 
-	return o.obtainRsaOptions()
+	return o.obtainEcOptions()
 }
 
 func (o *PKICreateOptions) obtainEcOptions() (pki.PrivateKeyOptions, error) {

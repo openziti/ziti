@@ -35,7 +35,6 @@ import (
 func Test_BackfillPolicyRoleAttributeIndexes(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
-	ctx.Init()
 	ctx.CleanupAll()
 
 	// Real entities so the policy can carry valid '@id' entity refs alongside
@@ -137,7 +136,7 @@ func Test_BackfillPolicyRoleAttributeIndexes(t *testing.T) {
 		step := &boltz.MigrationStep{
 			Component:      "edge",
 			Ctx:            mctx,
-			CurrentVersion: CurrentDbVersion - 1,
+			CurrentVersion: LegacyDbVersion,
 		}
 		migrations.backfillPolicyRoleAttributeIndexes(step)
 		return step.GetError()
@@ -206,7 +205,7 @@ func Test_BackfillPolicyRoleAttributeIndexes(t *testing.T) {
 		step := &boltz.MigrationStep{
 			Component:      "edge",
 			Ctx:            mctx,
-			CurrentVersion: CurrentDbVersion - 1,
+			CurrentVersion: LegacyDbVersion,
 		}
 		migrations.backfillPolicyRoleAttributeIndexes(step)
 		return step.GetError()
@@ -234,7 +233,6 @@ func Test_BackfillPolicyRoleAttributeIndexes(t *testing.T) {
 func Test_BackfillPolicyRoleAttributeIndexes_AddsWildcardKey(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
-	ctx.Init()
 	ctx.CleanupAll()
 
 	spAll := &ServicePolicy{
@@ -275,7 +273,7 @@ func Test_BackfillPolicyRoleAttributeIndexes_AddsWildcardKey(t *testing.T) {
 		step := &boltz.MigrationStep{
 			Component:      "edge",
 			Ctx:            mctx,
-			CurrentVersion: CurrentDbVersion - 1,
+			CurrentVersion: MaxLegacyDbVersion - 1,
 		}
 		migrations.backfillPolicyRoleAttributeIndexes(step)
 		return step.GetError()
@@ -295,4 +293,46 @@ func Test_BackfillPolicyRoleAttributeIndexes_AddsWildcardKey(t *testing.T) {
 		return nil
 	})
 	ctx.NoError(err)
+}
+
+// Test_BackfillPolicyRoleAttributeIndexesRemovesStaleEntries verifies that the backfill removes the
+// entries a controller without the indexes leaves behind, since it doesn't maintain them: one for a
+// policy it deleted, and one for a role attribute it removed from a policy. The migration is registered
+// as rollback-safe on the strength of this.
+func Test_BackfillPolicyRoleAttributeIndexesRemovesStaleEntries(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+	policy := newServicePolicy(eid.New())
+	policy.IdentityRoles = ss(roleRef("sales"))
+	ctx.NoError(boltztest.Create(ctx, policy))
+	deletedPolicyId := eid.New()
+	err := ctx.GetDb().Update(nil, func(mctx boltz.MutateContext) error {
+		index := boltz.GetOrCreatePath(mctx.Tx(), RootBucket, boltz.IndexesBucket, EntityTypeServicePolicies, FieldIdentityRoles)
+		if err := index.GetOrCreateBucket("sales").Put(boltz.PrependFieldType(boltz.TypeString, []byte(deletedPolicyId)), nil); err != nil {
+			return err
+		}
+		if err := index.GetOrCreateBucket("retired").Put(boltz.PrependFieldType(boltz.TypeString, []byte(policy.Id)), nil); err != nil {
+			return err
+		}
+		return index.GetError()
+	})
+	ctx.NoError(err)
+
+	err = ctx.GetDb().Update(change.New().NewMutateContext(), func(mctx boltz.MutateContext) error {
+		step := &boltz.MigrationStep{Component: edgeComponent, Ctx: mctx, CurrentVersion: NamedMigrationsDbVersion}
+		(&Migrations{stores: ctx.stores}).backfillPolicyRoleAttributeIndexes(step)
+		return step.GetError()
+	})
+
+	ctx.NoError(err)
+	var keys, salesIds []string
+	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+		index := ctx.stores.ServicePolicy.GetIdentityRoleAttributesIndex()
+		keys = readIndexKeys(tx, index)
+		salesIds = readIndexIds(tx, index, "sales")
+		return nil
+	})
+	ctx.NoError(err)
+	ctx.Equal([]string{"sales"}, keys, "the attribute no policy has should be gone from the index")
+	ctx.Equal([]string{policy.Id}, salesIds, "the deleted policy should be gone from the index")
 }
