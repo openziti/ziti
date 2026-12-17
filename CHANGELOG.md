@@ -3,6 +3,7 @@
 ## What's New
 
 * [Named Datastore Migrations](#named-datastore-migrations) - The controller tracks datastore migrations by name. A datastore it converts can't be opened by 2.0.9 or earlier
+* [Token Exchange Changes](#token-exchange-changes) - Go SDK applications keep their identity name and id across token renewals, an access token can no longer be exchanged for a refresh token, an id token is never an exchange subject, and invalid exchange requests answer 400
 
 ## Named Datastore Migrations
 
@@ -19,9 +20,40 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## Token Exchange Changes
+
+The OIDC token endpoint's token exchange grant ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)) is
+stricter about what it exchanges, and keeps a session's scopes when it renews tokens:
+
+* An access token can no longer be exchanged for a refresh token
+  ([#4803](https://github.com/openziti/ziti/issues/4803)). Exchanging one without `requested_token_type`
+  returns an access token, and asking for a refresh token answers 400. A refresh token can still be
+  exchanged for any of the three types.
+* An id token is never accepted as an exchange subject, including when it is sent as an access token.
+* An exchange that names no scopes keeps the subject token's scopes, falling back to `openid`. Go SDK
+  applications renew this way, and their exchanged id tokens had no `sub` or `name`, so after their
+  first renewal the SDK reported an empty identity id and name: dials carried an empty caller id, and
+  listeners added with `BindUsingEdgeIdentity` bound without the identity. Sessions renewed by an
+  earlier controller recover at their next renewal; listeners they already bound without the identity
+  get it back when they're re-established.
+* Invalid exchange requests answer 400 with `invalid_request`, `invalid_target` or `invalid_scope`
+  instead of a 500 `server_error`.
+
+No SDK change is needed. The Go and C SDKs never exchange an access token for a refresh token, so the
+first change doesn't affect them.
+
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@dmuensterer](https://github.com/dmuensterer) reported and fixed token exchange turning an access
+  token into a refresh token ([#4803](https://github.com/openziti/ziti/issues/4803)).
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4949](https://github.com/openziti/ziti/issues/4949) - [Backport-2.0] Token exchange accepts an id_token as an access token, drops scopes when none are requested, and answers 500 for invalid requests
+    * [Issue #4948](https://github.com/openziti/ziti/issues/4948) - [Backport-2.0] Token exchange issues a refresh token for an access token
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
 
 
