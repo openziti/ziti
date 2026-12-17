@@ -61,6 +61,7 @@ import (
 	"github.com/openziti/transport/v2"
 	"github.com/openziti/transport/v2/tcp"
 	"github.com/openziti/transport/v2/tls"
+	"github.com/openziti/transport/v2/wss"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller"
@@ -91,6 +92,7 @@ func init() {
 
 	transport.AddAddressParser(tls.AddressParser{})
 	transport.AddAddressParser(tcp.AddressParser{})
+	transport.AddAddressParser(wss.AddressParser{})
 }
 
 func ToPtr[T any](in T) *T {

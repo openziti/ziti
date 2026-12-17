@@ -76,7 +76,7 @@ func (txd *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error) {
 	if timeToDeadline > 0 && timeToDeadline < to {
 		to = timeToDeadline
 	}
-	peer, err := txDestination.Dial("x/"+circuitId.Token, circuitId, to, txd.tcfg)
+	peer, err := txDestination.Dial("x/"+circuitId.Token, xgress_common.NewTerminatorDialId(txd.id, circuitId), to, txd.tcfg)
 	if err != nil {
 		return nil, err
 	}

@@ -26,6 +26,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/jwks"
 	"github.com/openziti/ziti/v2/controller/config"
 	"github.com/openziti/ziti/v2/controller/db"
@@ -288,8 +289,12 @@ func NewHardenedJwksResolver(cfg config.JwksFetch) *HardenedJwksResolver {
 		},
 	}
 
+	tlsConfig := tlz.NewTlsConfig()
+	cfg.Tls.Apply(tlsConfig)
+
 	transport := &http.Transport{
 		DialContext:         dialer.DialContext,
+		TLSClientConfig:     tlsConfig,
 		TLSHandshakeTimeout: cfg.Timeout,
 		// JWKS fetches are infrequent, so take a fresh, policy-checked connection every time
 		// rather than reusing one

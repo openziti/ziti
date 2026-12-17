@@ -32,6 +32,7 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/transport/v2"
@@ -211,6 +212,9 @@ type CtrlOptions struct {
 	AdvertiseAddress       *transport.Address
 	RouterHeartbeatOptions *channel.HeartbeatOptions
 	PeerHeartbeatOptions   *channel.HeartbeatOptions
+	// Tls holds the TLS settings of the ctrl.options.tls section, applied to the ctrl.listener listener.
+	// Nil when the section is absent.
+	Tls *tlz.Config
 }
 
 // CtrlDialerConfig controls how the controller dials ctrl channel listeners advertised by routers.
@@ -224,6 +228,9 @@ type CtrlDialerConfig struct {
 	FastFailureWindow  time.Duration
 	QueueSize          uint32
 	MaxWorkers         uint32
+	// Tls holds the TLS settings of the ctrl.dialer.tls section, applied to every dial to a router. Nil
+	// when the section is absent.
+	Tls *tlz.Config
 }
 
 func (config *Config) Configure(sub config.Subconfig) error {
@@ -247,6 +254,14 @@ func LoadConfig(path string) (*Config, error) {
 		}
 	} else {
 		panic("no config version: see docs for information on config")
+	}
+
+	if err = config.LoadRootTlsConfig(cfgmap); err != nil {
+		return nil, err
+	}
+
+	if err = config.ValidateTransportSection(cfgmap); err != nil {
+		return nil, err
 	}
 
 	var identityConfig *identity.Config
@@ -518,6 +533,10 @@ func LoadConfig(path string) (*Config, error) {
 							}
 						}
 					}
+					if controllerConfig.Raft.PeerDialer.Tls, err = config.LoadTlsOverride("cluster.dialer", dialerMap); err != nil {
+						return nil, err
+					}
+					config.LogTlsWarnings("cluster.dialer.tls", controllerConfig.Raft.PeerDialer.Tls)
 				}
 			}
 
@@ -717,6 +736,11 @@ func LoadConfig(path string) (*Config, error) {
 
 					controllerConfig.Ctrl.Options.Options = options
 
+					if controllerConfig.Ctrl.Options.Tls, err = config.LoadTlsOverride("ctrl.options", submap, controllerConfig.Ctrl.Listener.String()); err != nil {
+						return nil, err
+					}
+					config.LogTlsWarnings("ctrl.options.tls", controllerConfig.Ctrl.Options.Tls)
+
 					if val, found := submap["newListener"]; found {
 						if newListener, ok := val.(string); ok {
 							if newListener != "" {
@@ -885,6 +909,10 @@ func LoadConfig(path string) (*Config, error) {
 							return nil, fmt.Errorf("invalid value type %T for ctrl.dialer.maxWorkers, must be integer value", value)
 						}
 					}
+					if controllerConfig.Ctrl.Dialer.Tls, err = config.LoadTlsOverride("ctrl.dialer", dialerMap); err != nil {
+						return nil, err
+					}
+					config.LogTlsWarnings("ctrl.dialer.tls", controllerConfig.Ctrl.Dialer.Tls)
 				}
 			}
 		} else {
@@ -1037,7 +1065,7 @@ func LoadConfig(path string) (*Config, error) {
 			if err = loadTlsHandshakeRateLimiterConfig(&controllerConfig.TlsHandshakeRateLimiter, tlsMap); err != nil {
 				return nil, err
 			}
-		} else {
+		} else if value != nil {
 			return nil, errors.Errorf("invalid tls configuration section, should be map not %T", value)
 		}
 	}

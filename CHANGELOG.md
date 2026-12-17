@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [TLS Settings for Every Listener and Dialer](#tls-settings-for-every-listener-and-dialer) - TLS versions, key exchange groups and cipher suites can be set once in a root `tls` section and overridden per listener or dialer
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -858,6 +859,63 @@ certificates can be added to an existing PKI without replacing it. Anything that
 quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
+
+## TLS Settings for Every Listener and Dialer
+
+The controller and the router take four TLS settings in a `tls` section. See
+[#4886](https://github.com/openziti/ziti/issues/4886).
+
+* `minTLSVersion` and `maxTLSVersion`: `TLS1.2` or `TLS1.3`. The defaults are `TLS1.2` and `TLS1.3`.
+* `curvePreferences`: key exchange groups in order of preference, by the names Go's `crypto/tls` uses,
+  such as `X25519` and `CurveP384`.
+* `cipherSuites`: cipher suites by the names Go's `crypto/tls` uses, such as
+  `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384`.
+
+The root `tls` section sets the default for every TLS connection the process accepts or makes. Each
+section that owns a listener or a dialer takes a `tls` section of its own. A key set there wins over
+the root value, and a key left out falls back to it.
+
+```yaml
+tls:
+  minTLSVersion: TLS1.3
+
+ctrl:
+  listener: tls:0.0.0.0:6262
+  options:
+    tls:
+      minTLSVersion: TLS1.2
+      curvePreferences:
+        - CurveP384
+```
+
+Controller sections that take a `tls` section:
+
+* `ctrl.options.tls`: the listener routers connect to
+* `ctrl.dialer.tls`: dials to routers
+* `cluster.dialer.tls`: dials to peer controllers
+* `web[].options.tls`: a web listener
+* `events.<name>.handler.tls`: `amqp` and `servicebus` event handlers
+* `edge.externalJwtSigners.jwksFetch.tls`: the fetch of an external JWT signer's JWKS endpoint
+
+Router sections that take a `tls` section:
+
+* `ctrl.options.tls`: dials to controllers
+* `ctrl.listeners[].options.tls`
+* `link.listeners[].options.tls` and `link.dialers[].options.tls`
+* `listeners[].options.tls` and `dialers[].options.tls`. On the `tunnel` binding it applies to
+  `https` health checks.
+* `edge.enrollment.tls`: the connections router enrollment makes to the controller
+
+Things to know before upgrading:
+
+* An invalid value stops the process from starting. That covers an unknown name, a minimum version
+  above the maximum, and a `tls` section on an `amqp://` url or on an entry with a `dtls:` address.
+* `web[].options` no longer accepts `TLS1.0` or `TLS1.1`. A config that names either one fails to
+  load.
+* `minTLSVersion` and `maxTLSVersion` directly under `web[].options` still work. When
+  `web[].options.tls` is present, the keys directly under `options` are ignored.
+* A cipher suite that uses CBC with SHA-1 is accepted and logs a warning at startup.
+* `transport.tlsConfig` is reserved. A config that sets it fails to load.
 
 ## Current Beta Features
 

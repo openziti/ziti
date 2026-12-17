@@ -17,18 +17,23 @@
 package xgress_edge_transport
 
 import (
+	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/xgress"
+	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/router/xgress_router"
 	"github.com/pkg/errors"
 )
 
 const BindingName = "edge_transport"
 
-type factory struct{}
+type factory struct {
+	id *identity.TokenId
+}
 
-// NewFactory returns a new Transport Xgress factory
-func NewFactory() xgress_router.Factory {
-	return &factory{}
+// NewFactory returns a new Transport Xgress factory. id is the router's identity, whose client
+// certificate its dialers offer on a TLS dial to a terminator.
+func NewFactory(id *identity.TokenId) xgress_router.Factory {
+	return &factory{id: id}
 }
 
 func (factory *factory) CreateListener(optionsData xgress.OptionsData) (xgress_router.Listener, error) {
@@ -40,5 +45,9 @@ func (factory *factory) CreateDialer(optionsData xgress.OptionsData) (xgress_rou
 	if err != nil {
 		return nil, errors.Wrap(err, "error loading options")
 	}
-	return newDialer(options)
+	tlsOverride, err := config.LoadOptionsTlsOverride("dialers[]", optionsData)
+	if err != nil {
+		return nil, err
+	}
+	return newDialer(factory.id, options, config.WithTlsOverride(nil, tlsOverride))
 }

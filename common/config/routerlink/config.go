@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/openziti/channel/v5"
+	"github.com/openziti/foundation/v2/tlz"
 )
 
 // DefaultCloseUnresponsiveTimeout is the fallback when a config supplies no
@@ -152,12 +153,19 @@ type DialerConfig struct {
 // setting for both — each sizes a buffered channel, and zero means unbuffered.
 // A plain int with omitempty would make an explicit 0 indistinguishable from
 // unset and silently substitute the default.
+//
+// Tls is carried here for local-config fidelity only, so a tls section in the
+// router's own YAML reaches the link listener or dialer. It is absent from the
+// controller-managed router.link schema and cannot be set from the controller.
 type ChannelOptions struct {
 	OutQueueSize           *int   `json:"outQueueSize,omitempty"`
 	MaxQueuedConnects      *int   `json:"maxQueuedConnects,omitempty"`
 	MaxOutstandingConnects int    `json:"maxOutstandingConnects,omitempty"`
 	ConnectTimeout         string `json:"connectTimeout,omitempty"`
 	WriteTimeout           string `json:"writeTimeout,omitempty"`
+	// Tls holds the tls section of a link listener's or dialer's options. A non-nil Tls with no values is
+	// a defined section that sets nothing.
+	Tls *tlz.Config `json:"tls,omitempty"`
 }
 
 // BackoffConfig matches the shared backoff definition.

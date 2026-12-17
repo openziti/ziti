@@ -29,6 +29,7 @@ import (
 	"github.com/openziti/identity"
 	"github.com/openziti/metrics"
 	"github.com/openziti/transport/v2"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/ctrlchan"
 	"github.com/openziti/ziti/v2/common/inspect"
 	"github.com/openziti/ziti/v2/common/pb/mgmt_pb"
@@ -482,9 +483,9 @@ func (self *CtrlDialer) dial(routerId string, addr transport.Address, log *logru
 		Identity: self.ctrlId,
 		Endpoint: addr,
 		Headers:  self.headers,
-		TransportConfig: transport.Configuration{
+		TransportConfig: commonconfig.WithTlsOverride(transport.Configuration{
 			"protocol": "ziti-ctrl",
-		},
+		}, self.config.Tls),
 	})
 
 	firstDialHeaders := make(channel.Headers, 3)

@@ -26,8 +26,10 @@ import (
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/foundation/v2/concurrenz"
 	"github.com/openziti/foundation/v2/stringz"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/xgress"
+	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/common/servermetrics"
 	"github.com/openziti/ziti/v2/router/env"
@@ -172,6 +174,9 @@ type Options struct {
 	services         []string
 	udpIdleTimeout   time.Duration
 	udpCheckInterval time.Duration
+	// tlsOverride holds the TLS settings of the options.tls section, applied to https health checks. Nil
+	// when the section is absent.
+	tlsOverride *tlz.Config
 }
 
 func (options *Options) load(data xgress.OptionsData) error {
@@ -185,6 +190,10 @@ func (options *Options) load(data xgress.OptionsData) error {
 	var err error
 	options.Options, err = xgress.LoadOptions(data)
 	if err != nil {
+		return err
+	}
+
+	if options.tlsOverride, err = config.LoadOptionsTlsOverride("listeners[]", data); err != nil {
 		return err
 	}
 

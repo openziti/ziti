@@ -709,6 +709,9 @@ func channelOptionsToMap(o *ChannelOptions) map[interface{}]interface{} {
 	if o.WriteTimeout != "" {
 		out["writeTimeout"] = o.WriteTimeout
 	}
+	if o.Tls != nil {
+		out["tls"] = o.Tls.Section()
+	}
 	return out
 }
 

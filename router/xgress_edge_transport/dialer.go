@@ -24,6 +24,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/michaelquigley/pfxlog"
+	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/transport/v2"
@@ -33,16 +34,22 @@ import (
 )
 
 type dialer struct {
+	// id is the router's identity. Its client certificate is offered on a TLS dial to a terminator.
+	id      *identity.TokenId
 	options *xgress.Options
+	// tcfg is the transport configuration of every dial. Nil unless the dialer has an options.tls section.
+	tcfg transport.Configuration
 }
 
 func (txd *dialer) IsTerminatorValid(string, string) bool {
 	return true
 }
 
-func newDialer(options *xgress.Options) (xgress_router.Dialer, error) {
+func newDialer(id *identity.TokenId, options *xgress.Options, tcfg transport.Configuration) (xgress_router.Dialer, error) {
 	txd := &dialer{
+		id:      id,
 		options: options,
+		tcfg:    tcfg,
 	}
 	return txd, nil
 }
@@ -65,7 +72,7 @@ func (txd *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error) {
 	if timeToDeadline > 0 && timeToDeadline < to {
 		to = timeToDeadline
 	}
-	conn, err := txDestination.Dial("x/"+circuitId.Token, circuitId, to, nil)
+	conn, err := txDestination.Dial("x/"+circuitId.Token, xgress_common.NewTerminatorDialId(txd.id, circuitId), to, txd.tcfg)
 	if err != nil {
 		return nil, err
 	}
