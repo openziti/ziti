@@ -47,6 +47,7 @@ const (
 	CustomClaimRemoteAddress    = "z_ra"
 	CustomClaimIsCertExtendable = "z_ice"
 	CustomClaimImproperCert     = "z_iccc"
+	CustomClaimScopes           = "scopes"
 
 	DefaultAccessTokenDuration  = 30 * time.Minute
 	DefaultIdTokenDuration      = 30 * time.Minute

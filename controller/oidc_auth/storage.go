@@ -1068,49 +1068,105 @@ func tokenTypeToName(oidcType oidc.TokenType) string {
 
 }
 
-// ValidateTokenExchangeRequest implements the op.TokenExchangeStorage interface
+// ValidateTokenExchangeRequest implements the op.TokenExchangeStorage interface. Besides checking the
+// requested token type, it refuses an access-token subject that isn't a ziti access token, and gives a
+// request that names no scopes the subject token's scopes. Refusals are oidc errors, so they answer 400.
 func (s *HybridStorage) ValidateTokenExchangeRequest(_ context.Context, request op.TokenExchangeRequest) error {
-	if request.GetRequestedTokenType() == "" {
-		request.SetRequestedTokenType(oidc.RefreshTokenType)
-	}
-
-	requestedType := request.GetExchangeSubjectTokenType()
 	proofType := request.GetExchangeSubjectTokenType()
 
+	// When no token type is requested, default to the type of the subject token. An access token
+	// must never yield a refresh token: it is a short-lived bearer credential that is also
+	// presented to edge routers, while a refresh token is only ever sent to the controller.
+	if request.GetRequestedTokenType() == "" {
+		if proofType == oidc.AccessTokenType {
+			request.SetRequestedTokenType(oidc.AccessTokenType)
+		} else {
+			request.SetRequestedTokenType(oidc.RefreshTokenType)
+		}
+	}
+
+	requestedType := request.GetRequestedTokenType()
+
+	// Requesting an id token is allowed for both subject token types: it is not accepted as an
+	// API credential and SDKs request one alongside every exchange.
 	switch proofType {
 	case oidc.AccessTokenType:
-		if requestedType != oidc.AccessTokenType {
-			return fmt.Errorf("exchanging %s for %s is not supported", tokenTypeToName(proofType), tokenTypeToName(requestedType))
+		if requestedType != oidc.AccessTokenType && requestedType != oidc.IDTokenType {
+			return oidc.ErrInvalidRequest().WithDescription("exchanging %s for %s is not supported", tokenTypeToName(proofType), tokenTypeToName(requestedType))
+		}
+
+		// zitadel accepts any JWT the controller signed as an access-token subject, an id token included.
+		// Opaque subjects carry no claims here and are type-checked when the new token is minted.
+		if claims := request.GetExchangeSubjectTokenClaims(); claims != nil && claims[common.CustomClaimsTokenType] != common.TokenTypeAccess {
+			return oidc.ErrInvalidRequest().WithDescription("subject_token is not an access token")
 		}
 	case oidc.IDTokenType:
-		return fmt.Errorf("exchanging %s for any token type is not supported", tokenTypeToName(proofType))
+		return oidc.ErrInvalidRequest().WithDescription("exchanging %s for any token type is not supported", tokenTypeToName(proofType))
 	case oidc.RefreshTokenType:
-		if requestedType != oidc.AccessTokenType && requestedType != oidc.RefreshTokenType {
-			return fmt.Errorf("exchanging %s for %s is not supported", tokenTypeToName(proofType), tokenTypeToName(requestedType))
+		if requestedType != oidc.AccessTokenType && requestedType != oidc.RefreshTokenType && requestedType != oidc.IDTokenType {
+			return oidc.ErrInvalidRequest().WithDescription("exchanging %s for %s is not supported", tokenTypeToName(proofType), tokenTypeToName(requestedType))
 		}
 	default:
-		return fmt.Errorf("exchange subject type (%s) is not supported", proofType)
+		return oidc.ErrInvalidRequest().WithDescription("exchange subject type (%s) is not supported", proofType)
 	}
 
 	for _, aud := range request.GetAudience() {
 		if aud != common.ClaimAudienceOpenZiti && aud != common.ClaimLegacyNative {
-			return fmt.Errorf("invalid audience requested [%s]", aud)
+			return oidc.ErrInvalidTarget().WithDescription("invalid audience requested [%s]", aud)
 		}
 	}
 
 	scopes := request.GetScopes()
 
-	if len(scopes) == 1 && scopes[0] == "" {
-		//no scopes supplied, this is okay, do nothing, fill with defaults
-	} else {
-		for _, scope := range request.GetScopes() {
-			if scope != oidc.ScopeOfflineAccess && scope != oidc.ScopeOpenID {
-				return fmt.Errorf("invalid scope requested [%s]", scope)
-			}
+	if len(scopes) == 0 || (len(scopes) == 1 && scopes[0] == "") {
+		request.SetCurrentScopes(s.exchangeSubjectScopes(request))
+		return nil
+	}
+
+	for _, scope := range scopes {
+		if scope != oidc.ScopeOfflineAccess && scope != oidc.ScopeOpenID {
+			return oidc.ErrInvalidScope().WithDescription("invalid scope requested [%s]", scope)
 		}
 	}
 
 	return nil
+}
+
+// exchangeSubjectScopes returns the scopes granted to a token exchange's subject token: from its claims
+// for an access token, from the parsed token for a refresh token. Empty entries are dropped. It returns
+// just openid when no scopes remain, since an id token minted without it carries no subject.
+func (s *HybridStorage) exchangeSubjectScopes(request op.TokenExchangeRequest) []string {
+	var granted []string
+
+	switch request.GetExchangeSubjectTokenType() {
+	case oidc.AccessTokenType:
+		if raw, ok := request.GetExchangeSubjectTokenClaims()[common.CustomClaimScopes].([]any); ok {
+			for _, scope := range raw {
+				if str, ok := scope.(string); ok {
+					granted = append(granted, str)
+				}
+			}
+		}
+	case oidc.RefreshTokenType:
+		if _, claims, err := s.parseRefreshToken(request.GetExchangeSubjectTokenIDOrToken()); err == nil {
+			granted = claims.Scopes
+		}
+	}
+
+	// A token minted for a request that sent an empty `scope=` carries [""], which would otherwise be
+	// copied into every token the session is renewed into.
+	var scopes []string
+	for _, scope := range granted {
+		if scope != "" {
+			scopes = append(scopes, scope)
+		}
+	}
+
+	if len(scopes) == 0 {
+		return []string{oidc.ScopeOpenID}
+	}
+
+	return scopes
 }
 
 func (s *HybridStorage) CreateTokenExchangeRequest(_ context.Context, _ op.TokenExchangeRequest) error {
