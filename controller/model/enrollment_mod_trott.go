@@ -91,6 +91,10 @@ func (module *EnrollModuleRouterOtt) Process(context EnrollmentContext) (*Enroll
 		return nil, apiErr
 	}
 
+	// The peer id of a channel can be derived from the common name of the presented certificate, so
+	// it is always the router's id rather than whatever the CSR asks for.
+	serverCsr.Subject.CommonName = txRouter.Id
+
 	signingOpts := &cert.SigningOpts{
 		DNSNames:       serverCsr.DNSNames,
 		EmailAddresses: serverCsr.EmailAddresses,

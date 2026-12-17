@@ -290,6 +290,162 @@ func Test_RouterEnrollment_CsrSpiffeIds(t *testing.T) {
 	})
 }
 
+// Test_RouterEnrollment_ServerCertCommonName locks in that a router's server cert names the router
+// itself. A channel dialer can take the acceptor's peer id from the server cert's common name, so router
+// enrollment and renewal sign the server cert with the router's id whatever common name the server CSR
+// asks for, and keep the CSR's other SANs.
+func Test_RouterEnrollment_ServerCertCommonName(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Teardown()
+	ctx.StartServer()
+
+	mgmtClient := ctx.NewEdgeManagementApi(nil)
+	_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
+	ctx.Req.NoError(err)
+
+	otherRouterId := eid.New()
+	serverIp := net.ParseIP("127.0.0.1")
+
+	t.Run("edge router enrollment names the router in its server cert", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		createResp, err := mgmtClient.API.EdgeRouter.CreateEdgeRouter(&edge_router.CreateEdgeRouterParams{
+			EdgeRouter: &rest_model.EdgeRouterCreate{Name: util.Ptr(eid.New())},
+		}, nil)
+		ctx.Req.NoError(err)
+		routerId := createResp.Payload.Data.ID
+
+		detailResp, err := mgmtClient.API.EdgeRouter.DetailEdgeRouter(&edge_router.DetailEdgeRouterParams{ID: routerId}, nil)
+		ctx.Req.NoError(err)
+		routerDetail := detailResp.Payload.Data
+		ctx.Req.NotNil(routerDetail.EnrollmentToken)
+		token := *routerDetail.EnrollmentToken
+
+		key := generateEcKey()
+		clientCsr, err := routerCsrPem(key, routerId, nil, nil)
+		ctx.Req.NoError(err)
+		serverCsr, err := routerCsrPem(key, otherRouterId, nil, []net.IP{serverIp})
+		ctx.Req.NoError(err)
+
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetBody(map[string]string{"certCsr": clientCsr, "serverCertCsr": serverCsr}).
+			Post("/enroll?method=erott&token=" + token)
+		ctx.Req.NoError(err)
+
+		ctx.Req.Equal(http.StatusOK, resp.StatusCode(), string(resp.Body()))
+		var envelope struct {
+			Data rest_model.EnrollmentCerts `json:"data"`
+		}
+		ctx.Req.NoError(json.Unmarshal(resp.Body(), &envelope))
+		clientCerts, err := parsePEMBundle([]byte(envelope.Data.Cert))
+		ctx.Req.NoError(err)
+		ctx.Req.NotEmpty(clientCerts)
+		serverCerts, err := parsePEMBundle([]byte(envelope.Data.ServerCert))
+		ctx.Req.NoError(err)
+		ctx.Req.NotEmpty(serverCerts)
+
+		ctx.Req.Equal(routerId, serverCerts[0].Subject.CommonName, "the server cert should name the router, not the common name its CSR asked for")
+		ctx.Req.Len(serverCerts[0].IPAddresses, 1, "the server cert should keep the requested IP SAN")
+		ctx.Req.True(serverIp.Equal(serverCerts[0].IPAddresses[0]))
+
+		t.Run("and so does its cert renewal", func(t *testing.T) {
+			ctx.NextTest(t)
+
+			renewKey := generateEcKey()
+			renewClientCsr, err := routerCsrPem(renewKey, routerId, nil, nil)
+			ctx.Req.NoError(err)
+			renewServerCsr, err := routerCsrPem(renewKey, otherRouterId, nil, []net.IP{serverIp})
+			ctx.Req.NoError(err)
+
+			resp, err := ctx.newRequestWithClientCert(clientCerts, key).
+				SetBody(map[string]string{"certCsr": renewClientCsr, "serverCertCsr": renewServerCsr}).
+				Post("/enroll/extend/router")
+			ctx.Req.NoError(err)
+
+			ctx.Req.Equal(http.StatusOK, resp.StatusCode(), string(resp.Body()))
+			var renewEnvelope struct {
+				Data rest_model.EnrollmentCerts `json:"data"`
+			}
+			ctx.Req.NoError(json.Unmarshal(resp.Body(), &renewEnvelope))
+			renewedServerCerts, err := parsePEMBundle([]byte(renewEnvelope.Data.ServerCert))
+			ctx.Req.NoError(err)
+			ctx.Req.NotEmpty(renewedServerCerts)
+
+			ctx.Req.Equal(routerId, renewedServerCerts[0].Subject.CommonName, "the renewed server cert should name the router, not the common name its CSR asked for")
+			ctx.Req.Len(renewedServerCerts[0].IPAddresses, 1, "the renewed server cert should keep the requested IP SAN")
+		})
+	})
+
+	t.Run("transit router enrollment names the router in its server cert", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		createResp, err := mgmtClient.API.Router.CreateTransitRouter(&router.CreateTransitRouterParams{
+			Router: &rest_model.RouterCreate{Name: util.Ptr(eid.New())},
+		}, nil)
+		ctx.Req.NoError(err)
+		routerId := createResp.Payload.Data.ID
+
+		detailResp, err := mgmtClient.API.Router.DetailTransitRouter(&router.DetailTransitRouterParams{ID: routerId}, nil)
+		ctx.Req.NoError(err)
+		ctx.Req.NotNil(detailResp.Payload.Data.EnrollmentToken)
+		token := *detailResp.Payload.Data.EnrollmentToken
+
+		key := generateEcKey()
+		clientCsr, err := routerCsrPem(key, routerId, nil, nil)
+		ctx.Req.NoError(err)
+		serverCsr, err := routerCsrPem(key, otherRouterId, nil, []net.IP{serverIp})
+		ctx.Req.NoError(err)
+
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetBody(map[string]string{"certCsr": clientCsr, "serverCertCsr": serverCsr}).
+			Post("/enroll?method=trott&token=" + token)
+		ctx.Req.NoError(err)
+
+		ctx.Req.Equal(http.StatusOK, resp.StatusCode(), string(resp.Body()))
+		var envelope struct {
+			Data rest_model.EnrollmentCerts `json:"data"`
+		}
+		ctx.Req.NoError(json.Unmarshal(resp.Body(), &envelope))
+		clientCerts, err := parsePEMBundle([]byte(envelope.Data.Cert))
+		ctx.Req.NoError(err)
+		ctx.Req.NotEmpty(clientCerts)
+		serverCerts, err := parsePEMBundle([]byte(envelope.Data.ServerCert))
+		ctx.Req.NoError(err)
+		ctx.Req.NotEmpty(serverCerts)
+
+		ctx.Req.Equal(routerId, serverCerts[0].Subject.CommonName, "the server cert should name the router, not the common name its CSR asked for")
+		ctx.Req.Len(serverCerts[0].IPAddresses, 1, "the server cert should keep the requested IP SAN")
+		ctx.Req.True(serverIp.Equal(serverCerts[0].IPAddresses[0]))
+
+		t.Run("and so does its cert renewal", func(t *testing.T) {
+			ctx.NextTest(t)
+
+			renewKey := generateEcKey()
+			renewClientCsr, err := routerCsrPem(renewKey, routerId, nil, nil)
+			ctx.Req.NoError(err)
+			renewServerCsr, err := routerCsrPem(renewKey, otherRouterId, nil, []net.IP{serverIp})
+			ctx.Req.NoError(err)
+
+			resp, err := ctx.newRequestWithClientCert(clientCerts, key).
+				SetBody(map[string]string{"certCsr": renewClientCsr, "serverCertCsr": renewServerCsr}).
+				Post("/enroll/extend/router")
+			ctx.Req.NoError(err)
+
+			ctx.Req.Equal(http.StatusOK, resp.StatusCode(), string(resp.Body()))
+			var renewEnvelope struct {
+				Data rest_model.EnrollmentCerts `json:"data"`
+			}
+			ctx.Req.NoError(json.Unmarshal(resp.Body(), &renewEnvelope))
+			renewedServerCerts, err := parsePEMBundle([]byte(renewEnvelope.Data.ServerCert))
+			ctx.Req.NoError(err)
+			ctx.Req.NotEmpty(renewedServerCerts)
+
+			ctx.Req.Equal(routerId, renewedServerCerts[0].Subject.CommonName, "the renewed server cert should name the router, not the common name its CSR asked for")
+			ctx.Req.Len(renewedServerCerts[0].IPAddresses, 1, "the renewed server cert should keep the requested IP SAN")
+		})
+	})
+}
+
 // routerCsrPem returns a PEM encoded CSR signed by key, with the given common name, URI SANs and IP SANs.
 func routerCsrPem(key crypto.PrivateKey, commonName string, uris []*url.URL, ips []net.IP) (string, error) {
 	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{

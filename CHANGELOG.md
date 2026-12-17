@@ -1,3 +1,21 @@
+# Release 1.6.24
+
+## What's New
+
+* Bug fixes
+
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@dmuensterer](https://github.com/dmuensterer) reported and fixed router server certs taking their
+  common name from the CSR ([#4776](https://github.com/openziti/ziti/issues/4776)).
+
+## Component Updates and Bug Fixes
+
+* github.com/openziti/ziti: [v1.6.23 -> v1.6.24](https://github.com/openziti/ziti/compare/v1.6.23...v1.6.24)
+    * [Issue #4938](https://github.com/openziti/ziti/issues/4938) - [Backport-1.6] Router enrollment signs SPIFFE ids and a free common name taken from the CSR
+
 # Release 1.6.23
 
 ## What's New
