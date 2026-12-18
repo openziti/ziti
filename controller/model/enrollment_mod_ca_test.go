@@ -27,7 +27,6 @@ import (
 func Test_EnrollModuleCa_getIdentityName(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
-	ctx.Init()
 
 	module := NewEnrollModuleCa(ctx)
 	ca := &Ca{IdentityNameFormat: FormatSentinelStart + FormatSymbolRequestedName + FormatSentinelEnd}
