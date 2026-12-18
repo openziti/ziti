@@ -83,6 +83,7 @@ func (self *DataStateHandler) HandleReceive(msg *channel.Message, ch channel.Cha
 			routerId = id.Token
 		}
 		model := common.NewReceiverRouterDataModelFromDataState(routerId, newState, self.state.GetEnv().GetCloseNotify())
+		model.SetModelFeatures(common.RouterDataModelFeatures)
 		self.state.SetRouterDataModel(model, false)
 
 		logger.WithField("index", newState.EndIndex).Info("finished processing full router data model state")

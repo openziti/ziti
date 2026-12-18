@@ -190,13 +190,45 @@ type ConnectEventsConfig struct {
 	IdleTime time.Duration
 }
 
+// ToJson renders the source configuration as JSON, with posture provider credential values replaced
+// by their reference form so that literal secrets aren't exposed.
 func (self *Config) ToJson() (string, error) {
 	jsonMap, err := config.ToJsonCompatibleMap(self.Src)
 	if err != nil {
 		return "", err
 	}
+	redactPostureProviderCredentials(jsonMap)
 	b, err := json.Marshal(jsonMap)
 	return string(b), err
+}
+
+// redactPostureProviderCredentials replaces each value under edge.postureProviders.credentials with
+// its SecretRef form, or "<redacted>" if it doesn't parse as one.
+func redactPostureProviderCredentials(jsonMap map[string]any) {
+	credentials := jsonMap
+	for _, key := range []string{"edge", "postureProviders", "credentials"} {
+		next, ok := credentials[key].(map[string]any)
+		if !ok {
+			return
+		}
+		credentials = next
+	}
+
+	for _, entry := range credentials {
+		fields, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		for field, value := range fields {
+			redacted := "<redacted>"
+			if s, ok := value.(string); ok {
+				if ref, err := ParseSecretRef(s); err == nil {
+					redacted = ref.String()
+				}
+			}
+			fields[field] = redacted
+		}
+	}
 }
 
 func (self *Config) IsRaftEnabled() bool {

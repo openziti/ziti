@@ -72,6 +72,7 @@ func (self *ValidateDataStateRequestHandler) HandleReceive(msg *channel.Message,
 		if id := self.env.GetRouterId(); id != nil {
 			routerId = id.Token
 		}
+		model.SetModelFeatures(common.RouterDataModelFeatures)
 		model = common.NewReceiverRouterDataModelFromExisting(routerId, model, self.state.GetEnv().GetCloseNotify())
 		self.state.SetRouterDataModel(model, true)
 	}

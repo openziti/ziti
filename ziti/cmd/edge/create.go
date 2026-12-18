@@ -72,6 +72,7 @@ func addCreateCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	}
 	cmd.AddCommand(newCreateTransitRouterCmd(out, errOut))
 	cmd.AddCommand(newCreateExtJwtSignerCmd(out, errOut))
+	cmd.AddCommand(newCreatePostureProviderCmd(out, errOut))
 	cmd.AddCommand(newCreateAuthPolicyCmd(out, errOut))
 	cmd.AddCommand(newCreateRevocationCmd(out, errOut))
 }

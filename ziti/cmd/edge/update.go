@@ -67,6 +67,8 @@ func addUpdateCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	}
 	cmd.AddCommand(newUpdatePostureCheckCmd(out, errOut))
 	cmd.AddCommand(newUpdateExtJwtSignerCmd(out, errOut))
+	cmd.AddCommand(newUpdatePostureProviderCmd(out, errOut))
+	cmd.AddCommand(newUpdatePostureProviderMappingsCmd(out, errOut))
 	cmd.AddCommand(newUpdateAuthPolicySignerCmd(out, errOut))
 }
 

@@ -126,3 +126,15 @@ func DecodeCtrlChanListeners(listeners map[string]*CtrlChanListenerDetail) map[s
 	}
 	return result
 }
+
+func (x *PostureProviderAssignmentCmd) GetCommandType() int32 {
+	return int32(CommandType_PostureProviderAssignmentType)
+}
+
+func (x *PostureProviderPollerStartCmd) GetCommandType() int32 {
+	return int32(CommandType_PostureProviderPollerStartType)
+}
+
+func (x *PostureProviderMappingCmd) GetCommandType() int32 {
+	return int32(CommandType_PostureProviderMappingType)
+}
