@@ -946,8 +946,10 @@ Thanks to the community members who contributed to this release.
   [#4184](https://github.com/openziti/ziti/issues/4184) and validated the fix against a
   production workload.
 * [@dmuensterer](https://github.com/dmuensterer) reported and fixed router server certs taking their
-  common name from the CSR ([#4776](https://github.com/openziti/ziti/issues/4776)), and token exchange
-  turning an access token into a refresh token ([#4803](https://github.com/openziti/ziti/issues/4803)).
+  common name from the CSR ([#4776](https://github.com/openziti/ziti/issues/4776)), CA auto-enrollment
+  spinning forever on a crafted identity name ([#4779](https://github.com/openziti/ziti/issues/4779)),
+  and token exchange turning an access token into a refresh token
+  ([#4803](https://github.com/openziti/ziti/issues/4803)).
 
 ## Component Updates and Bug Fixes
 
@@ -1040,6 +1042,7 @@ Thanks to the community members who contributed to this release.
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
     * [Issue #4943](https://github.com/openziti/ziti/issues/4943) - Token exchange accepts an id_token as an access token, drops scopes when none are requested, and answers 500 for invalid requests
     * [Issue #4803](https://github.com/openziti/ziti/issues/4803) - Token exchange issues a refresh token for an access token
+    * [Issue #4779](https://github.com/openziti/ziti/issues/4779) - CA enrollment can spin forever on a crafted identity name
     * [Issue #4776](https://github.com/openziti/ziti/issues/4776) - Router enrollment signs SPIFFE ids and a free common name taken from the CSR
     * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator
