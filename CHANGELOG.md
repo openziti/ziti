@@ -19,9 +19,17 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@dmuensterer](https://github.com/dmuensterer) reported and fixed CA auto-enrollment spinning forever
+  on a crafted identity name ([#4779](https://github.com/openziti/ziti/issues/4779)).
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4956](https://github.com/openziti/ziti/issues/4956) - [Backport-2.0] CA enrollment can spin forever on a crafted identity name
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
 
 
