@@ -1,3 +1,21 @@
+# Release 1.6.24
+
+## What's New
+
+* Bug fixes
+
+## Contributors
+
+Thanks to the community members who contributed to this release.
+
+* [@dmuensterer](https://github.com/dmuensterer) reported and fixed CA auto-enrollment spinning forever
+  on a crafted identity name ([#4779](https://github.com/openziti/ziti/issues/4779)).
+
+## Component Updates and Bug Fixes
+
+* github.com/openziti/ziti: [v1.6.23 -> v1.6.24](https://github.com/openziti/ziti/compare/v1.6.23...v1.6.24)
+    * [Issue #4957](https://github.com/openziti/ziti/issues/4957) - [Backport-1.6] CA enrollment can spin forever on a crafted identity name
+
 # Release 1.6.23
 
 ## What's New
