@@ -32,6 +32,7 @@ type createServiceOptions struct {
 	roleAttributes     []string
 	configs            []string
 	encryption         encryptionVar
+	disabled           bool
 }
 
 // newCreateServiceCmd creates the 'edge controller create service local' command for the given entity type
@@ -64,6 +65,7 @@ func newCreateServiceCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 		panic(err)
 	}
 	cmd.Flags().VarP(&options.encryption, "encryption", "e", "Controls end-to-end encryption for the service")
+	cmd.Flags().BoolVar(&options.disabled, "disabled", false, "Disabled services are hidden from identities and can't be dialed or hosted")
 	options.AddCommonFlags(cmd)
 
 	return cmd
@@ -86,6 +88,9 @@ func runCreateService(o *createServiceOptions) (err error) {
 	api.SetJSONValue(entityData, o.roleAttributes, "roleAttributes")
 	api.SetJSONValue(entityData, configs, "configs")
 	api.SetJSONValue(entityData, o.maxIdleTime.Milliseconds(), "maxIdleTimeMillis")
+	if o.Cmd.Flags().Changed("disabled") {
+		api.SetJSONValue(entityData, o.disabled, "disabled")
+	}
 
 	o.SetTags(entityData)
 

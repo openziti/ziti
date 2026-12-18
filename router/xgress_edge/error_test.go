@@ -2,15 +2,19 @@ package xgress_edge
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	sdk "github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/common/ctrlchan"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
+	"github.com/openziti/ziti/v2/router/posture"
+	"github.com/openziti/ziti/v2/router/state"
 	"github.com/stretchr/testify/require"
 )
 
@@ -198,4 +202,51 @@ func TestV1DialConvertsCtrlError(t *testing.T) {
 	req.Equal(sdk.ErrorCodeInvalidSession, edgeErr.Code)
 	req.Equal(sdk.RetryStartOver, edgeErr.RetryHint)
 	req.Equal("session no longer valid", edgeErr.Message)
+}
+
+// TestDisabledServiceDenialLooksLikeUnknownService checks that a dial or bind refused because the
+// service is disabled sends the SDK exactly the reply a service missing from the data model gets,
+// whether the refusal comes from an access check or a service session, and that the reply isn't
+// marked non-retriable.
+func TestDisabledServiceDenialLooksLikeUnknownService(t *testing.T) {
+	reply := func(edgeErr *EdgeError) *channel.Message {
+		msg := sdk.NewStateClosedMsg(1, edgeErr.Message)
+		edgeErr.ApplyToMsg(msg)
+		return msg
+	}
+
+	rdm := common.NewBareRouterDataModel("r1")
+	rdm.Handle(1, &edge_ctrl_pb.DataState_Event{Action: edge_ctrl_pb.DataState_Create, Model: &edge_ctrl_pb.DataState_Event_Identity{
+		Identity: &edge_ctrl_pb.DataState_Identity{Id: "id-1", Name: "id-1"},
+	}})
+	_, unknownAccessErr := posture.HasAccess(rdm, "id-1", "no-such-service", nil, edge_ctrl_pb.PolicyType_DialPolicy)
+	require.Error(t, unknownAccessErr)
+
+	disabledErr := fmt.Errorf("dial refused (%w)", posture.ErrServiceDisabled)
+	unknownSessionErr := fmt.Errorf("%w: unable to get service token either by JWT parsing or id lookup", state.ErrServiceNotFound)
+
+	expected := NewAccessDeniedError(disabledErr)
+	require.Equal(t, sdk.RetryDefault, expected.RetryHint)
+	expectedReply := reply(expected)
+
+	refusals := map[string]*EdgeError{
+		"disabled, service session":   NewServiceSessionDenialError(disabledErr),
+		"unknown id, access check":    NewAccessDeniedError(unknownAccessErr),
+		"unknown id, service session": NewServiceSessionDenialError(unknownSessionErr),
+	}
+
+	for name, refusal := range refusals {
+		t.Run(name, func(t *testing.T) {
+			req := require.New(t)
+
+			refusalReply := reply(refusal)
+			req.Equal(string(expectedReply.Body), string(refusalReply.Body), "the message must not tell a disabled service from an unknown one")
+			req.Equal(expectedReply.Headers, refusalReply.Headers, "the code and retry hint must not tell a disabled service from an unknown one")
+
+			connErr := sdk.ConnRefusalError(refusalReply, "svc", "svc-1", "er", "er-1")
+			var typed *sdk.ConnError
+			req.ErrorAs(connErr, &typed)
+			req.Equal(sdk.CauseServiceNotAvailable, typed.Cause)
+		})
+	}
 }

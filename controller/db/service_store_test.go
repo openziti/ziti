@@ -38,6 +38,7 @@ func Test_ServiceStore(t *testing.T) {
 	t.Run("test create invalid api services", ctx.testCreateInvalidServices)
 	t.Run("test create service", ctx.testCreateServices)
 	t.Run("test fabric-only services", ctx.testFabricOnlyServices)
+	t.Run("test disabled services", ctx.testDisabledServices)
 	t.Run("test load/query services", ctx.testLoadQueryServices)
 	t.Run("test load/query services by policy", ctx.testLoadQueryServicesByPolicy)
 	t.Run("test update services", ctx.testUpdateServices)
@@ -69,6 +70,51 @@ func (ctx *TestContext) testFabricOnlyServices(t *testing.T) {
 		ctx.NoError(err)
 		ctx.Equal(int64(1), count)
 		ctx.Equal(fabricService.Id, ids[0])
+
+		return nil
+	})
+	ctx.NoError(err)
+}
+
+func (ctx *TestContext) testDisabledServices(t *testing.T) {
+	ctx.NextTest(t)
+	ctx.CleanupAll()
+
+	disabled := &Service{
+		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		Name:          eid.New(),
+		Disabled:      true,
+	}
+	legacy := &Service{
+		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		Name:          eid.New(),
+	}
+	boltztest.RequireCreate(ctx, disabled)
+	boltztest.RequireCreate(ctx, legacy)
+
+	// stands in for a service stored before the disabled field existed
+	err := ctx.GetDb().Update(nil, func(changeCtx boltz.MutateContext) error {
+		bucket := ctx.stores.Service.GetEntityBucket(changeCtx.Tx(), []byte(legacy.Id))
+		return bucket.DeleteValue([]byte(FieldServiceDisabled)).GetError()
+	})
+	ctx.NoError(err)
+
+	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+		loaded, _, err := ctx.stores.Service.FindById(tx, disabled.Id)
+		ctx.NoError(err)
+		ctx.True(loaded.Disabled, "disabled should persist")
+
+		loaded, _, err = ctx.stores.Service.FindById(tx, legacy.Id)
+		ctx.NoError(err)
+		ctx.False(loaded.Disabled, "a service stored without the disabled field should load as enabled")
+
+		ids, _, err := ctx.stores.Service.QueryIds(tx, "disabled = true")
+		ctx.NoError(err)
+		ctx.Equal([]string{disabled.Id}, ids)
+
+		ids, _, err = ctx.stores.Service.QueryIds(tx, "disabled = false")
+		ctx.NoError(err)
+		ctx.Equal([]string{legacy.Id}, ids, "a service stored without the disabled field should match disabled = false")
 
 		return nil
 	})

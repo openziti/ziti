@@ -921,7 +921,7 @@ func outputServices(o *api.Options, children []*gabs.Container, pagingInfo *api.
 
 	t := table.NewWriter()
 	t.SetStyle(table.StyleRounded)
-	t.AppendHeader(table.Row{"ID", "Name", "Encryption Required", "Terminator Strategy", "Attributes"})
+	t.AppendHeader(table.Row{"ID", "Name", "Encryption Required", "Disabled", "Terminator Strategy", "Attributes"})
 	t.SetColumnConfigs([]table.ColumnConfig{
 		{Number: 3, WidthMax: 10},
 	})
@@ -932,6 +932,7 @@ func outputServices(o *api.Options, children []*gabs.Container, pagingInfo *api.
 			wrapper.String("id"),
 			wrapper.String("name"),
 			wrapper.Bool("encryptionRequired"),
+			wrapper.Bool("disabled"),
 			wrapper.String("terminatorStrategy"),
 			strings.Join(wrapper.StringSlice("roleAttributes"), "\n")})
 	}

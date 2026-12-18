@@ -475,6 +475,7 @@ message Service {
   repeated string configs = 6;
   bool encryptionRequired = 7;
   int64 maxIdleTime = 8;
+  bool disabled = 9;
 }
 
 // Service Edge Router Policies

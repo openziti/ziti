@@ -35,6 +35,7 @@ const (
 	FieldServiceMaxIdleTime        = "maxIdleTime"
 	FieldServiceEncryptionRequired = "encryptionRequired"
 	FieldServiceIsFabricOnly       = "isFabricOnly"
+	FieldServiceDisabled           = "disabled"
 
 	FieldEdgeServiceDialIdentities = "dialIdentities"
 	FieldEdgeServiceBindIdentities = "bindIdentities"
@@ -53,6 +54,7 @@ type Service struct {
 	Configs            []string      `json:"configs"`
 	EncryptionRequired bool          `json:"encryptionRequired"`
 	IsFabricOnly       bool          `json:"isFabricOnly"`
+	Disabled           bool          `json:"disabled"`
 }
 
 func (entity *Service) GetEntityType() string {
@@ -136,6 +138,7 @@ func (store *serviceStoreImpl) initializeLocal() {
 	store.indexRoleAttributes = store.AddSetIndex(store.symbolRoleAttributes)
 
 	store.AddSymbol(FieldServiceIsFabricOnly, ast.NodeTypeBool)
+	store.AddSymbol(FieldServiceDisabled, ast.NodeTypeBool)
 
 	store.symbolServiceEdgeRouterPolicies = store.AddFkSetSymbol(EntityTypeServiceEdgeRouterPolicies, store.stores.serviceEdgeRouterPolicy)
 	store.symbolServicePolicies = store.AddFkSetSymbol(EntityTypeServicePolicies, store.stores.servicePolicy)
@@ -190,6 +193,7 @@ func (store *serviceStoreImpl) FillEntity(entity *Service, bucket *boltz.TypedBu
 	entity.Configs = bucket.GetStringList(EntityTypeConfigs)
 	entity.EncryptionRequired = bucket.GetBoolWithDefault(FieldServiceEncryptionRequired, true)
 	entity.IsFabricOnly = bucket.GetBoolWithDefault(FieldServiceIsFabricOnly, false)
+	entity.Disabled = bucket.GetBoolWithDefault(FieldServiceDisabled, false)
 }
 
 func (store *serviceStoreImpl) PersistEntity(entity *Service, ctx *boltz.PersistContext) {
@@ -223,6 +227,7 @@ func (store *serviceStoreImpl) PersistEntity(entity *Service, ctx *boltz.Persist
 	ctx.SetLinkedIds(EntityTypeConfigs, entity.Configs)
 	ctx.SetBool(FieldServiceEncryptionRequired, entity.EncryptionRequired)
 	ctx.SetBool(FieldServiceIsFabricOnly, entity.IsFabricOnly)
+	ctx.SetBool(FieldServiceDisabled, entity.Disabled)
 
 	// index change won't fire if we don't have any roles on create, but we need to evaluate if we match any #all roles.
 	// Fabric-only services should never be evaluated against edge policies.

@@ -294,7 +294,7 @@ func (self *IdentitySubscription) initializeWithDenorm(rdm *RouterDataModel, ide
 }
 
 func (self *IdentitySubscription) checkForChanges(rdm *RouterDataModel) {
-	idx := rdm.CurrentIndex()
+	idx := rdm.AppliedIndex()
 	defer self.notifyBatchComplete(rdm, idx)
 	log := pfxlog.Logger().
 		WithField("index", idx).

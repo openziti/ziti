@@ -65,7 +65,7 @@ require (
 	github.com/natefinch/lumberjack v2.0.0+incompatible
 	github.com/openziti/channel/v5 v5.0.40
 	github.com/openziti/cobra-to-md v1.0.1
-	github.com/openziti/edge-api v0.36.1
+	github.com/openziti/edge-api v0.36.2-0.20261203163250-3c0ed356df01
 	github.com/openziti/foundation/v2 v2.0.106
 	github.com/openziti/identity v1.0.145
 	github.com/openziti/jwks v1.0.6

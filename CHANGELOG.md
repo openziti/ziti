@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [Disabling Services](#disabling-services) - A service can be marked disabled, taking it away from every identity without touching its policies or configs. **Read the note on full updates.**
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -859,6 +860,75 @@ quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
 
+## Disabling Services
+
+Services can now be disabled. A disabled service behaves as though no policy grants dial or bind on
+it, and nothing else about it changes. That covers a service whose backend doesn't exist yet, or one
+that's down for planned maintenance, without dropping identities from policies or deleting configs to
+stop clients from trying it. See [#4945](https://github.com/openziti/ziti/issues/4945).
+
+While a service is disabled:
+
+* It's left out of every identity's service list, both the client API list and the lists routers push
+  to SDKs. Tunnelers stop intercepting and hosting it.
+* Existing circuits are closed and hosted terminators removed, the same as when an identity loses
+  policy access.
+* New sessions, circuits and terminators are refused.
+* Management views still show it, with `disabled` set.
+
+Routers close connections when they process the change, which is usually within moments but isn't
+instant. If a service is disabled and re-enabled before a router gets to it, that router may leave its
+existing connections alone. New dials and binds are refused for as long as the router has the service
+disabled. Removing and re-adding a policy behaves the same way.
+
+Policies, configs and role attributes aren't touched, so re-enabling a service restores exactly what
+was there.
+
+Clients aren't told that a service is disabled. A client that tries to use one gets the same error
+code and message as for a service that doesn't exist: a 404 from the client API, or an invalid service
+error from a router, which the Go SDK reports as `ErrServiceNotAvailable`. The router and controller
+log the real reason. Clients learn the service is back the same way they learn about any new service,
+from the service list or a router push. These refusals aren't marked final, since a router or
+controller can briefly answer from state that lags a change, such as a service just re-enabled.
+Routers now answer a service they don't know the same way as a disabled one wherever they check
+access. OIDC dials, by id over connect-v2 or with a V1 service session, and binds used to get an access
+denied error for it.
+
+To disable and re-enable a service from the CLI:
+
+```
+ziti edge update service my-service --disabled
+ziti edge update service my-service --disabled=false
+```
+
+`ziti edge create service` also takes `--disabled`, `ziti edge list services` has a `Disabled`
+column, and the management API accepts `disabled` on create, update and patch, and filters on it
+(`disabled = true`).
+
+### Note: full updates re-enable a service
+
+A full update (`PUT`) that leaves out `disabled` sets it to false, the same as for edge routers. A
+client written before this release, such as an older IaC provider or script, will re-enable a disabled
+service the next time it does a full update. Update that tooling before using this feature. A `PATCH`
+that leaves out `disabled` doesn't change it.
+
+### Note: invalid service refusals can be retried
+
+The controller's invalid service error also covers a service that doesn't exist and an identity
+without dial or bind access, and it no longer tells routers and SDKs not to retry. When a terminator
+create is refused this way, the router retries it a few times, minutes apart, before closing the
+terminator, rather than closing it and the SDK's listener at once. A hosting SDK still closes its
+listener once it next asks for a session and the service isn't in its service list.
+
+### Upgrading
+
+* Don't disable services until every controller in the cluster is upgraded. An older controller
+  applies the update without the flag.
+* Routers older than this release don't know about the flag. They keep listing a disabled service to
+  SDKs that take service updates from the router, and keep intercepting it on an ER/T. Every circuit
+  and terminator they ask for is still refused by the controller, so the result is failed dials until
+  the router is upgraded, not traffic.
+
 ## Current Beta Features
 
 Beta features are still under development and are subject to change. They should
@@ -1018,6 +1088,7 @@ Thanks to the community members who contributed to this release.
     * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
+    * [Issue #4945](https://github.com/openziti/ziti/issues/4945) - Add a disabled flag to services
     * [Issue #4840](https://github.com/openziti/ziti/issues/4840) - Forwarder reads a payload after forwarding it
     * [Issue #4529](https://github.com/openziti/ziti/issues/4529) - Dials to terminators whose host is gone fail as ROUTER_ERR_GENERIC and keep being selected
     * [Issue #4663](https://github.com/openziti/ziti/issues/4663) - Add metrics for the router data model subscriber goroutine
