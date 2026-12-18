@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	cryptoTls "crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"math/big"
@@ -1043,6 +1044,179 @@ func Test_OIDC_TokenExchange_RequestedTokenType(t *testing.T) {
 		ctx.Req.Equal(http.StatusOK, statusCode)
 		ctx.Req.NotEmpty(result.AccessToken)
 		ctx.Req.NotEmpty(result.RefreshToken)
+	})
+}
+
+// Test_OIDC_TokenExchange_SubjectChecks verifies what the token-exchange grant accepts as a subject and
+// which scopes it uses. An id token is never an exchange subject, even labeled as an access token, so it
+// can't be traded for an access token without the session's cert binding. Refusals answer 400. An
+// exchange that names no scopes keeps the subject token's, so an exchanged id token still names its
+// subject and exchanged tokens keep their scopes.
+func Test_OIDC_TokenExchange_SubjectChecks(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Teardown()
+	ctx.StartServer()
+
+	clientHelper := ctx.NewEdgeClientApi(nil)
+	tokenUrl := "https://" + ctx.ApiHost + "/oidc/oauth/token"
+
+	updbCreds := edge_apis.NewUpdbCredentials(ctx.AdminAuthenticator.Username, ctx.AdminAuthenticator.Password)
+	updbCreds.CaPool = ctx.ControllerCaPool()
+
+	t.Run("an id token labeled as an access token is refused", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		csrPem, _, err := generateCsrPem()
+		ctx.Req.NoError(err)
+		boundAccessToken, _, boundIdToken, _, boundClientID := oidcAuthWithCsr(ctx, clientHelper, updbCreds, csrPem)
+		ctx.Req.NotEmpty(boundIdToken)
+		boundClaims, err := parseAccessClaims(boundAccessToken)
+		ctx.Req.NoError(err)
+		ctx.Req.NotEmpty(boundClaims.CertFingerprints, "the session should be cert-bound")
+
+		// No client cert: the id token carries no cert binding, so nothing else stops the exchange.
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetHeader("content-type", oidc_auth.FormContentType).
+			SetMultiValueFormData(map[string][]string{
+				"grant_type":           {string(oidc.GrantTypeTokenExchange)},
+				"subject_token":        {boundIdToken},
+				"subject_token_type":   {string(oidc.AccessTokenType)},
+				"requested_token_type": {string(oidc.AccessTokenType)},
+				"client_id":            {boundClientID},
+			}).
+			Post(tokenUrl)
+		ctx.Req.NoError(err)
+
+		ctx.Req.Equal(http.StatusBadRequest, resp.StatusCode(), resp.String())
+		errResp := &oidcErrorResponse{}
+		ctx.Req.NoError(json.Unmarshal(resp.Body(), errResp))
+		ctx.Req.Equal(string(oidc.InvalidRequest), errResp.Error)
+		ctx.Req.Equal("subject_token is not an access token", errResp.ErrorDescription,
+			"the id token should be refused for its type, not because it failed verification")
+	})
+
+	accessToken, refreshToken, idToken, _, clientID := oidcAuthWithCsr(ctx, clientHelper, updbCreds, "")
+	accessClaims, err := parseAccessClaims(accessToken)
+	ctx.Req.NoError(err)
+	ctx.Req.NotEmpty(accessClaims.CustomClaims.Scopes)
+
+	t.Run("an id token subject answers 400", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetHeader("content-type", oidc_auth.FormContentType).
+			SetMultiValueFormData(map[string][]string{
+				"grant_type":           {string(oidc.GrantTypeTokenExchange)},
+				"subject_token":        {idToken},
+				"subject_token_type":   {string(oidc.IDTokenType)},
+				"requested_token_type": {string(oidc.AccessTokenType)},
+				"client_id":            {clientID},
+			}).
+			Post(tokenUrl)
+		ctx.Req.NoError(err)
+
+		ctx.Req.Equal(http.StatusBadRequest, resp.StatusCode(), resp.String())
+		errResp := &oidcErrorResponse{}
+		ctx.Req.NoError(json.Unmarshal(resp.Body(), errResp))
+		ctx.Req.Equal(string(oidc.InvalidRequest), errResp.Error)
+	})
+
+	t.Run("an unknown scope answers 400", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetHeader("content-type", oidc_auth.FormContentType).
+			SetMultiValueFormData(map[string][]string{
+				"grant_type":           {string(oidc.GrantTypeTokenExchange)},
+				"subject_token":        {accessToken},
+				"subject_token_type":   {string(oidc.AccessTokenType)},
+				"requested_token_type": {string(oidc.AccessTokenType)},
+				"scope":                {"openid openziti"},
+				"client_id":            {clientID},
+			}).
+			Post(tokenUrl)
+		ctx.Req.NoError(err)
+
+		ctx.Req.Equal(http.StatusBadRequest, resp.StatusCode(), resp.String())
+		errResp := &oidcErrorResponse{}
+		ctx.Req.NoError(json.Unmarshal(resp.Body(), errResp))
+		ctx.Req.Equal(string(oidc.InvalidScope), errResp.Error)
+	})
+
+	t.Run("an id token exchanged from an access token without scopes names its subject", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		result := &oidc.TokenExchangeResponse{}
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetHeader("content-type", oidc_auth.FormContentType).
+			SetMultiValueFormData(map[string][]string{
+				"grant_type":           {string(oidc.GrantTypeTokenExchange)},
+				"subject_token":        {accessToken},
+				"subject_token_type":   {string(oidc.AccessTokenType)},
+				"requested_token_type": {string(oidc.IDTokenType)},
+				"client_id":            {clientID},
+			}).
+			SetResult(result).
+			Post(tokenUrl)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(http.StatusOK, resp.StatusCode(), resp.String())
+
+		exchangedIdClaims := jwt.MapClaims{}
+		_, _, err = jwt.NewParser().ParseUnverified(result.AccessToken, exchangedIdClaims)
+		ctx.Req.NoError(err)
+		subject, err := exchangedIdClaims.GetSubject()
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(accessClaims.Subject, subject)
+	})
+
+	t.Run("an id token exchanged from a refresh token with an empty scope names its subject", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		result := &oidc.TokenExchangeResponse{}
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetHeader("content-type", oidc_auth.FormContentType).
+			SetMultiValueFormData(map[string][]string{
+				"grant_type":           {string(oidc.GrantTypeTokenExchange)},
+				"subject_token":        {refreshToken},
+				"subject_token_type":   {string(oidc.RefreshTokenType)},
+				"requested_token_type": {string(oidc.IDTokenType)},
+				"scope":                {""}, // the Go SDK sends an empty scope, which the server reads as [""]
+				"client_id":            {clientID},
+			}).
+			SetResult(result).
+			Post(tokenUrl)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(http.StatusOK, resp.StatusCode(), resp.String())
+
+		exchangedIdClaims := jwt.MapClaims{}
+		_, _, err = jwt.NewParser().ParseUnverified(result.AccessToken, exchangedIdClaims)
+		ctx.Req.NoError(err)
+		subject, err := exchangedIdClaims.GetSubject()
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(accessClaims.Subject, subject)
+	})
+
+	t.Run("an access token exchanged without scopes keeps the subject token's scopes", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		result := &oidc.TokenExchangeResponse{}
+		resp, err := ctx.newAnonymousClientApiRequest().
+			SetHeader("content-type", oidc_auth.FormContentType).
+			SetMultiValueFormData(map[string][]string{
+				"grant_type":           {string(oidc.GrantTypeTokenExchange)},
+				"subject_token":        {accessToken},
+				"subject_token_type":   {string(oidc.AccessTokenType)},
+				"requested_token_type": {string(oidc.AccessTokenType)},
+				"client_id":            {clientID},
+			}).
+			SetResult(result).
+			Post(tokenUrl)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(http.StatusOK, resp.StatusCode(), resp.String())
+
+		exchangedClaims, err := parseAccessClaims(result.AccessToken)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(accessClaims.CustomClaims.Scopes, exchangedClaims.CustomClaims.Scopes)
 	})
 }
 
