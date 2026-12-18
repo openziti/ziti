@@ -75,6 +75,7 @@ func newMigrations(stores *Stores, signingCert *x509.Certificate) *Migrations {
 func (m *Migrations) registerMigrations() {
 	m.migrate("session.clear-pre-1.7", "1.7", m.clearLegacySessions)
 	m.migrateRollbackSafe("policy.role-attribute-indexes", "2.1", m.backfillPolicyRoleAttributeIndexes)
+	m.migrate("posture-check.service-links", "2.1", m.rebuildPostureCheckServiceLinks)
 }
 
 // migrate registers a named migration. version is the major.minor of the release line it originated on.

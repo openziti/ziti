@@ -189,6 +189,7 @@ func (ctx *TestContext) CleanupAll() {
 		ctx.stores.EdgeRouterPolicy,
 		ctx.stores.ServicePolicy,
 		ctx.stores.ServiceEdgeRouterPolicy,
+		ctx.stores.PostureCheck,
 	}
 
 	_ = ctx.GetDb().Update(change.New().NewMutateContext(), func(mutateCtx boltz.MutateContext) error {
