@@ -2090,6 +2090,8 @@ func (rdm *RouterDataModel) Save(path string) {
 }
 
 // GetServiceAccessPolicies returns an AccessPolicies instance for an identity attempting to access a service.
+// A posture check that a policy names but the model doesn't hold is listed with a nil value, which
+// evaluation reports as not found.
 func (rdm *RouterDataModel) GetServiceAccessPolicies(identityId string, serviceId string, policyType edge_ctrl_pb.PolicyType) (*AccessPolicies, error) {
 	identity, ok := rdm.Identities.Get(identityId)
 
@@ -2115,10 +2117,11 @@ func (rdm *RouterDataModel) GetServiceAccessPolicies(identityId string, serviceI
 
 			servicePolicy.PostureChecks.IterCb(func(postureCheckId string, _ struct{}) {
 				if _, ok := postureChecks[postureCheckId]; !ok {
-					//ignore ok, if !ok postureCheck == nil which will trigger
-					//failure during evaluation
-					postureCheck, _ := rdm.PostureChecks.Get(postureCheckId)
-					postureChecks[postureCheckId] = postureCheck.DataStatePostureCheck
+					var check *edge_ctrl_pb.DataState_PostureCheck
+					if postureCheck, found := rdm.PostureChecks.Get(postureCheckId); found && postureCheck != nil {
+						check = postureCheck.DataStatePostureCheck
+					}
+					postureChecks[postureCheckId] = check
 				}
 			})
 		}
