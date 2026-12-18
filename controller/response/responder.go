@@ -35,13 +35,25 @@ type Responder interface {
 	RespondWithCreatedId(id string, link rest_model.Link)
 }
 
-type EdgeResponseMapper struct{}
+// EdgeResponseMapper maps responses to the edge API's envelopes. A mapper made for a request, with
+// rc set, puts the request's warnings in the meta of a successful response.
+type EdgeResponseMapper struct {
+	rc *RequestContext
+}
 
-func (EdgeResponseMapper) EmptyOkData() interface{} {
+func (self EdgeResponseMapper) EmptyOkData() interface{} {
 	return &rest_model.Empty{
 		Data: map[string]interface{}{},
-		Meta: &rest_model.Meta{},
+		Meta: self.successMeta(),
 	}
+}
+
+func (self EdgeResponseMapper) successMeta() *rest_model.Meta {
+	meta := &rest_model.Meta{}
+	if self.rc != nil {
+		meta.Warnings = self.rc.Warnings()
+	}
+	return meta
 }
 
 func (self EdgeResponseMapper) MapApiError(requestId string, apiError *errorz.ApiError) interface{} {
@@ -136,13 +148,16 @@ func (self EdgeResponseMapper) toRestModel(e *errorz.ApiError, requestId string)
 }
 
 func NewResponder(rc *RequestContext) *ResponderImpl {
+	mapper := EdgeResponseMapper{rc: rc}
 	return &ResponderImpl{
-		Responder: api.NewResponder(rc, EdgeResponseMapper{}),
+		Responder: api.NewResponder(rc, mapper),
+		mapper:    mapper,
 	}
 }
 
 type ResponderImpl struct {
 	api.Responder
+	mapper EdgeResponseMapper
 }
 
 func (responder *ResponderImpl) RespondWithCreatedId(id string, link rest_model.Link) {
@@ -153,7 +168,7 @@ func (responder *ResponderImpl) RespondWithCreatedId(id string, link rest_model.
 			},
 			ID: id,
 		},
-		Meta: &rest_model.Meta{},
+		Meta: responder.mapper.successMeta(),
 	}
 
 	responder.Respond(createEnvelope, http.StatusCreated)

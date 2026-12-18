@@ -138,7 +138,15 @@ func (self *PostureCheckManager) IsUpdated(field string) bool {
 		strings.EqualFold(field, db.FieldPostureCheckProcessMultiPath) ||
 		strings.EqualFold(field, db.FieldPostureCheckProcessMultiSignerFingerprints) ||
 		strings.EqualFold(field, db.FieldPostureCheckProcessMultiProcesses) ||
-		strings.EqualFold(field, db.FieldSemantic)
+		strings.EqualFold(field, db.FieldSemantic) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalProviderId) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalRule) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalMaxAgeSeconds) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalOnUnmapped) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalOnNoRecord) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalOnStale) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalOnNoValue) ||
+		strings.EqualFold(field, db.FieldPostureCheckExternalOnTypeMismatch)
 }
 
 func (self *PostureCheckManager) Query(query string) (*PostureCheckListResult, error) {

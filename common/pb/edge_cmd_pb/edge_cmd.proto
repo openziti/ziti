@@ -434,6 +434,20 @@ message PostureCheck {
     repeated string domains = 1;
   }
 
+  // External is an EXTERNAL check: a rule over a posture provider's data. rule is the rule's compact
+  // JSON. The outcomes are carried as written, "fail" or "pass", so the store validates the same values
+  // whether or not the command was encoded.
+  message External {
+    string providerId = 1;
+    string rule = 2;
+    int64 maxAgeSeconds = 3;
+    string onUnmapped = 4;
+    string onNoRecord = 5;
+    string onStale = 6;
+    string onNoValue = 7;
+    string onTypeMismatch = 8;
+  }
+
   string id = 1;
   string name = 2;
   map<string, TagValue> tags = 3;
@@ -448,6 +462,7 @@ message PostureCheck {
     Process process = 10;
     ProcessMulti processMulti = 11;
     Domains domains = 12;
+    External external = 13;
   };
 }
 

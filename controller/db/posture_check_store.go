@@ -41,6 +41,7 @@ const (
 	PostureCheckTypeProcessMulti = "PROCESS_MULTI"
 	PostureCheckTypeMAC          = "MAC"
 	PostureCheckTypeMFA          = "MFA"
+	PostureCheckTypeExternal     = "EXTERNAL"
 )
 
 var postureCheckSubTypeMap = map[string]newPostureCheckSubType{
@@ -50,6 +51,7 @@ var postureCheckSubTypeMap = map[string]newPostureCheckSubType{
 	PostureCheckTypeProcessMulti: newPostureCheckProcessMulti,
 	PostureCheckTypeMAC:          newPostureCheckMacAddresses,
 	PostureCheckTypeMFA:          newPostureCheckMfa,
+	PostureCheckTypeExternal:     newPostureCheckExternal,
 }
 
 type newPostureCheckSubType func() PostureCheckSubType
@@ -102,10 +104,11 @@ type postureCheckStoreImpl struct {
 	indexName           boltz.ReadIndex
 	indexRoleAttributes boltz.SetReadIndex
 
-	symbolServicePolicies boltz.EntitySetSymbol
-	symbolRoleAttributes  boltz.EntitySetSymbol
-	symbolBindServices    boltz.EntitySetSymbol
-	symbolDialServices    boltz.EntitySetSymbol
+	symbolServicePolicies  boltz.EntitySetSymbol
+	symbolExternalProvider boltz.EntitySymbol
+	symbolRoleAttributes   boltz.EntitySetSymbol
+	symbolBindServices     boltz.EntitySetSymbol
+	symbolDialServices     boltz.EntitySetSymbol
 
 	bindServicesCollection boltz.RefCountedLinkCollection
 	dialServicesCollection boltz.RefCountedLinkCollection
@@ -144,6 +147,12 @@ func (store *postureCheckStoreImpl) PersistEntity(entity *PostureCheck, ctx *bol
 	ctx.SetInt64(FieldPostureCheckVersion, entity.Version)
 	ctx.SetStringList(FieldRoleAttributes, entity.RoleAttributes)
 
+	if external, ok := entity.SubType.(*PostureCheckExternal); ok && external.ProviderId != "" &&
+		ctx.ProceedWithSet(FieldPostureCheckExternalProviderId) &&
+		!store.stores.postureProvider.IsEntityPresent(ctx.Tx(), external.ProviderId) {
+		ctx.Bucket.SetError(errorz.NewFieldError("posture provider not found", FieldPostureCheckExternalProviderId, external.ProviderId))
+	}
+
 	childBucket := ctx.Bucket.GetOrCreateBucket(entity.TypeId)
 
 	entity.SubType.SetValues(ctx, childBucket)
@@ -164,6 +173,11 @@ func (store *postureCheckStoreImpl) initializeLocal() {
 	store.AddSymbol(FieldPostureCheckMfaPromptOnUnlock, ast.NodeTypeBool, PostureCheckTypeMFA)
 	store.AddSymbol(FieldPostureCheckMfaPromptOnWake, ast.NodeTypeBool, PostureCheckTypeMFA)
 	store.AddSymbol(FieldPostureCheckTypeId, ast.NodeTypeString)
+	store.AddSymbol(FieldPostureCheckExternalMaxAgeSeconds, ast.NodeTypeInt64, PostureCheckTypeExternal)
+	store.symbolExternalProvider = store.AddFkSymbol(FieldPostureCheckExternalProviderId, store.stores.postureProvider, PostureCheckTypeExternal)
+	// Only EXTERNAL checks have a provider, so the constraint allows the empty value; the subtype
+	// requires it. It checks existence on write, and the provider refuses its delete through the index.
+	store.AddFkConstraint(store.symbolExternalProvider, true, boltz.CascadeCreateUpdate)
 
 	store.symbolRoleAttributes = store.AddPublicSetSymbol(FieldRoleAttributes, ast.NodeTypeString)
 	store.indexRoleAttributes = store.AddSetIndex(store.symbolRoleAttributes)
@@ -178,6 +192,7 @@ func (store *postureCheckStoreImpl) initializeLocal() {
 
 func (store *postureCheckStoreImpl) initializeLinked() {
 	store.AddLinkCollection(store.symbolServicePolicies, store.stores.servicePolicy.symbolPostureChecks)
+	store.AddNullableFkIndex(store.symbolExternalProvider, store.stores.postureProvider.symbolPostureChecks)
 
 	store.bindServicesCollection = store.AddRefCountedLinkCollection(store.symbolBindServices, store.stores.service.symbolBindPostureChecks)
 	store.dialServicesCollection = store.AddRefCountedLinkCollection(store.symbolDialServices, store.stores.service.symbolDialPostureChecks)

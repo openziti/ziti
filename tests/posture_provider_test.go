@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,6 +139,25 @@ func Test_PostureProviders(t *testing.T) {
 			modify(params.PostureProvider)
 			_, err := api.CreatePostureProvider(params, nil)
 			ctx.Req.Errorf(err, name)
+		}
+	})
+
+	t.Run("a refused keep path's error gives the limit or the fix", func(t *testing.T) {
+		ctx.testContextChanged(t)
+
+		for path, reason := range map[string]string{
+			"device/platform":              "did you mean",
+			"/" + strings.Repeat("a", 256): "is 257 bytes; at most 256 are allowed",
+		} {
+			params := posture_provider.NewCreatePostureProviderParams()
+			params.PostureProvider = newPostureProviderCreate()
+			params.PostureProvider.KeepPaths = []string{path}
+			_, err := api.CreatePostureProvider(params, nil)
+			var badRequest *posture_provider.CreatePostureProviderBadRequest
+			ctx.Req.ErrorAs(err, &badRequest, path)
+			body, err := json.Marshal(badRequest.Payload)
+			ctx.Req.NoError(err)
+			ctx.Req.Contains(string(body), reason, path)
 		}
 	})
 

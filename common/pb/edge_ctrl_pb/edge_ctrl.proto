@@ -361,6 +361,24 @@ message DataState {
       repeated string domains = 1;
     }
 
+    // External is an EXTERNAL check: a rule over a posture provider's data. rule is the rule's compact
+    // JSON. An outcome the decoder doesn't know, or one left unset, is Fail.
+    message External {
+      enum Outcome {
+        Fail = 0;
+        Pass = 1;
+      }
+
+      string providerId = 1;
+      string rule = 2;
+      int64 maxAgeSeconds = 3;
+      Outcome onUnmapped = 4;
+      Outcome onNoRecord = 5;
+      Outcome onStale = 6;
+      Outcome onNoValue = 7;
+      Outcome onTypeMismatch = 8;
+    }
+
     string id = 1;
     string name = 2;
     string typeId = 4;
@@ -372,6 +390,7 @@ message DataState {
       Process process = 10;
       ProcessMulti processMulti = 11;
       Domains domains = 12;
+      External external = 13;
     };
   }
 }

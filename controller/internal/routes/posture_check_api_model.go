@@ -114,8 +114,25 @@ func MapCreatePostureCheckToModel(postureCheck rest_model.PostureCheckCreate) *m
 
 		ret.SubType = modelCheck
 		ret.TypeId = model.PostureCheckTypeProcessMulti
+	case *rest_model.PostureCheckExternalCreate:
+		ret.SubType = mapPostureCheckExternalPropertiesToModel(&apiSubType.PostureCheckExternalProperties)
+		ret.TypeId = model.PostureCheckTypeExternal
 	}
 
+	return ret
+}
+
+func mapPostureCheckExternalPropertiesToModel(props *rest_model.PostureCheckExternalProperties) *model.PostureCheckExternal {
+	ret := &model.PostureCheckExternal{
+		ProviderId:     ValueOrDefault(props.ProviderID),
+		MaxAgeSeconds:  Int64OrDefault(props.MaxAgeSeconds),
+		OnUnmapped:     string(ValueOrDefault(props.OnUnmapped)),
+		OnNoRecord:     string(ValueOrDefault(props.OnNoRecord)),
+		OnStale:        string(ValueOrDefault(props.OnStale)),
+		OnNoValue:      string(ValueOrDefault(props.OnNoValue)),
+		OnTypeMismatch: string(ValueOrDefault(props.OnTypeMismatch)),
+	}
+	ret.SetRuleValue(props.Rule)
 	return ret
 }
 
@@ -181,6 +198,9 @@ func MapUpdatePostureCheckToModel(id string, postureCheck rest_model.PostureChec
 
 		ret.SubType = modelCheck
 		ret.TypeId = model.PostureCheckTypeProcessMulti
+	case *rest_model.PostureCheckExternalUpdate:
+		ret.SubType = mapPostureCheckExternalPropertiesToModel(&check.PostureCheckExternalProperties)
+		ret.TypeId = model.PostureCheckTypeExternal
 	}
 
 	return ret
@@ -261,6 +281,19 @@ func MapPatchPostureCheckToModel(id string, postureCheck rest_model.PostureCheck
 
 		ret.SubType = modelCheck
 		ret.TypeId = model.PostureCheckTypeProcessMulti
+	case *rest_model.PostureCheckExternalPatch:
+		modelCheck := &model.PostureCheckExternal{
+			ProviderId:     ValueOrDefault(check.ProviderID),
+			MaxAgeSeconds:  Int64OrDefault(check.MaxAgeSeconds),
+			OnUnmapped:     string(check.OnUnmapped),
+			OnNoRecord:     string(check.OnNoRecord),
+			OnStale:        string(check.OnStale),
+			OnNoValue:      string(check.OnNoValue),
+			OnTypeMismatch: string(check.OnTypeMismatch),
+		}
+		modelCheck.SetRuleValue(check.Rule)
+		ret.SubType = modelCheck
+		ret.TypeId = model.PostureCheckTypeExternal
 	}
 
 	return ret
@@ -371,6 +404,28 @@ func MapPostureCheckToRestModel(ae *env.AppEnv, rc *response.RequestContext, i *
 		}
 
 		ret = detail
+		setBaseEntityDetailsOnPostureCheck(ret, i)
+	case *model.PostureCheckExternal:
+		ruleValue, err := subType.RuleValue()
+		if err != nil {
+			return nil, err
+		}
+		outcome := func(value string) *rest_model.PostureCheckExternalOutcome {
+			result := rest_model.PostureCheckExternalOutcome(value)
+			return &result
+		}
+		ret = &rest_model.PostureCheckExternalDetail{
+			PostureCheckExternalProperties: rest_model.PostureCheckExternalProperties{
+				ProviderID:     &subType.ProviderId,
+				Rule:           ruleValue,
+				MaxAgeSeconds:  &subType.MaxAgeSeconds,
+				OnUnmapped:     outcome(subType.OnUnmapped),
+				OnNoRecord:     outcome(subType.OnNoRecord),
+				OnStale:        outcome(subType.OnStale),
+				OnNoValue:      outcome(subType.OnNoValue),
+				OnTypeMismatch: outcome(subType.OnTypeMismatch),
+			},
+		}
 		setBaseEntityDetailsOnPostureCheck(ret, i)
 	}
 

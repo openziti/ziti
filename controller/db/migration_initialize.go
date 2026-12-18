@@ -29,6 +29,7 @@ func (m *Migrations) initialize(step *boltz.MigrationStep) {
 	m.createIdentityTypesV1(step)
 	m.addPostureCheckTypes(step)
 	m.addProcessMultiPostureCheck(step)
+	m.addExternalPostureCheckType(step)
 	m.addSystemAuthPolicies(step)
 }
 

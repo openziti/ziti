@@ -1135,6 +1135,7 @@ func (strategy *InstantStrategy) BuildAll(rdm *common.RouterDataModelSender) err
 		}
 
 		rdm.SetCurrentIndex(index)
+		rdm.RebuildExternalCheckFilter(index)
 		pfxlog.Logger().WithField("index", index).Info("initialized router data model from db")
 		return nil
 	})
@@ -1328,6 +1329,20 @@ func (strategy *InstantStrategy) ValidatePostureChecks(tx *bbolt.Tx, rdm *common
 				}
 			} else {
 				result = append(result, fmt.Errorf("for posture check %s, sub type not process multi, rather: %T", t.Id, v.Subtype))
+			}
+		case *db.PostureCheckExternal:
+			if rdmSubType, ok := v.Subtype.(*edge_ctrl_pb.DataState_PostureCheck_External_); ok && rdmSubType.External != nil {
+				expected, actual := newPostureCheck(t).GetExternal(), rdmSubType.External
+				result = diffVals("posture check", t.Id, "external provider id", expected.ProviderId, actual.ProviderId, result)
+				result = diffVals("posture check", t.Id, "external rule", expected.Rule, actual.Rule, result)
+				result = diffVals("posture check", t.Id, "external max age seconds", expected.MaxAgeSeconds, actual.MaxAgeSeconds, result)
+				result = diffVals("posture check", t.Id, "external on unmapped", expected.OnUnmapped, actual.OnUnmapped, result)
+				result = diffVals("posture check", t.Id, "external on no record", expected.OnNoRecord, actual.OnNoRecord, result)
+				result = diffVals("posture check", t.Id, "external on stale", expected.OnStale, actual.OnStale, result)
+				result = diffVals("posture check", t.Id, "external on no value", expected.OnNoValue, actual.OnNoValue, result)
+				result = diffVals("posture check", t.Id, "external on type mismatch", expected.OnTypeMismatch, actual.OnTypeMismatch, result)
+			} else {
+				result = append(result, fmt.Errorf("for posture check %s, sub type not external, rather: %T", t.Id, v.Subtype))
 			}
 		}
 
@@ -1920,6 +1935,25 @@ func newPostureCheck(postureModel *db.PostureCheck) *edge_ctrl_pb.DataState_Post
 
 		newVal.Subtype = &edge_ctrl_pb.DataState_PostureCheck_OsList_{
 			OsList: osList,
+		}
+	case *db.PostureCheckExternal:
+		outcome := func(value string) edge_ctrl_pb.DataState_PostureCheck_External_Outcome {
+			if value == db.PostureCheckExternalOutcomePass {
+				return edge_ctrl_pb.DataState_PostureCheck_External_Pass
+			}
+			return edge_ctrl_pb.DataState_PostureCheck_External_Fail
+		}
+		newVal.Subtype = &edge_ctrl_pb.DataState_PostureCheck_External_{
+			External: &edge_ctrl_pb.DataState_PostureCheck_External{
+				ProviderId:     subType.ProviderId,
+				Rule:           subType.Rule,
+				MaxAgeSeconds:  subType.MaxAgeSeconds,
+				OnUnmapped:     outcome(subType.OnUnmapped),
+				OnNoRecord:     outcome(subType.OnNoRecord),
+				OnStale:        outcome(subType.OnStale),
+				OnNoValue:      outcome(subType.OnNoValue),
+				OnTypeMismatch: outcome(subType.OnTypeMismatch),
+			},
 		}
 	}
 

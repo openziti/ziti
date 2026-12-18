@@ -22,6 +22,7 @@ import (
 	managementIdentity "github.com/openziti/edge-api/rest_management_api_client/identity"
 	managementInformational "github.com/openziti/edge-api/rest_management_api_client/informational"
 	managementPostureChecks "github.com/openziti/edge-api/rest_management_api_client/posture_checks"
+	"github.com/openziti/edge-api/rest_management_api_client/posture_provider"
 	managementRevocation "github.com/openziti/edge-api/rest_management_api_client/revocation"
 	managementService "github.com/openziti/edge-api/rest_management_api_client/service"
 	managementServiceEdgeRouterPolicy "github.com/openziti/edge-api/rest_management_api_client/service_edge_router_policy"
@@ -1040,4 +1041,54 @@ func (ctx *TestContext) NewEdgeManagementApiWithStaticToken(accessToken string) 
 	var apiSession edgeApis.ApiSession = session
 	c.ApiSession.Store(&apiSession)
 	return c
+}
+
+// CreatePostureProviderForTest creates an enabled, enforcing crowdstrike posture provider with a unique
+// name and the given poll interval, and returns its id.
+func (helper *ManagementHelperClient) CreatePostureProviderForTest(pollIntervalSeconds int64) (string, error) {
+	resp, err := helper.API.PostureProvider.CreatePostureProvider(&posture_provider.CreatePostureProviderParams{
+		PostureProvider: &rest_model.PostureProviderCreate{
+			Name:                ToPtr(eid.New()),
+			Type:                ToPtr(rest_model.PostureProviderTypeCrowdstrike),
+			Enabled:             ToPtr(true),
+			Enforcement:         ToPtr(rest_model.PostureProviderEnforcementEnforce),
+			Endpoint:            ToPtr("https://api.crowdstrike.com"),
+			CredentialRef:       ToPtr("crowdstrike-test"),
+			PollIntervalSeconds: ToPtr(pollIntervalSeconds),
+			PollMode:            ToPtr(rest_model.PostureProviderPollModePerIdentity),
+			Source:              ToPtr(rest_model.PostureProviderSourceManualDashMapping),
+		},
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+	return resp.Payload.Data.ID, nil
+}
+
+// CreateExternalPostureCheck creates an EXTERNAL posture check on the provider, with a unique name, the
+// rule {"path":"/compliant","op":"eq","value":true}, every outcome fail, and the given maxAgeSeconds and
+// role attributes. It returns the create response's envelope, which holds the id and any warnings.
+func (helper *ManagementHelperClient) CreateExternalPostureCheck(providerId string, maxAgeSeconds int64, roleAttributes ...string) (*rest_model.CreateEnvelope, error) {
+	fail := rest_model.PostureCheckExternalOutcomeFail
+	check := &rest_model.PostureCheckExternalCreate{
+		PostureCheckExternalProperties: rest_model.PostureCheckExternalProperties{
+			ProviderID:     &providerId,
+			Rule:           map[string]interface{}{"path": "/compliant", "op": "eq", "value": true},
+			MaxAgeSeconds:  &maxAgeSeconds,
+			OnUnmapped:     &fail,
+			OnNoRecord:     &fail,
+			OnStale:        &fail,
+			OnNoValue:      &fail,
+			OnTypeMismatch: &fail,
+		},
+	}
+	check.SetName(ToPtr(eid.New()))
+	attributes := rest_model.Attributes(roleAttributes)
+	check.SetRoleAttributes(&attributes)
+
+	resp, err := helper.API.PostureChecks.CreatePostureCheck(&managementPostureChecks.CreatePostureCheckParams{PostureCheck: check}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
 }

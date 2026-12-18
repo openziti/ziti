@@ -127,3 +127,36 @@ func Test_newPostureCheck_ProcessWithFingerprint(t *testing.T) {
 	process := result.Subtype.(*edge_ctrl_pb.DataState_PostureCheck_Process_).Process
 	req.Equal([]string{"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}, process.Fingerprints)
 }
+
+func Test_newPostureCheck_External(t *testing.T) {
+	req := require.New(t)
+
+	stored := &db.PostureCheck{
+		BaseExtEntity: boltz.BaseExtEntity{Id: "pc1"},
+		Name:          "compliant",
+		TypeId:        db.PostureCheckTypeExternal,
+		SubType: &db.PostureCheckExternal{
+			ProviderId:     "provider1",
+			Rule:           `{"path":"/compliant","op":"eq","value":true}`,
+			MaxAgeSeconds:  3600,
+			OnUnmapped:     db.PostureCheckExternalOutcomeFail,
+			OnNoRecord:     db.PostureCheckExternalOutcomePass,
+			OnStale:        db.PostureCheckExternalOutcomeFail,
+			OnNoValue:      db.PostureCheckExternalOutcomePass,
+			OnTypeMismatch: db.PostureCheckExternalOutcomeFail,
+		},
+	}
+
+	result := newPostureCheck(stored)
+
+	req.Equal(db.PostureCheckTypeExternal, result.TypeId)
+	external := result.Subtype.(*edge_ctrl_pb.DataState_PostureCheck_External_).External
+	req.Equal("provider1", external.ProviderId)
+	req.Equal(`{"path":"/compliant","op":"eq","value":true}`, external.Rule)
+	req.Equal(int64(3600), external.MaxAgeSeconds)
+	req.Equal(edge_ctrl_pb.DataState_PostureCheck_External_Fail, external.OnUnmapped)
+	req.Equal(edge_ctrl_pb.DataState_PostureCheck_External_Pass, external.OnNoRecord)
+	req.Equal(edge_ctrl_pb.DataState_PostureCheck_External_Fail, external.OnStale)
+	req.Equal(edge_ctrl_pb.DataState_PostureCheck_External_Pass, external.OnNoValue)
+	req.Equal(edge_ctrl_pb.DataState_PostureCheck_External_Fail, external.OnTypeMismatch)
+}
