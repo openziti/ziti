@@ -34,6 +34,8 @@ func Test_EnrollModuleCa_getIdentityName(t *testing.T) {
 
 	// getIdentityName loops until it finds a free name, so a name that is never free must not hang the test
 	getIdentityName := func(t *testing.T, requestedName string) string {
+		t.Helper()
+
 		type result struct {
 			name string
 			err  error
