@@ -19,6 +19,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/cmd_pb"
 	"github.com/openziti/ziti/v2/common/pb/edge_cmd_pb"
+	"github.com/openziti/ziti/v2/controller/apierror"
 	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/openziti/ziti/v2/controller/db"
@@ -176,7 +178,62 @@ func (self *NetworkSettingManager) validate(values map[string]netsettings.Value)
 	if errors.As(err, &validationErr) {
 		return errorz.NewFieldError(validationErr.Reason, validationErr.Path, validationErr.Value)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+
+	if value, found := values[netsettings.E2EEAllowedModes.Path()]; found {
+		return checkE2EEAllowedModes(value, self.env.GetManagers().E2EEMode.HasName)
+	}
+	return nil
+}
+
+// checkE2EEAllowedModes returns a field error for the first name in value that hasName does not
+// report as a mode's name.
+func checkE2EEAllowedModes(value netsettings.Value, hasName func(name string) bool) error {
+	for _, name := range value.StringList {
+		if !hasName(name) {
+			reason := fmt.Sprintf("'%s' is not an end-to-end encryption mode", name)
+			return errorz.NewFieldError(reason, netsettings.E2EEAllowedModes.Path(), value.ToJSON())
+		}
+	}
+	return nil
+}
+
+// removeE2EEAllowedMode takes name out of the stored e2ee.allowedModes in ctx's transaction and
+// keeps the order of the other names. It is refused when name is the only entry.
+func (self *NetworkSettingManager) removeE2EEAllowedMode(ctx boltz.MutateContext, name string) error {
+	path := netsettings.E2EEAllowedModes.Path()
+	stored, _, err := self.Store.FindById(ctx.Tx(), path)
+	if err != nil || stored == nil {
+		return err
+	}
+
+	index := slices.Index(stored.Value.StringList, name)
+	if index < 0 {
+		return nil
+	}
+	if len(stored.Value.StringList) == 1 {
+		return &errorz.ApiError{
+			AppCode:     apierror.CanNotDeleteReferencedEntityCode,
+			Message:     apierror.CanNotDeleteReferencedEntityMessage,
+			Status:      apierror.CanNotDeleteReferencedEntityStatus,
+			Cause:       errorz.NewFieldError(fmt.Sprintf("the mode is the only entry in %s", path), "name", name),
+			AppendCause: true,
+		}
+	}
+
+	setting := &NetworkSetting{
+		BaseEntity: models.BaseEntity{
+			Id:        path,
+			UpdatedAt: NetworkSettingChangedAt(ctx),
+		},
+		Value: netsettings.Value{
+			Type:       stored.Value.Type,
+			StringList: slices.Delete(slices.Clone(stored.Value.StringList), index, index+1),
+		},
+	}
+	return self.putInTx(ctx, setting, networkSettingValueFields)
 }
 
 func (self *NetworkSettingManager) ApplyCreate(cmd *command.CreateEntityCommand[*NetworkSetting], ctx boltz.MutateContext) error {
@@ -204,7 +261,19 @@ func (self *NetworkSettingManager) ApplyBatch(cmd *UpdateNetworkSettingsBatchCom
 	})
 }
 
+// putInTx stores entity in ctx's transaction. A value for e2ee.allowedModes is refused when it
+// holds a name no stored mode has.
 func (self *NetworkSettingManager) putInTx(ctx boltz.MutateContext, entity *NetworkSetting, checker boltz.FieldChecker) error {
+	if entity.Id == netsettings.E2EEAllowedModes.Path() {
+		nameIndex := self.env.GetStores().E2EEMode.GetNameIndex()
+		err := checkE2EEAllowedModes(entity.Value, func(name string) bool {
+			return nameIndex.Read(ctx.Tx(), []byte(name)) != nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+
 	boltEntity, err := entity.toBoltEntityForCreate(ctx.Tx(), self.env)
 	if err != nil {
 		return err
@@ -451,7 +520,7 @@ func (self *NetworkSettingManager) newDetail(entry *netsettings.Entry, stored *d
 	}
 
 	if entry != nil {
-		result.Valid = self.env.GetNetworkSettings().Validate(map[string]netsettings.Value{entry.Path: result.Value}) == nil
+		result.Valid = self.validate(map[string]netsettings.Value{entry.Path: result.Value}) == nil
 	}
 	return result
 }

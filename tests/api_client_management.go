@@ -1087,6 +1087,34 @@ func (helper *ManagementHelperClient) GetE2EEMode(id string) (*rest_model.E2eeMo
 	return resp.Payload.Data, nil
 }
 
+// CreateE2EEMode creates a custom E2EE mode named name and returns its id.
+func (helper *ManagementHelperClient) CreateE2EEMode(name string) (string, error) {
+	params := managementE2eeMode.NewCreateE2eeModeParams()
+	params.E2eeMode = &rest_model.E2eeModeCreate{Name: &name}
+
+	resp, err := helper.API.E2eeMode.CreateE2eeMode(params, nil)
+	if err != nil {
+		return "", rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data.ID, nil
+}
+
+// WaitForE2EEMode polls until the E2EE mode with the given id can be read, or timeout elapses.
+func (helper *ManagementHelperClient) WaitForE2EEMode(id string, timeout time.Duration) (*rest_model.E2eeModeDetail, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		detail, err := helper.GetE2EEMode(id)
+		if err == nil {
+			return detail, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("E2EE mode %s could not be read within %s: %w", id, timeout, err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
 // GetOidcAccessToken extracts the access token and its parsed claims from the
 // client's current OIDC session. Returns an error if the session is not OIDC.
 func (helper *ManagementHelperClient) GetOidcAccessToken() (string, *common.AccessClaims, error) {

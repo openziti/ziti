@@ -17,17 +17,26 @@
 package model
 
 import (
+	"sync"
+	"time"
+
+	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/ziti/v2/common/pb/edge_cmd_pb"
 	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/fields"
 	"github.com/openziti/ziti/v2/controller/models"
+	"github.com/openziti/ziti/v2/controller/storage/ast"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
+	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
-// NewE2EEModeManager returns the manager of E2EE modes and registers its command decoders.
+var _ boltz.EntityConstraint[*db.E2EEMode] = (*E2EEModeManager)(nil)
+
+// NewE2EEModeManager returns the manager of E2EE modes and registers its command decoders. Its
+// cache of mode names holds every stored mode before it returns.
 func NewE2EEModeManager(env Env) *E2EEModeManager {
 	manager := &E2EEModeManager{
 		baseEntityManager: newBaseEntityManager[*E2EEMode, *db.E2EEMode](env, env.GetStores().E2EEMode),
@@ -35,20 +44,103 @@ func NewE2EEModeManager(env Env) *E2EEModeManager {
 			db.FieldE2EEModeDescription: struct{}{},
 			boltz.FieldTags:             struct{}{},
 		},
+		names: map[string]struct{}{},
 	}
 	manager.impl = manager
 
 	RegisterManagerDecoder[*E2EEMode](env, manager)
+
+	manager.Store.AddEntityConstraint(manager)
+	manager.seedNames()
 
 	return manager
 }
 
 // E2EEModeManager creates, updates, and deletes E2EE modes through replicated commands. A mode's
 // name is set at create. An update changes its description and tags only. A built-in mode rejects
-// update and delete.
+// update and delete. A delete removes the mode's name from e2ee.allowedModes in the same command.
 type E2EEModeManager struct {
 	baseEntityManager[*E2EEMode, *db.E2EEMode]
 	allowedFieldsChecker fields.UpdatedFieldsMap
+	namesLock            sync.RWMutex
+	names                map[string]struct{}
+}
+
+// HasName reports whether a stored mode is named name. It reads a cache that committed creates
+// and deletes keep current.
+func (self *E2EEModeManager) HasName(name string) bool {
+	self.namesLock.RLock()
+	defer self.namesLock.RUnlock()
+	_, found := self.names[name]
+	return found
+}
+
+func (self *E2EEModeManager) seedNames() {
+	self.namesLock.Lock()
+	defer self.namesLock.Unlock()
+
+	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+		for cursor := self.Store.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
+			mode, err := self.Store.LoadById(tx, string(cursor.Current()))
+			if err != nil {
+				return err
+			}
+			self.names[mode.Name] = struct{}{}
+		}
+		return nil
+	})
+	if err != nil {
+		pfxlog.Logger().WithError(err).Error("could not load stored E2EE mode names")
+	}
+}
+
+func (self *E2EEModeManager) ProcessPreCommit(*boltz.EntityChangeState[*db.E2EEMode]) error {
+	return nil
+}
+
+// ProcessPostCommit stores a committed create or delete into the cache of mode names.
+func (self *E2EEModeManager) ProcessPostCommit(state *boltz.EntityChangeState[*db.E2EEMode]) {
+	self.namesLock.Lock()
+	defer self.namesLock.Unlock()
+
+	if state.ChangeType.IsCreate() {
+		self.names[state.FinalState.Name] = struct{}{}
+	} else if state.ChangeType.IsDelete() {
+		delete(self.names, state.InitialState.Name)
+	}
+}
+
+// Delete removes a mode and takes its name out of e2ee.allowedModes. It is refused for a built-in
+// mode and for the only entry in e2ee.allowedModes.
+func (self *E2EEModeManager) Delete(id string, ctx *change.Context) error {
+	ctx.Attributes[networkSettingChangedAtKey] = time.Now().UTC().Format(time.RFC3339Nano)
+	return self.baseEntityManager.Delete(id, ctx)
+}
+
+// DeleteIfExists does what Delete does and returns nil when no mode has the id.
+func (self *E2EEModeManager) DeleteIfExists(id string, ctx *change.Context) error {
+	ctx.Attributes[networkSettingChangedAtKey] = time.Now().UTC().Format(time.RFC3339Nano)
+	return self.baseEntityManager.DeleteIfExists(id, ctx)
+}
+
+// ApplyDelete removes the mode and its name from the stored e2ee.allowedModes in one transaction.
+func (self *E2EEModeManager) ApplyDelete(cmd *command.DeleteEntityCommand, ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+		mode, found, err := self.Store.FindById(ctx.Tx(), cmd.Id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			if cmd.IfExists() {
+				return nil
+			}
+			return boltz.NewNotFoundError(self.Store.GetSingularEntityType(), "id", cmd.Id)
+		}
+		if err = self.Store.DeleteById(ctx, cmd.Id); err != nil {
+			return err
+		}
+		return self.env.GetManagers().NetworkSetting.removeE2EEAllowedMode(ctx, mode.Name)
+	})
 }
 
 func (self *E2EEModeManager) NewModelEntity() *E2EEMode {

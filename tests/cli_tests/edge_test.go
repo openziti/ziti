@@ -35,6 +35,7 @@ func (s *cliTestState) edgeTests(t *testing.T) {
 	test(t, "network settings rejections", s.networkSettingsRejections)
 	test(t, "e2ee modes list", s.e2eeModesList)
 	test(t, "e2ee modes create, update and delete", s.e2eeModesCreateUpdateDelete)
+	test(t, "e2ee modes delete of an allowed mode", s.e2eeModesDeleteAllowed)
 	test(t, "e2ee modes rejections", s.e2eeModesRejections)
 }
 
@@ -89,6 +90,41 @@ func (s *cliTestState) e2eeModesCreateUpdateDelete(t *testing.T) {
 	out, err = s.runCLI("list e2ee-modes " + filter + " -j")
 	require.NoError(t, err, out)
 	require.NotContains(t, out, name, "a deleted mode is not listed")
+}
+
+// e2eeModesDeleteAllowed allows a custom E2EE mode, then deletes it. A delete of the only allowed
+// mode is refused. A delete of one of several removes its name from e2ee.allowedModes.
+func (s *cliTestState) e2eeModesDeleteAllowed(t *testing.T) {
+	name := "cli-mode-" + uuid.NewString()[:8]
+
+	out, err := s.runCLI("create e2ee-mode " + name)
+	require.NoError(t, err, out)
+	out, err = s.runCLI("update ns e2ee.allowedModes " + name)
+	require.NoError(t, err, out)
+
+	out, err = s.runCLI("delete e2ee-mode " + name)
+	require.Error(t, err, "a delete of the only allowed mode is refused: %s", out)
+
+	out, err = s.runCLI("edge show ns e2ee.allowedModes")
+	require.NoError(t, err, out)
+	require.JSONEq(t, `["`+name+`"]`, out, "a refused delete leaves the allowed modes as they were")
+
+	out, err = s.runCLI("update ns e2ee.allowedModes libsodium," + name + ",tls13")
+	require.NoError(t, err, out)
+
+	out, err = s.runCLI("delete e2ee-mode " + name)
+	require.NoError(t, err, out)
+	require.Contains(t, out, "OK")
+
+	out, err = s.runCLI("edge show ns e2ee.allowedModes")
+	require.NoError(t, err, out)
+	require.JSONEq(t, `["libsodium","tls13"]`, out, "the other names keep their order")
+
+	out, err = s.runCLI("update ns e2ee.allowedModes " + name + ",tls13")
+	require.Error(t, err, "the name of a deleted mode is refused: %s", out)
+
+	out, err = s.runCLI("delete ns e2ee.allowedModes")
+	require.NoError(t, err, out)
 }
 
 // e2eeModesRejections runs the E2EE mode commands the CLI or the controller refuses.

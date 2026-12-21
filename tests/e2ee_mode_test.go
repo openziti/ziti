@@ -21,11 +21,14 @@ package tests
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/openziti/edge-api/rest_management_api_client/e2ee_mode"
+	"github.com/openziti/edge-api/rest_management_api_client/network_setting"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/util"
+	"github.com/openziti/ziti/v2/common/netsettings"
 )
 
 func Test_E2EEModes(t *testing.T) {
@@ -278,6 +281,205 @@ func Test_E2EEModes(t *testing.T) {
 			ctx.Req.ErrorAs(err, &unauthorized)
 			_, err = mgmtClient.GetE2EEMode(created.Payload.Data.ID)
 			ctx.Req.NoError(err, "a refused delete leaves the mode in place")
+		})
+	})
+}
+
+func Test_E2EEModes_AllowedModes(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Teardown()
+	ctx.StartServer()
+
+	mgmtClient := ctx.NewEdgeManagementApi(nil)
+	_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
+	ctx.Req.NoError(err)
+
+	t.Run("a custom mode can be allowed", func(t *testing.T) {
+		ctx.NextTest(t)
+		name := "mode-" + uuid.NewString()[:8]
+		id, err := mgmtClient.CreateE2EEMode(name)
+		ctx.Req.NoError(err)
+
+		err = mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{name, "tls13"})
+
+		ctx.Req.NoError(err)
+		detail, err := mgmtClient.GetNetworkSetting(allowedModesPath)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal([]any{name, "tls13"}, detail.Value)
+		ctx.Req.True(detail.Valid)
+
+		t.Run("deleting it removes its name from the allowed modes", func(t *testing.T) {
+			ctx.NextTest(t)
+
+			_, err := mgmtClient.API.E2eeMode.DeleteE2eeMode(&e2ee_mode.DeleteE2eeModeParams{ID: id}, nil)
+
+			ctx.Req.NoError(err)
+			detail, err := mgmtClient.GetNetworkSetting(allowedModesPath)
+			ctx.Req.NoError(err)
+			ctx.Req.Equal([]any{"tls13"}, detail.Value, "the other names keep their order")
+			ctx.Req.Equal(rest_model.NetworkSettingSourceEnumStored, *detail.Source)
+			ctx.Req.True(detail.Valid)
+			clientApi := ctx.NewEdgeClientApi(nil)
+			version, err := clientApi.GetVersion()
+			ctx.Req.NoError(err)
+			ctx.Req.Equal([]any{"tls13"}, version.NetworkSettings[allowedModesPath], "the version endpoint publishes the list without the deleted mode")
+
+			t.Run("its name can no longer be allowed", func(t *testing.T) {
+				ctx.NextTest(t)
+
+				_, err := mgmtClient.API.NetworkSetting.UpdateNetworkSetting(&network_setting.UpdateNetworkSettingParams{
+					Path:           allowedModesPath,
+					NetworkSetting: &rest_model.NetworkSettingUpdate{Value: []string{name, "tls13"}},
+				}, nil)
+
+				var badRequest *network_setting.UpdateNetworkSettingBadRequest
+				ctx.Req.ErrorAs(err, &badRequest)
+			})
+		})
+	})
+
+	t.Run("deleting the only allowed mode is a conflict", func(t *testing.T) {
+		ctx.NextTest(t)
+		name := "mode-" + uuid.NewString()[:8]
+		id, err := mgmtClient.CreateE2EEMode(name)
+		ctx.Req.NoError(err)
+		ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{name}))
+
+		_, err = mgmtClient.API.E2eeMode.DeleteE2eeMode(&e2ee_mode.DeleteE2eeModeParams{ID: id}, nil)
+
+		var conflict *e2ee_mode.DeleteE2eeModeConflict
+		ctx.Req.ErrorAs(err, &conflict)
+		_, err = mgmtClient.GetE2EEMode(id)
+		ctx.Req.NoError(err, "a refused delete leaves the only allowed mode in place")
+		detail, err := mgmtClient.GetNetworkSetting(allowedModesPath)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal([]any{name}, detail.Value, "a refused delete leaves the allowed modes as they were")
+
+		t.Run("it can be deleted once another mode is allowed", func(t *testing.T) {
+			ctx.NextTest(t)
+			ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{"libsodium", name}))
+
+			_, err := mgmtClient.API.E2eeMode.DeleteE2eeMode(&e2ee_mode.DeleteE2eeModeParams{ID: id}, nil)
+
+			ctx.Req.NoError(err)
+			detail, err := mgmtClient.GetNetworkSetting(allowedModesPath)
+			ctx.Req.NoError(err)
+			ctx.Req.Equal([]any{"libsodium"}, detail.Value)
+		})
+	})
+
+	t.Run("a patch that allows a name no mode has stores none of its values", func(t *testing.T) {
+		ctx.NextTest(t)
+		ctx.Req.NoError(mgmtClient.DeleteNetworkSetting(allowLegacyPath))
+
+		_, err := mgmtClient.API.NetworkSetting.PatchNetworkSettings(&network_setting.PatchNetworkSettingsParams{
+			NetworkSettings: rest_model.NetworkSettingValues{
+				allowLegacyPath:  false,
+				allowedModesPath: []string{"mode-" + uuid.NewString()[:8]},
+			},
+		}, nil)
+
+		var badRequest *network_setting.PatchNetworkSettingsBadRequest
+		ctx.Req.ErrorAs(err, &badRequest)
+		allowLegacy, err := mgmtClient.GetNetworkSetting(allowLegacyPath)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal(rest_model.NetworkSettingSourceEnumDefault, *allowLegacy.Source)
+	})
+}
+
+// Test_E2EEModes_Ha runs a three-controller cluster. A mode created through one controller can be
+// allowed through another, and a delete through a third removes its name from the allowed modes
+// on every controller.
+func Test_E2EEModes_Ha(t *testing.T) {
+	ctx := NewTestContextWithConfigSet(t, Ha3)
+	defer ctx.Teardown()
+	ctx.StartHaCluster(Ha3DataDir)
+
+	primaryClient := ctx.NewEdgeManagementApi(nil)
+	_, err := primaryClient.Authenticate(ctx.NewAdminCredentials(), nil)
+	ctx.Req.NoError(err)
+
+	peerHosts := ctx.PeerControllerApiHosts()
+	ctx.Req.Len(peerHosts, 2, "the Ha3 config set should start two peer controllers")
+
+	var peerClients []*ManagementHelperClient
+	for _, peerHost := range peerHosts {
+		peerClient := ctx.NewEdgeManagementApiForHost(peerHost, nil)
+		_, err = peerClient.Authenticate(ctx.NewAdminCredentials(), nil)
+		ctx.Req.NoError(err, "the admin should authenticate at peer controller %s", peerHost)
+		peerClients = append(peerClients, peerClient)
+	}
+
+	t.Run("every controller holds the built-in modes", func(t *testing.T) {
+		ctx.NextTest(t)
+
+		for i, peerClient := range peerClients {
+			detail, err := peerClient.GetE2EEMode("tls13")
+
+			ctx.Req.NoError(err, "peer controller %d should hold tls13", i)
+			ctx.Req.True(*detail.BuiltIn)
+		}
+	})
+
+	t.Run("a mode created through the primary controller reaches every peer controller", func(t *testing.T) {
+		ctx.NextTest(t)
+		name := "mode-" + uuid.NewString()[:8]
+
+		id, err := primaryClient.CreateE2EEMode(name)
+
+		ctx.Req.NoError(err)
+		for i, peerClient := range peerClients {
+			detail, err := peerClient.WaitForE2EEMode(id, 10*time.Second)
+			ctx.Req.NoError(err, "peer controller %d should hold the mode", i)
+			ctx.Req.Equal(name, *detail.Name)
+			ctx.Req.False(*detail.BuiltIn)
+		}
+
+		t.Run("a peer controller allows it", func(t *testing.T) {
+			ctx.NextTest(t)
+
+			err := peerClients[0].UpdateNetworkSetting(allowedModesPath, []string{name, "tls13"})
+
+			ctx.Req.NoError(err, "a peer controller should know the name of a mode created through the primary controller")
+			_, err = primaryClient.WaitForNetworkSetting(allowedModesPath, []any{name, "tls13"}, rest_model.NetworkSettingSourceEnumStored, 10*time.Second)
+			ctx.Req.NoError(err)
+			_, err = peerClients[1].WaitForNetworkSetting(allowedModesPath, []any{name, "tls13"}, rest_model.NetworkSettingSourceEnumStored, 10*time.Second)
+			ctx.Req.NoError(err)
+
+			t.Run("a delete through the other peer controller removes its name on every controller", func(t *testing.T) {
+				ctx.NextTest(t)
+				expected := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{"tls13"}}
+
+				_, err := peerClients[1].API.E2eeMode.DeleteE2eeMode(&e2ee_mode.DeleteE2eeModeParams{ID: id}, nil)
+
+				ctx.Req.NoError(err)
+				primaryDetail, err := primaryClient.WaitForNetworkSetting(allowedModesPath, []any{"tls13"}, rest_model.NetworkSettingSourceEnumStored, 10*time.Second)
+				ctx.Req.NoError(err, "the primary controller should report the list without the deleted mode")
+				ctx.Req.NoError(waitForNetworkSettingInEffect(ctx.EdgeController.AppEnv, allowedModesPath, expected, netsettings.SourceStored, 10*time.Second))
+				for i, peerClient := range peerClients {
+					peerDetail, err := peerClient.WaitForNetworkSetting(allowedModesPath, []any{"tls13"}, rest_model.NetworkSettingSourceEnumStored, 10*time.Second)
+					ctx.Req.NoError(err, "peer controller %d should report the list without the deleted mode", i)
+					ctx.Req.True(time.Time(*primaryDetail.UpdatedAt).Equal(time.Time(*peerDetail.UpdatedAt)),
+						"peer controller %d should hold the change time the dispatching controller stamped", i)
+				}
+				for _, peerAppEnv := range ctx.PeerControllerAppEnvs() {
+					ctx.Req.NoError(waitForNetworkSettingInEffect(peerAppEnv, allowedModesPath, expected, netsettings.SourceStored, 10*time.Second))
+				}
+
+				t.Run("no controller allows its name again", func(t *testing.T) {
+					ctx.NextTest(t)
+
+					for i, client := range append([]*ManagementHelperClient{primaryClient}, peerClients...) {
+						_, err := client.API.NetworkSetting.UpdateNetworkSetting(&network_setting.UpdateNetworkSettingParams{
+							Path:           allowedModesPath,
+							NetworkSetting: &rest_model.NetworkSettingUpdate{Value: []string{name, "tls13"}},
+						}, nil)
+
+						var badRequest *network_setting.UpdateNetworkSettingBadRequest
+						ctx.Req.ErrorAs(err, &badRequest, "controller %d should refuse the name of a deleted mode", i)
+					}
+				})
+			})
 		})
 	})
 }

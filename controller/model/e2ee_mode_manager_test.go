@@ -155,6 +155,125 @@ func Test_E2EEModeManager_CustomMode(t *testing.T) {
 	})
 }
 
+func Test_E2EEModeManager_AllowedModes(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+	path := netsettings.E2EEAllowedModes.Path()
+
+	t.Run("a custom mode can be allowed", func(t *testing.T) {
+		ctx.NextTest(t)
+		mode := newTestE2EEMode()
+		ctx.NoError(ctx.managers.E2EEMode.Create(mode, change.New()))
+		value := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{mode.Name, "tls13"}}
+
+		err := ctx.managers.NetworkSetting.Set(path, value, nil, change.New())
+
+		ctx.NoError(err)
+		ctx.Equal([]netsettings.E2EEMode{netsettings.E2EEMode(mode.Name), netsettings.E2EEModeTLS13}, netsettings.E2EEAllowedModes.Load(ctx.GetNetworkSettings()))
+
+		t.Run("deleting it removes its name from the allowed modes", func(t *testing.T) {
+			ctx.NextTest(t)
+
+			err := ctx.managers.E2EEMode.Delete(mode.Id, change.New())
+
+			ctx.NoError(err)
+			stored, err := ctx.managers.NetworkSetting.Read(path)
+			ctx.NoError(err)
+			ctx.Equal([]string{"tls13"}, stored.Value.StringList, "the stored list keeps the other names in order")
+			ctx.Equal([]netsettings.E2EEMode{netsettings.E2EEModeTLS13}, netsettings.E2EEAllowedModes.Load(ctx.GetNetworkSettings()), "the value in effect follows the stored list")
+
+			t.Run("its name can no longer be allowed", func(t *testing.T) {
+				ctx.NextTest(t)
+
+				err := ctx.managers.NetworkSetting.Set(path, value, nil, change.New())
+
+				ctx.Error(err)
+			})
+		})
+	})
+
+	t.Run("a name no mode has is refused", func(t *testing.T) {
+		ctx.NextTest(t)
+		before := netsettings.E2EEAllowedModes.Load(ctx.GetNetworkSettings())
+		value := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{"tls13", "custom-" + uuid.NewString()}}
+
+		err := ctx.managers.NetworkSetting.Set(path, value, nil, change.New())
+
+		ctx.Error(err)
+		ctx.Equal(before, netsettings.E2EEAllowedModes.Load(ctx.GetNetworkSettings()), "a refused value stores nothing")
+	})
+
+	t.Run("a batch holding a name no mode has is refused", func(t *testing.T) {
+		ctx.NextTest(t)
+		before := netsettings.E2EEAllowedModes.Load(ctx.GetNetworkSettings())
+		values := map[string]netsettings.Value{
+			path: {Type: netsettings.TypeStringList, StringList: []string{"custom-" + uuid.NewString()}},
+		}
+
+		err := ctx.managers.NetworkSetting.SetBatch(values, change.New())
+
+		ctx.Error(err)
+		ctx.Equal(before, netsettings.E2EEAllowedModes.Load(ctx.GetNetworkSettings()), "a refused batch stores nothing")
+	})
+
+	t.Run("the reserved name legacy is refused", func(t *testing.T) {
+		ctx.NextTest(t)
+		value := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{"tls13", "legacy"}}
+
+		err := ctx.managers.NetworkSetting.Set(path, value, nil, change.New())
+
+		ctx.Error(err)
+	})
+
+	t.Run("deleting the only allowed mode is refused", func(t *testing.T) {
+		ctx.NextTest(t)
+		mode := newTestE2EEMode()
+		ctx.NoError(ctx.managers.E2EEMode.Create(mode, change.New()))
+		value := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{mode.Name}}
+		ctx.NoError(ctx.managers.NetworkSetting.Set(path, value, nil, change.New()))
+
+		err := ctx.managers.E2EEMode.Delete(mode.Id, change.New())
+
+		ctx.Error(err)
+		_, readErr := ctx.managers.E2EEMode.Read(mode.Id)
+		ctx.NoError(readErr, "a refused delete leaves the mode in place")
+		stored, readErr := ctx.managers.NetworkSetting.Read(path)
+		ctx.NoError(readErr)
+		ctx.Equal([]string{mode.Name}, stored.Value.StringList, "a refused delete leaves the allowed modes as they were")
+	})
+
+	t.Run("deleting a mode that is not allowed leaves the allowed modes as they were", func(t *testing.T) {
+		ctx.NextTest(t)
+		mode := newTestE2EEMode()
+		ctx.NoError(ctx.managers.E2EEMode.Create(mode, change.New()))
+		value := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{"libsodium", "tls13"}}
+		ctx.NoError(ctx.managers.NetworkSetting.Set(path, value, nil, change.New()))
+		before, err := ctx.managers.NetworkSetting.Read(path)
+		ctx.NoError(err)
+
+		err = ctx.managers.E2EEMode.Delete(mode.Id, change.New())
+
+		ctx.NoError(err)
+		after, err := ctx.managers.NetworkSetting.Read(path)
+		ctx.NoError(err)
+		ctx.Equal([]string{"libsodium", "tls13"}, after.Value.StringList)
+		ctx.True(before.UpdatedAt.Equal(after.UpdatedAt), "a delete that changes nothing leaves the stored change time")
+	})
+
+	t.Run("deleting a mode while the allowed modes are at their default leaves nothing stored", func(t *testing.T) {
+		ctx.NextTest(t)
+		mode := newTestE2EEMode()
+		ctx.NoError(ctx.managers.E2EEMode.Create(mode, change.New()))
+		ctx.NoError(ctx.managers.NetworkSetting.Delete(path, change.New()))
+
+		err := ctx.managers.E2EEMode.Delete(mode.Id, change.New())
+
+		ctx.NoError(err)
+		_, err = ctx.managers.NetworkSetting.Read(path)
+		ctx.Error(err, "the default holds no custom mode, so the delete stores no value")
+	})
+}
+
 func Test_E2EEModeManager_CreateRejectsInvalidName(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()

@@ -56,13 +56,9 @@ func ValidateE2EEModeName(name string) error {
 	return nil
 }
 
-var e2eeModeNames = map[E2EEMode]struct{}{
-	E2EEModeTLS13:     {},
-	E2EEModeLibsodium: {},
-}
-
 // E2EEAllowedModes holds the end-to-end encryption modes the network allows, in order of
-// precedence.
+// precedence. Its Validate checks the form of each name. The controller checks that each name
+// belongs to a mode it holds.
 var E2EEAllowedModes = Register(Setting[[]E2EEMode]{
 	Path:                     "e2ee.allowedModes",
 	Type:                     TypeEnumList,
@@ -88,8 +84,8 @@ func validateE2EEAllowedModes(modes []E2EEMode) error {
 		return errors.New("at least one mode is required")
 	}
 	for _, mode := range modes {
-		if _, found := e2eeModeNames[mode]; !found {
-			return fmt.Errorf("'%s' is not an end-to-end encryption mode", mode)
+		if err := ValidateE2EEModeName(string(mode)); err != nil {
+			return err
 		}
 	}
 	return nil

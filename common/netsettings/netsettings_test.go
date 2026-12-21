@@ -268,8 +268,24 @@ func Test_Validate_E2EEAllowedModes(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	t.Run("rejects a name that is not a mode", func(t *testing.T) {
+	t.Run("accepts a name that is not built in", func(t *testing.T) {
 		value := Value{Type: TypeStringList, StringList: []string{"tls13", "rot13"}}
+
+		err := NewValues().Validate(map[string]Value{E2EEAllowedModes.Path(): value})
+
+		require.NoError(t, err, "the controller decides whether a well-formed name belongs to a mode")
+	})
+
+	t.Run("rejects the reserved name legacy", func(t *testing.T) {
+		value := Value{Type: TypeStringList, StringList: []string{"tls13", "legacy"}}
+
+		err := NewValues().Validate(map[string]Value{E2EEAllowedModes.Path(): value})
+
+		require.Error(t, err)
+	})
+
+	t.Run("rejects a name that is not well formed", func(t *testing.T) {
+		value := Value{Type: TypeStringList, StringList: []string{"tls13", "Not_A_Mode"}}
 
 		err := NewValues().Validate(map[string]Value{E2EEAllowedModes.Path(): value})
 
