@@ -624,6 +624,52 @@ func (DataState_Action) EnumDescriptor() ([]byte, []int) {
 	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 0}
 }
 
+type DataState_NetworkSettingSource int32
+
+const (
+	DataState_NetworkSettingStored  DataState_NetworkSettingSource = 0
+	DataState_NetworkSettingDefault DataState_NetworkSettingSource = 1
+)
+
+// Enum value maps for DataState_NetworkSettingSource.
+var (
+	DataState_NetworkSettingSource_name = map[int32]string{
+		0: "NetworkSettingStored",
+		1: "NetworkSettingDefault",
+	}
+	DataState_NetworkSettingSource_value = map[string]int32{
+		"NetworkSettingStored":  0,
+		"NetworkSettingDefault": 1,
+	}
+)
+
+func (x DataState_NetworkSettingSource) Enum() *DataState_NetworkSettingSource {
+	p := new(DataState_NetworkSettingSource)
+	*p = x
+	return p
+}
+
+func (x DataState_NetworkSettingSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DataState_NetworkSettingSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_edge_ctrl_proto_enumTypes[9].Descriptor()
+}
+
+func (DataState_NetworkSettingSource) Type() protoreflect.EnumType {
+	return &file_edge_ctrl_proto_enumTypes[9]
+}
+
+func (x DataState_NetworkSettingSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DataState_NetworkSettingSource.Descriptor instead.
+func (DataState_NetworkSettingSource) EnumDescriptor() ([]byte, []int) {
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 1}
+}
+
 type DataState_PublicKey_Usage int32
 
 const (
@@ -661,11 +707,11 @@ func (x DataState_PublicKey_Usage) String() string {
 }
 
 func (DataState_PublicKey_Usage) Descriptor() protoreflect.EnumDescriptor {
-	return file_edge_ctrl_proto_enumTypes[9].Descriptor()
+	return file_edge_ctrl_proto_enumTypes[10].Descriptor()
 }
 
 func (DataState_PublicKey_Usage) Type() protoreflect.EnumType {
-	return &file_edge_ctrl_proto_enumTypes[9]
+	return &file_edge_ctrl_proto_enumTypes[10]
 }
 
 func (x DataState_PublicKey_Usage) Number() protoreflect.EnumNumber {
@@ -674,7 +720,7 @@ func (x DataState_PublicKey_Usage) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DataState_PublicKey_Usage.Descriptor instead.
 func (DataState_PublicKey_Usage) EnumDescriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 12, 0}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 14, 0}
 }
 
 type DataState_PublicKey_Format int32
@@ -707,11 +753,11 @@ func (x DataState_PublicKey_Format) String() string {
 }
 
 func (DataState_PublicKey_Format) Descriptor() protoreflect.EnumDescriptor {
-	return file_edge_ctrl_proto_enumTypes[10].Descriptor()
+	return file_edge_ctrl_proto_enumTypes[11].Descriptor()
 }
 
 func (DataState_PublicKey_Format) Type() protoreflect.EnumType {
-	return &file_edge_ctrl_proto_enumTypes[10]
+	return &file_edge_ctrl_proto_enumTypes[11]
 }
 
 func (x DataState_PublicKey_Format) Number() protoreflect.EnumNumber {
@@ -720,7 +766,7 @@ func (x DataState_PublicKey_Format) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DataState_PublicKey_Format.Descriptor instead.
 func (DataState_PublicKey_Format) EnumDescriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 12, 1}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 14, 1}
 }
 
 type ServerHello struct {
@@ -4413,6 +4459,252 @@ func (x *DataState_Revocation) GetIssuedBefore() *timestamppb.Timestamp {
 	return nil
 }
 
+type DataState_NetworkSettingValue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*DataState_NetworkSettingValue_StringValue
+	//	*DataState_NetworkSettingValue_IntValue
+	//	*DataState_NetworkSettingValue_BoolValue
+	//	*DataState_NetworkSettingValue_DurationValue
+	//	*DataState_NetworkSettingValue_StringListValue
+	//	*DataState_NetworkSettingValue_IntListValue
+	//	*DataState_NetworkSettingValue_BoolListValue
+	//	*DataState_NetworkSettingValue_DurationListValue
+	Value         isDataState_NetworkSettingValue_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataState_NetworkSettingValue) Reset() {
+	*x = DataState_NetworkSettingValue{}
+	mi := &file_edge_ctrl_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataState_NetworkSettingValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataState_NetworkSettingValue) ProtoMessage() {}
+
+func (x *DataState_NetworkSettingValue) ProtoReflect() protoreflect.Message {
+	mi := &file_edge_ctrl_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataState_NetworkSettingValue.ProtoReflect.Descriptor instead.
+func (*DataState_NetworkSettingValue) Descriptor() ([]byte, []int) {
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 9}
+}
+
+func (x *DataState_NetworkSettingValue) GetValue() isDataState_NetworkSettingValue_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *DataState_NetworkSettingValue) GetStringValue() string {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_StringValue); ok {
+			return x.StringValue
+		}
+	}
+	return ""
+}
+
+func (x *DataState_NetworkSettingValue) GetIntValue() int64 {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_IntValue); ok {
+			return x.IntValue
+		}
+	}
+	return 0
+}
+
+func (x *DataState_NetworkSettingValue) GetBoolValue() bool {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_BoolValue); ok {
+			return x.BoolValue
+		}
+	}
+	return false
+}
+
+func (x *DataState_NetworkSettingValue) GetDurationValue() int64 {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_DurationValue); ok {
+			return x.DurationValue
+		}
+	}
+	return 0
+}
+
+func (x *DataState_NetworkSettingValue) GetStringListValue() *DataState_NetworkSettingValue_StringList {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_StringListValue); ok {
+			return x.StringListValue
+		}
+	}
+	return nil
+}
+
+func (x *DataState_NetworkSettingValue) GetIntListValue() *DataState_NetworkSettingValue_IntList {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_IntListValue); ok {
+			return x.IntListValue
+		}
+	}
+	return nil
+}
+
+func (x *DataState_NetworkSettingValue) GetBoolListValue() *DataState_NetworkSettingValue_BoolList {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_BoolListValue); ok {
+			return x.BoolListValue
+		}
+	}
+	return nil
+}
+
+func (x *DataState_NetworkSettingValue) GetDurationListValue() *DataState_NetworkSettingValue_DurationList {
+	if x != nil {
+		if x, ok := x.Value.(*DataState_NetworkSettingValue_DurationListValue); ok {
+			return x.DurationListValue
+		}
+	}
+	return nil
+}
+
+type isDataState_NetworkSettingValue_Value interface {
+	isDataState_NetworkSettingValue_Value()
+}
+
+type DataState_NetworkSettingValue_StringValue struct {
+	StringValue string `protobuf:"bytes,1,opt,name=stringValue,proto3,oneof"`
+}
+
+type DataState_NetworkSettingValue_IntValue struct {
+	IntValue int64 `protobuf:"varint,2,opt,name=intValue,proto3,oneof"`
+}
+
+type DataState_NetworkSettingValue_BoolValue struct {
+	BoolValue bool `protobuf:"varint,3,opt,name=boolValue,proto3,oneof"`
+}
+
+type DataState_NetworkSettingValue_DurationValue struct {
+	DurationValue int64 `protobuf:"varint,4,opt,name=durationValue,proto3,oneof"`
+}
+
+type DataState_NetworkSettingValue_StringListValue struct {
+	StringListValue *DataState_NetworkSettingValue_StringList `protobuf:"bytes,5,opt,name=stringListValue,proto3,oneof"`
+}
+
+type DataState_NetworkSettingValue_IntListValue struct {
+	IntListValue *DataState_NetworkSettingValue_IntList `protobuf:"bytes,6,opt,name=intListValue,proto3,oneof"`
+}
+
+type DataState_NetworkSettingValue_BoolListValue struct {
+	BoolListValue *DataState_NetworkSettingValue_BoolList `protobuf:"bytes,7,opt,name=boolListValue,proto3,oneof"`
+}
+
+type DataState_NetworkSettingValue_DurationListValue struct {
+	DurationListValue *DataState_NetworkSettingValue_DurationList `protobuf:"bytes,8,opt,name=durationListValue,proto3,oneof"`
+}
+
+func (*DataState_NetworkSettingValue_StringValue) isDataState_NetworkSettingValue_Value() {}
+
+func (*DataState_NetworkSettingValue_IntValue) isDataState_NetworkSettingValue_Value() {}
+
+func (*DataState_NetworkSettingValue_BoolValue) isDataState_NetworkSettingValue_Value() {}
+
+func (*DataState_NetworkSettingValue_DurationValue) isDataState_NetworkSettingValue_Value() {}
+
+func (*DataState_NetworkSettingValue_StringListValue) isDataState_NetworkSettingValue_Value() {}
+
+func (*DataState_NetworkSettingValue_IntListValue) isDataState_NetworkSettingValue_Value() {}
+
+func (*DataState_NetworkSettingValue_BoolListValue) isDataState_NetworkSettingValue_Value() {}
+
+func (*DataState_NetworkSettingValue_DurationListValue) isDataState_NetworkSettingValue_Value() {}
+
+type DataState_NetworkSetting struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	Path          string                         `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Value         *DataState_NetworkSettingValue `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	Source        DataState_NetworkSettingSource `protobuf:"varint,3,opt,name=source,proto3,enum=ziti.edge_ctrl.pb.DataState_NetworkSettingSource" json:"source,omitempty"`
+	ChangedAt     *timestamppb.Timestamp         `protobuf:"bytes,4,opt,name=changedAt,proto3" json:"changedAt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataState_NetworkSetting) Reset() {
+	*x = DataState_NetworkSetting{}
+	mi := &file_edge_ctrl_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataState_NetworkSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataState_NetworkSetting) ProtoMessage() {}
+
+func (x *DataState_NetworkSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_edge_ctrl_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataState_NetworkSetting.ProtoReflect.Descriptor instead.
+func (*DataState_NetworkSetting) Descriptor() ([]byte, []int) {
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 10}
+}
+
+func (x *DataState_NetworkSetting) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *DataState_NetworkSetting) GetValue() *DataState_NetworkSettingValue {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *DataState_NetworkSetting) GetSource() DataState_NetworkSettingSource {
+	if x != nil {
+		return x.Source
+	}
+	return DataState_NetworkSettingStored
+}
+
+func (x *DataState_NetworkSetting) GetChangedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ChangedAt
+	}
+	return nil
+}
+
 type DataState_ServicePolicyChange struct {
 	state             protoimpl.MessageState         `protogen:"open.v1"`
 	PolicyId          string                         `protobuf:"bytes,1,opt,name=policyId,proto3" json:"policyId,omitempty"`
@@ -4425,7 +4717,7 @@ type DataState_ServicePolicyChange struct {
 
 func (x *DataState_ServicePolicyChange) Reset() {
 	*x = DataState_ServicePolicyChange{}
-	mi := &file_edge_ctrl_proto_msgTypes[59]
+	mi := &file_edge_ctrl_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4437,7 +4729,7 @@ func (x *DataState_ServicePolicyChange) String() string {
 func (*DataState_ServicePolicyChange) ProtoMessage() {}
 
 func (x *DataState_ServicePolicyChange) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[59]
+	mi := &file_edge_ctrl_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4450,7 +4742,7 @@ func (x *DataState_ServicePolicyChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_ServicePolicyChange.ProtoReflect.Descriptor instead.
 func (*DataState_ServicePolicyChange) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 9}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 11}
 }
 
 func (x *DataState_ServicePolicyChange) GetPolicyId() string {
@@ -4494,7 +4786,7 @@ type DataState_ChangeSet struct {
 
 func (x *DataState_ChangeSet) Reset() {
 	*x = DataState_ChangeSet{}
-	mi := &file_edge_ctrl_proto_msgTypes[60]
+	mi := &file_edge_ctrl_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4506,7 +4798,7 @@ func (x *DataState_ChangeSet) String() string {
 func (*DataState_ChangeSet) ProtoMessage() {}
 
 func (x *DataState_ChangeSet) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[60]
+	mi := &file_edge_ctrl_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4519,7 +4811,7 @@ func (x *DataState_ChangeSet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_ChangeSet.ProtoReflect.Descriptor instead.
 func (*DataState_ChangeSet) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 10}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 12}
 }
 
 func (x *DataState_ChangeSet) GetIndex() uint64 {
@@ -4574,6 +4866,7 @@ type DataState_Event struct {
 	//	*DataState_Event_ConfigType
 	//	*DataState_Event_Config
 	//	*DataState_Event_Router
+	//	*DataState_Event_NetworkSetting
 	Model         isDataState_Event_Model `protobuf_oneof:"Model"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4581,7 +4874,7 @@ type DataState_Event struct {
 
 func (x *DataState_Event) Reset() {
 	*x = DataState_Event{}
-	mi := &file_edge_ctrl_proto_msgTypes[61]
+	mi := &file_edge_ctrl_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4593,7 +4886,7 @@ func (x *DataState_Event) String() string {
 func (*DataState_Event) ProtoMessage() {}
 
 func (x *DataState_Event) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[61]
+	mi := &file_edge_ctrl_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4606,7 +4899,7 @@ func (x *DataState_Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_Event.ProtoReflect.Descriptor instead.
 func (*DataState_Event) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 11}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13}
 }
 
 func (x *DataState_Event) GetAction() DataState_Action {
@@ -4720,6 +5013,15 @@ func (x *DataState_Event) GetRouter() *DataState_Router {
 	return nil
 }
 
+func (x *DataState_Event) GetNetworkSetting() *DataState_NetworkSetting {
+	if x != nil {
+		if x, ok := x.Model.(*DataState_Event_NetworkSetting); ok {
+			return x.NetworkSetting
+		}
+	}
+	return nil
+}
+
 type isDataState_Event_Model interface {
 	isDataState_Event_Model()
 }
@@ -4764,6 +5066,10 @@ type DataState_Event_Router struct {
 	Router *DataState_Router `protobuf:"bytes,19,opt,name=router,proto3,oneof"`
 }
 
+type DataState_Event_NetworkSetting struct {
+	NetworkSetting *DataState_NetworkSetting `protobuf:"bytes,20,opt,name=networkSetting,proto3,oneof"`
+}
+
 func (*DataState_Event_Identity) isDataState_Event_Model() {}
 
 func (*DataState_Event_Service) isDataState_Event_Model() {}
@@ -4784,6 +5090,8 @@ func (*DataState_Event_Config) isDataState_Event_Model() {}
 
 func (*DataState_Event_Router) isDataState_Event_Model() {}
 
+func (*DataState_Event_NetworkSetting) isDataState_Event_Model() {}
+
 type DataState_PublicKey struct {
 	state         protoimpl.MessageState      `protogen:"open.v1"`
 	Data          []byte                      `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`                                                              //public key
@@ -4797,7 +5105,7 @@ type DataState_PublicKey struct {
 
 func (x *DataState_PublicKey) Reset() {
 	*x = DataState_PublicKey{}
-	mi := &file_edge_ctrl_proto_msgTypes[62]
+	mi := &file_edge_ctrl_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4809,7 +5117,7 @@ func (x *DataState_PublicKey) String() string {
 func (*DataState_PublicKey) ProtoMessage() {}
 
 func (x *DataState_PublicKey) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[62]
+	mi := &file_edge_ctrl_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4822,7 +5130,7 @@ func (x *DataState_PublicKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PublicKey.ProtoReflect.Descriptor instead.
 func (*DataState_PublicKey) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 12}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 14}
 }
 
 func (x *DataState_PublicKey) GetData() []byte {
@@ -4880,7 +5188,7 @@ type DataState_PostureCheck struct {
 
 func (x *DataState_PostureCheck) Reset() {
 	*x = DataState_PostureCheck{}
-	mi := &file_edge_ctrl_proto_msgTypes[63]
+	mi := &file_edge_ctrl_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4892,7 +5200,7 @@ func (x *DataState_PostureCheck) String() string {
 func (*DataState_PostureCheck) ProtoMessage() {}
 
 func (x *DataState_PostureCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[63]
+	mi := &file_edge_ctrl_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4905,7 +5213,7 @@ func (x *DataState_PostureCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PostureCheck.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15}
 }
 
 func (x *DataState_PostureCheck) GetId() string {
@@ -5030,6 +5338,182 @@ func (*DataState_PostureCheck_ProcessMulti_) isDataState_PostureCheck_Subtype() 
 
 func (*DataState_PostureCheck_Domains_) isDataState_PostureCheck_Subtype() {}
 
+type DataState_NetworkSettingValue_StringList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Values        []string               `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataState_NetworkSettingValue_StringList) Reset() {
+	*x = DataState_NetworkSettingValue_StringList{}
+	mi := &file_edge_ctrl_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataState_NetworkSettingValue_StringList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataState_NetworkSettingValue_StringList) ProtoMessage() {}
+
+func (x *DataState_NetworkSettingValue_StringList) ProtoReflect() protoreflect.Message {
+	mi := &file_edge_ctrl_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataState_NetworkSettingValue_StringList.ProtoReflect.Descriptor instead.
+func (*DataState_NetworkSettingValue_StringList) Descriptor() ([]byte, []int) {
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 9, 0}
+}
+
+func (x *DataState_NetworkSettingValue_StringList) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type DataState_NetworkSettingValue_IntList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Values        []int64                `protobuf:"varint,1,rep,packed,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataState_NetworkSettingValue_IntList) Reset() {
+	*x = DataState_NetworkSettingValue_IntList{}
+	mi := &file_edge_ctrl_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataState_NetworkSettingValue_IntList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataState_NetworkSettingValue_IntList) ProtoMessage() {}
+
+func (x *DataState_NetworkSettingValue_IntList) ProtoReflect() protoreflect.Message {
+	mi := &file_edge_ctrl_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataState_NetworkSettingValue_IntList.ProtoReflect.Descriptor instead.
+func (*DataState_NetworkSettingValue_IntList) Descriptor() ([]byte, []int) {
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 9, 1}
+}
+
+func (x *DataState_NetworkSettingValue_IntList) GetValues() []int64 {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type DataState_NetworkSettingValue_BoolList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Values        []bool                 `protobuf:"varint,1,rep,packed,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataState_NetworkSettingValue_BoolList) Reset() {
+	*x = DataState_NetworkSettingValue_BoolList{}
+	mi := &file_edge_ctrl_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataState_NetworkSettingValue_BoolList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataState_NetworkSettingValue_BoolList) ProtoMessage() {}
+
+func (x *DataState_NetworkSettingValue_BoolList) ProtoReflect() protoreflect.Message {
+	mi := &file_edge_ctrl_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataState_NetworkSettingValue_BoolList.ProtoReflect.Descriptor instead.
+func (*DataState_NetworkSettingValue_BoolList) Descriptor() ([]byte, []int) {
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 9, 2}
+}
+
+func (x *DataState_NetworkSettingValue_BoolList) GetValues() []bool {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type DataState_NetworkSettingValue_DurationList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Values        []int64                `protobuf:"varint,1,rep,packed,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataState_NetworkSettingValue_DurationList) Reset() {
+	*x = DataState_NetworkSettingValue_DurationList{}
+	mi := &file_edge_ctrl_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataState_NetworkSettingValue_DurationList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataState_NetworkSettingValue_DurationList) ProtoMessage() {}
+
+func (x *DataState_NetworkSettingValue_DurationList) ProtoReflect() protoreflect.Message {
+	mi := &file_edge_ctrl_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataState_NetworkSettingValue_DurationList.ProtoReflect.Descriptor instead.
+func (*DataState_NetworkSettingValue_DurationList) Descriptor() ([]byte, []int) {
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 9, 3}
+}
+
+func (x *DataState_NetworkSettingValue_DurationList) GetValues() []int64 {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
 type DataState_PostureCheck_Mac struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MacAddresses  []string               `protobuf:"bytes,1,rep,name=macAddresses,proto3" json:"macAddresses,omitempty"`
@@ -5039,7 +5523,7 @@ type DataState_PostureCheck_Mac struct {
 
 func (x *DataState_PostureCheck_Mac) Reset() {
 	*x = DataState_PostureCheck_Mac{}
-	mi := &file_edge_ctrl_proto_msgTypes[68]
+	mi := &file_edge_ctrl_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5051,7 +5535,7 @@ func (x *DataState_PostureCheck_Mac) String() string {
 func (*DataState_PostureCheck_Mac) ProtoMessage() {}
 
 func (x *DataState_PostureCheck_Mac) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[68]
+	mi := &file_edge_ctrl_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5064,7 +5548,7 @@ func (x *DataState_PostureCheck_Mac) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PostureCheck_Mac.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck_Mac) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13, 0}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15, 0}
 }
 
 func (x *DataState_PostureCheck_Mac) GetMacAddresses() []string {
@@ -5086,7 +5570,7 @@ type DataState_PostureCheck_Mfa struct {
 
 func (x *DataState_PostureCheck_Mfa) Reset() {
 	*x = DataState_PostureCheck_Mfa{}
-	mi := &file_edge_ctrl_proto_msgTypes[69]
+	mi := &file_edge_ctrl_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5098,7 +5582,7 @@ func (x *DataState_PostureCheck_Mfa) String() string {
 func (*DataState_PostureCheck_Mfa) ProtoMessage() {}
 
 func (x *DataState_PostureCheck_Mfa) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[69]
+	mi := &file_edge_ctrl_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5111,7 +5595,7 @@ func (x *DataState_PostureCheck_Mfa) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PostureCheck_Mfa.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck_Mfa) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13, 1}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15, 1}
 }
 
 func (x *DataState_PostureCheck_Mfa) GetTimeoutSeconds() int64 {
@@ -5152,7 +5636,7 @@ type DataState_PostureCheck_Os struct {
 
 func (x *DataState_PostureCheck_Os) Reset() {
 	*x = DataState_PostureCheck_Os{}
-	mi := &file_edge_ctrl_proto_msgTypes[70]
+	mi := &file_edge_ctrl_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5164,7 +5648,7 @@ func (x *DataState_PostureCheck_Os) String() string {
 func (*DataState_PostureCheck_Os) ProtoMessage() {}
 
 func (x *DataState_PostureCheck_Os) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[70]
+	mi := &file_edge_ctrl_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5177,7 +5661,7 @@ func (x *DataState_PostureCheck_Os) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PostureCheck_Os.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck_Os) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13, 2}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15, 2}
 }
 
 func (x *DataState_PostureCheck_Os) GetOsType() string {
@@ -5203,7 +5687,7 @@ type DataState_PostureCheck_OsList struct {
 
 func (x *DataState_PostureCheck_OsList) Reset() {
 	*x = DataState_PostureCheck_OsList{}
-	mi := &file_edge_ctrl_proto_msgTypes[71]
+	mi := &file_edge_ctrl_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5215,7 +5699,7 @@ func (x *DataState_PostureCheck_OsList) String() string {
 func (*DataState_PostureCheck_OsList) ProtoMessage() {}
 
 func (x *DataState_PostureCheck_OsList) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[71]
+	mi := &file_edge_ctrl_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5228,7 +5712,7 @@ func (x *DataState_PostureCheck_OsList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PostureCheck_OsList.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck_OsList) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13, 3}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15, 3}
 }
 
 func (x *DataState_PostureCheck_OsList) GetOsList() []*DataState_PostureCheck_Os {
@@ -5250,7 +5734,7 @@ type DataState_PostureCheck_Process struct {
 
 func (x *DataState_PostureCheck_Process) Reset() {
 	*x = DataState_PostureCheck_Process{}
-	mi := &file_edge_ctrl_proto_msgTypes[72]
+	mi := &file_edge_ctrl_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5262,7 +5746,7 @@ func (x *DataState_PostureCheck_Process) String() string {
 func (*DataState_PostureCheck_Process) ProtoMessage() {}
 
 func (x *DataState_PostureCheck_Process) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[72]
+	mi := &file_edge_ctrl_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5275,7 +5759,7 @@ func (x *DataState_PostureCheck_Process) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PostureCheck_Process.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck_Process) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13, 4}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15, 4}
 }
 
 func (x *DataState_PostureCheck_Process) GetOsType() string {
@@ -5316,7 +5800,7 @@ type DataState_PostureCheck_ProcessMulti struct {
 
 func (x *DataState_PostureCheck_ProcessMulti) Reset() {
 	*x = DataState_PostureCheck_ProcessMulti{}
-	mi := &file_edge_ctrl_proto_msgTypes[73]
+	mi := &file_edge_ctrl_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5328,7 +5812,7 @@ func (x *DataState_PostureCheck_ProcessMulti) String() string {
 func (*DataState_PostureCheck_ProcessMulti) ProtoMessage() {}
 
 func (x *DataState_PostureCheck_ProcessMulti) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[73]
+	mi := &file_edge_ctrl_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5341,7 +5825,7 @@ func (x *DataState_PostureCheck_ProcessMulti) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use DataState_PostureCheck_ProcessMulti.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck_ProcessMulti) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13, 5}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15, 5}
 }
 
 func (x *DataState_PostureCheck_ProcessMulti) GetSemantic() string {
@@ -5367,7 +5851,7 @@ type DataState_PostureCheck_Domains struct {
 
 func (x *DataState_PostureCheck_Domains) Reset() {
 	*x = DataState_PostureCheck_Domains{}
-	mi := &file_edge_ctrl_proto_msgTypes[74]
+	mi := &file_edge_ctrl_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5379,7 +5863,7 @@ func (x *DataState_PostureCheck_Domains) String() string {
 func (*DataState_PostureCheck_Domains) ProtoMessage() {}
 
 func (x *DataState_PostureCheck_Domains) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[74]
+	mi := &file_edge_ctrl_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5392,7 +5876,7 @@ func (x *DataState_PostureCheck_Domains) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataState_PostureCheck_Domains.ProtoReflect.Descriptor instead.
 func (*DataState_PostureCheck_Domains) Descriptor() ([]byte, []int) {
-	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 13, 6}
+	return file_edge_ctrl_proto_rawDescGZIP(), []int{6, 15, 6}
 }
 
 func (x *DataState_PostureCheck_Domains) GetDomains() []string {
@@ -5413,7 +5897,7 @@ type ConnectEvents_ConnectDetails struct {
 
 func (x *ConnectEvents_ConnectDetails) Reset() {
 	*x = ConnectEvents_ConnectDetails{}
-	mi := &file_edge_ctrl_proto_msgTypes[89]
+	mi := &file_edge_ctrl_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5425,7 +5909,7 @@ func (x *ConnectEvents_ConnectDetails) String() string {
 func (*ConnectEvents_ConnectDetails) ProtoMessage() {}
 
 func (x *ConnectEvents_ConnectDetails) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[89]
+	mi := &file_edge_ctrl_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5473,7 +5957,7 @@ type ConnectEvents_IdentityConnectEvents struct {
 
 func (x *ConnectEvents_IdentityConnectEvents) Reset() {
 	*x = ConnectEvents_IdentityConnectEvents{}
-	mi := &file_edge_ctrl_proto_msgTypes[90]
+	mi := &file_edge_ctrl_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5485,7 +5969,7 @@ func (x *ConnectEvents_IdentityConnectEvents) String() string {
 func (*ConnectEvents_IdentityConnectEvents) ProtoMessage() {}
 
 func (x *ConnectEvents_IdentityConnectEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_edge_ctrl_proto_msgTypes[90]
+	mi := &file_edge_ctrl_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5566,7 +6050,7 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\x04data\x18\x01 \x03(\v2\".ziti.edge_ctrl.pb.Cache.DataEntryR\x04data\x1a7\n" +
 	"\tDataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x82'\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\xf5/\n" +
 	"\tDataState\x12:\n" +
 	"\x06events\x18\x01 \x03(\v2\".ziti.edge_ctrl.pb.DataState.EventR\x06events\x12\x1a\n" +
 	"\bendIndex\x18\x02 \x01(\x04R\bendIndex\x12\x1e\n" +
@@ -5633,7 +6117,31 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x128\n" +
 	"\tExpiresAt\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tExpiresAt\x12\x12\n" +
 	"\x04type\x18\x03 \x01(\tR\x04type\x12>\n" +
-	"\fissuedBefore\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\fissuedBefore\x1a\xd0\x01\n" +
+	"\fissuedBefore\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\fissuedBefore\x1a\xd8\x05\n" +
+	"\x13NetworkSettingValue\x12\"\n" +
+	"\vstringValue\x18\x01 \x01(\tH\x00R\vstringValue\x12\x1c\n" +
+	"\bintValue\x18\x02 \x01(\x03H\x00R\bintValue\x12\x1e\n" +
+	"\tboolValue\x18\x03 \x01(\bH\x00R\tboolValue\x12&\n" +
+	"\rdurationValue\x18\x04 \x01(\x03H\x00R\rdurationValue\x12g\n" +
+	"\x0fstringListValue\x18\x05 \x01(\v2;.ziti.edge_ctrl.pb.DataState.NetworkSettingValue.StringListH\x00R\x0fstringListValue\x12^\n" +
+	"\fintListValue\x18\x06 \x01(\v28.ziti.edge_ctrl.pb.DataState.NetworkSettingValue.IntListH\x00R\fintListValue\x12a\n" +
+	"\rboolListValue\x18\a \x01(\v29.ziti.edge_ctrl.pb.DataState.NetworkSettingValue.BoolListH\x00R\rboolListValue\x12m\n" +
+	"\x11durationListValue\x18\b \x01(\v2=.ziti.edge_ctrl.pb.DataState.NetworkSettingValue.DurationListH\x00R\x11durationListValue\x1a$\n" +
+	"\n" +
+	"StringList\x12\x16\n" +
+	"\x06values\x18\x01 \x03(\tR\x06values\x1a!\n" +
+	"\aIntList\x12\x16\n" +
+	"\x06values\x18\x01 \x03(\x03R\x06values\x1a\"\n" +
+	"\bBoolList\x12\x16\n" +
+	"\x06values\x18\x01 \x03(\bR\x06values\x1a&\n" +
+	"\fDurationList\x12\x16\n" +
+	"\x06values\x18\x01 \x03(\x03R\x06valuesB\a\n" +
+	"\x05value\x1a\xf1\x01\n" +
+	"\x0eNetworkSetting\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12F\n" +
+	"\x05value\x18\x02 \x01(\v20.ziti.edge_ctrl.pb.DataState.NetworkSettingValueR\x05value\x12I\n" +
+	"\x06source\x18\x03 \x01(\x0e21.ziti.edge_ctrl.pb.DataState.NetworkSettingSourceR\x06source\x128\n" +
+	"\tchangedAt\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x1a\xd0\x01\n" +
 	"\x13ServicePolicyChange\x12\x1a\n" +
 	"\bpolicyId\x18\x01 \x01(\tR\bpolicyId\x12*\n" +
 	"\x10relatedEntityIds\x18\x02 \x03(\tR\x10relatedEntityIds\x12_\n" +
@@ -5644,7 +6152,7 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\visSynthetic\x18\x02 \x01(\bR\visSynthetic\x12<\n" +
 	"\achanges\x18\x03 \x03(\v2\".ziti.edge_ctrl.pb.DataState.EventR\achanges\x12 \n" +
 	"\vtimestampId\x18\x04 \x01(\tR\vtimestampId\x12$\n" +
-	"\rpreviousIndex\x18\x05 \x01(\x04R\rpreviousIndex\x1a\xdd\x06\n" +
+	"\rpreviousIndex\x18\x05 \x01(\x04R\rpreviousIndex\x1a\xb4\a\n" +
 	"\x05Event\x12;\n" +
 	"\x06action\x18\x01 \x01(\x0e2#.ziti.edge_ctrl.pb.DataState.ActionR\x06action\x12 \n" +
 	"\visSynthetic\x18\x03 \x01(\bR\visSynthetic\x12C\n" +
@@ -5662,7 +6170,8 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"configType\x18\x11 \x01(\v2'.ziti.edge_ctrl.pb.DataState.ConfigTypeH\x00R\n" +
 	"configType\x12=\n" +
 	"\x06config\x18\x12 \x01(\v2#.ziti.edge_ctrl.pb.DataState.ConfigH\x00R\x06config\x12=\n" +
-	"\x06router\x18\x13 \x01(\v2#.ziti.edge_ctrl.pb.DataState.RouterH\x00R\x06routerB\a\n" +
+	"\x06router\x18\x13 \x01(\v2#.ziti.edge_ctrl.pb.DataState.RouterH\x00R\x06router\x12U\n" +
+	"\x0enetworkSetting\x18\x14 \x01(\v2+.ziti.edge_ctrl.pb.DataState.NetworkSettingH\x00R\x0enetworkSettingB\a\n" +
 	"\x05Model\x1a\x95\x03\n" +
 	"\tPublicKey\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x10\n" +
@@ -5720,7 +6229,10 @@ const file_edge_ctrl_proto_rawDesc = "" +
 	"\n" +
 	"\x06Update\x10\x01\x12\n" +
 	"\n" +
-	"\x06Delete\x10\x02\"~\n" +
+	"\x06Delete\x10\x02\"K\n" +
+	"\x14NetworkSettingSource\x12\x18\n" +
+	"\x14NetworkSettingStored\x10\x00\x12\x19\n" +
+	"\x15NetworkSettingDefault\x10\x01\"~\n" +
 	"\n" +
 	"ApiSession\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12*\n" +
@@ -6126,202 +6638,217 @@ func file_edge_ctrl_proto_rawDescGZIP() []byte {
 	return file_edge_ctrl_proto_rawDescData
 }
 
-var file_edge_ctrl_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_edge_ctrl_proto_msgTypes = make([]protoimpl.MessageInfo, 93)
+var file_edge_ctrl_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
+var file_edge_ctrl_proto_msgTypes = make([]protoimpl.MessageInfo, 99)
 var file_edge_ctrl_proto_goTypes = []any{
-	(ContentType)(0),                            // 0: ziti.edge_ctrl.pb.ContentType
-	(SessionType)(0),                            // 1: ziti.edge_ctrl.pb.SessionType
-	(Header)(0),                                 // 2: ziti.edge_ctrl.pb.Header
-	(CacheType)(0),                              // 3: ziti.edge_ctrl.pb.CacheType
-	(PolicyType)(0),                             // 4: ziti.edge_ctrl.pb.PolicyType
-	(ServicePolicyRelatedEntityType)(0),         // 5: ziti.edge_ctrl.pb.ServicePolicyRelatedEntityType
-	(TerminatorPrecedence)(0),                   // 6: ziti.edge_ctrl.pb.TerminatorPrecedence
-	(CreateTerminatorResult)(0),                 // 7: ziti.edge_ctrl.pb.CreateTerminatorResult
-	(DataState_Action)(0),                       // 8: ziti.edge_ctrl.pb.DataState.Action
-	(DataState_PublicKey_Usage)(0),              // 9: ziti.edge_ctrl.pb.DataState.PublicKey.Usage
-	(DataState_PublicKey_Format)(0),             // 10: ziti.edge_ctrl.pb.DataState.PublicKey.Format
-	(*ServerHello)(nil),                         // 11: ziti.edge_ctrl.pb.ServerHello
-	(*Address)(nil),                             // 12: ziti.edge_ctrl.pb.Address
-	(*Listener)(nil),                            // 13: ziti.edge_ctrl.pb.Listener
-	(*ClientHello)(nil),                         // 14: ziti.edge_ctrl.pb.ClientHello
-	(*Error)(nil),                               // 15: ziti.edge_ctrl.pb.Error
-	(*Cache)(nil),                               // 16: ziti.edge_ctrl.pb.Cache
-	(*DataState)(nil),                           // 17: ziti.edge_ctrl.pb.DataState
-	(*ApiSession)(nil),                          // 18: ziti.edge_ctrl.pb.ApiSession
-	(*ApiSessionAdded)(nil),                     // 19: ziti.edge_ctrl.pb.ApiSessionAdded
-	(*ApiSessionUpdated)(nil),                   // 20: ziti.edge_ctrl.pb.ApiSessionUpdated
-	(*ApiSessionRemoved)(nil),                   // 21: ziti.edge_ctrl.pb.ApiSessionRemoved
-	(*ApiSessionHeartbeat)(nil),                 // 22: ziti.edge_ctrl.pb.ApiSessionHeartbeat
-	(*SessionRemoved)(nil),                      // 23: ziti.edge_ctrl.pb.SessionRemoved
-	(*RequestClientReSync)(nil),                 // 24: ziti.edge_ctrl.pb.RequestClientReSync
-	(*CreateCircuitRequest)(nil),                // 25: ziti.edge_ctrl.pb.CreateCircuitRequest
-	(*CreateCircuitResponse)(nil),               // 26: ziti.edge_ctrl.pb.CreateCircuitResponse
-	(*CreateTerminatorV2Request)(nil),           // 27: ziti.edge_ctrl.pb.CreateTerminatorV2Request
-	(*CreateTerminatorV2Response)(nil),          // 28: ziti.edge_ctrl.pb.CreateTerminatorV2Response
-	(*RemoveTerminatorRequest)(nil),             // 29: ziti.edge_ctrl.pb.RemoveTerminatorRequest
-	(*UpdateTerminatorRequest)(nil),             // 30: ziti.edge_ctrl.pb.UpdateTerminatorRequest
-	(*HealthEventRequest)(nil),                  // 31: ziti.edge_ctrl.pb.HealthEventRequest
-	(*ValidateSessionsRequest)(nil),             // 32: ziti.edge_ctrl.pb.ValidateSessionsRequest
-	(*EnvInfo)(nil),                             // 33: ziti.edge_ctrl.pb.EnvInfo
-	(*SdkInfo)(nil),                             // 34: ziti.edge_ctrl.pb.SdkInfo
-	(*CreateApiSessionRequest)(nil),             // 35: ziti.edge_ctrl.pb.CreateApiSessionRequest
-	(*CreateApiSessionResponse)(nil),            // 36: ziti.edge_ctrl.pb.CreateApiSessionResponse
-	(*CreateCircuitForServiceRequest)(nil),      // 37: ziti.edge_ctrl.pb.CreateCircuitForServiceRequest
-	(*CreateSessionResponse)(nil),               // 38: ziti.edge_ctrl.pb.CreateSessionResponse
-	(*CreateCircuitForServiceResponse)(nil),     // 39: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse
-	(*CreateTunnelCircuitV2Request)(nil),        // 40: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request
-	(*CreateTunnelCircuitV2Response)(nil),       // 41: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response
-	(*ServicesList)(nil),                        // 42: ziti.edge_ctrl.pb.ServicesList
-	(*TunnelService)(nil),                       // 43: ziti.edge_ctrl.pb.TunnelService
-	(*CreateTunnelTerminatorRequest)(nil),       // 44: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest
-	(*CreateTunnelTerminatorResponse)(nil),      // 45: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponse
-	(*CreateTunnelTerminatorRequestV2)(nil),     // 46: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2
-	(*CreateTunnelTerminatorResponseV2)(nil),    // 47: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponseV2
-	(*UpdateTunnelTerminatorRequest)(nil),       // 48: ziti.edge_ctrl.pb.UpdateTunnelTerminatorRequest
-	(*EnrollmentExtendRouterRequest)(nil),       // 49: ziti.edge_ctrl.pb.EnrollmentExtendRouterRequest
-	(*EnrollmentCertsResponse)(nil),             // 50: ziti.edge_ctrl.pb.EnrollmentCertsResponse
-	(*EnrollmentExtendRouterVerifyRequest)(nil), // 51: ziti.edge_ctrl.pb.EnrollmentExtendRouterVerifyRequest
-	(*ConnectEvents)(nil),                       // 52: ziti.edge_ctrl.pb.ConnectEvents
-	(*RouterDataModelValidateRequest)(nil),      // 53: ziti.edge_ctrl.pb.RouterDataModelValidateRequest
-	(*RouterDataModelDiff)(nil),                 // 54: ziti.edge_ctrl.pb.RouterDataModelDiff
-	(*RouterDataModelValidateResponse)(nil),     // 55: ziti.edge_ctrl.pb.RouterDataModelValidateResponse
-	(*SubscribeToDataModelRequest)(nil),         // 56: ziti.edge_ctrl.pb.SubscribeToDataModelRequest
-	nil,                                         // 57: ziti.edge_ctrl.pb.ServerHello.DataEntry
-	nil,                                         // 58: ziti.edge_ctrl.pb.ServerHello.ByteDataEntry
-	nil,                                         // 59: ziti.edge_ctrl.pb.ClientHello.DataEntry
-	nil,                                         // 60: ziti.edge_ctrl.pb.Cache.DataEntry
-	nil,                                         // 61: ziti.edge_ctrl.pb.DataState.CachesEntry
-	(*DataState_ConfigType)(nil),                // 62: ziti.edge_ctrl.pb.DataState.ConfigType
-	(*DataState_Config)(nil),                    // 63: ziti.edge_ctrl.pb.DataState.Config
-	(*DataState_ServiceConfigs)(nil),            // 64: ziti.edge_ctrl.pb.DataState.ServiceConfigs
-	(*DataState_Identity)(nil),                  // 65: ziti.edge_ctrl.pb.DataState.Identity
-	(*DataState_Service)(nil),                   // 66: ziti.edge_ctrl.pb.DataState.Service
-	(*DataState_Router)(nil),                    // 67: ziti.edge_ctrl.pb.DataState.Router
-	(*DataState_ServicePolicy)(nil),             // 68: ziti.edge_ctrl.pb.DataState.ServicePolicy
-	(*DataState_Revocation)(nil),                // 69: ziti.edge_ctrl.pb.DataState.Revocation
-	(*DataState_ServicePolicyChange)(nil),       // 70: ziti.edge_ctrl.pb.DataState.ServicePolicyChange
-	(*DataState_ChangeSet)(nil),                 // 71: ziti.edge_ctrl.pb.DataState.ChangeSet
-	(*DataState_Event)(nil),                     // 72: ziti.edge_ctrl.pb.DataState.Event
-	(*DataState_PublicKey)(nil),                 // 73: ziti.edge_ctrl.pb.DataState.PublicKey
-	(*DataState_PostureCheck)(nil),              // 74: ziti.edge_ctrl.pb.DataState.PostureCheck
-	nil,                                         // 75: ziti.edge_ctrl.pb.DataState.ServiceConfigs.ConfigsEntry
-	nil,                                         // 76: ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingPrecedencesEntry
-	nil,                                         // 77: ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingCostsEntry
-	nil,                                         // 78: ziti.edge_ctrl.pb.DataState.Identity.ServiceConfigsEntry
-	(*DataState_PostureCheck_Mac)(nil),          // 79: ziti.edge_ctrl.pb.DataState.PostureCheck.Mac
-	(*DataState_PostureCheck_Mfa)(nil),          // 80: ziti.edge_ctrl.pb.DataState.PostureCheck.Mfa
-	(*DataState_PostureCheck_Os)(nil),           // 81: ziti.edge_ctrl.pb.DataState.PostureCheck.Os
-	(*DataState_PostureCheck_OsList)(nil),       // 82: ziti.edge_ctrl.pb.DataState.PostureCheck.OsList
-	(*DataState_PostureCheck_Process)(nil),      // 83: ziti.edge_ctrl.pb.DataState.PostureCheck.Process
-	(*DataState_PostureCheck_ProcessMulti)(nil), // 84: ziti.edge_ctrl.pb.DataState.PostureCheck.ProcessMulti
-	(*DataState_PostureCheck_Domains)(nil),      // 85: ziti.edge_ctrl.pb.DataState.PostureCheck.Domains
-	nil,                                         // 86: ziti.edge_ctrl.pb.CreateCircuitRequest.PeerDataEntry
-	nil,                                         // 87: ziti.edge_ctrl.pb.CreateCircuitResponse.PeerDataEntry
-	nil,                                         // 88: ziti.edge_ctrl.pb.CreateCircuitResponse.TagsEntry
-	nil,                                         // 89: ziti.edge_ctrl.pb.CreateTerminatorV2Request.PeerDataEntry
-	nil,                                         // 90: ziti.edge_ctrl.pb.CreateApiSessionResponse.ServicePrecedencesEntry
-	nil,                                         // 91: ziti.edge_ctrl.pb.CreateApiSessionResponse.ServiceCostsEntry
-	nil,                                         // 92: ziti.edge_ctrl.pb.CreateCircuitForServiceRequest.PeerDataEntry
-	nil,                                         // 93: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.PeerDataEntry
-	nil,                                         // 94: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.TagsEntry
-	nil,                                         // 95: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request.PeerDataEntry
-	nil,                                         // 96: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.PeerDataEntry
-	nil,                                         // 97: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.TagsEntry
-	nil,                                         // 98: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest.PeerDataEntry
-	nil,                                         // 99: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2.PeerDataEntry
-	(*ConnectEvents_ConnectDetails)(nil),        // 100: ziti.edge_ctrl.pb.ConnectEvents.ConnectDetails
-	(*ConnectEvents_IdentityConnectEvents)(nil), // 101: ziti.edge_ctrl.pb.ConnectEvents.IdentityConnectEvents
-	nil,                           // 102: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.OrigEntityCountsEntry
-	nil,                           // 103: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.CopyEntityCountsEntry
-	(*timestamppb.Timestamp)(nil), // 104: google.protobuf.Timestamp
+	(ContentType)(0),                                   // 0: ziti.edge_ctrl.pb.ContentType
+	(SessionType)(0),                                   // 1: ziti.edge_ctrl.pb.SessionType
+	(Header)(0),                                        // 2: ziti.edge_ctrl.pb.Header
+	(CacheType)(0),                                     // 3: ziti.edge_ctrl.pb.CacheType
+	(PolicyType)(0),                                    // 4: ziti.edge_ctrl.pb.PolicyType
+	(ServicePolicyRelatedEntityType)(0),                // 5: ziti.edge_ctrl.pb.ServicePolicyRelatedEntityType
+	(TerminatorPrecedence)(0),                          // 6: ziti.edge_ctrl.pb.TerminatorPrecedence
+	(CreateTerminatorResult)(0),                        // 7: ziti.edge_ctrl.pb.CreateTerminatorResult
+	(DataState_Action)(0),                              // 8: ziti.edge_ctrl.pb.DataState.Action
+	(DataState_NetworkSettingSource)(0),                // 9: ziti.edge_ctrl.pb.DataState.NetworkSettingSource
+	(DataState_PublicKey_Usage)(0),                     // 10: ziti.edge_ctrl.pb.DataState.PublicKey.Usage
+	(DataState_PublicKey_Format)(0),                    // 11: ziti.edge_ctrl.pb.DataState.PublicKey.Format
+	(*ServerHello)(nil),                                // 12: ziti.edge_ctrl.pb.ServerHello
+	(*Address)(nil),                                    // 13: ziti.edge_ctrl.pb.Address
+	(*Listener)(nil),                                   // 14: ziti.edge_ctrl.pb.Listener
+	(*ClientHello)(nil),                                // 15: ziti.edge_ctrl.pb.ClientHello
+	(*Error)(nil),                                      // 16: ziti.edge_ctrl.pb.Error
+	(*Cache)(nil),                                      // 17: ziti.edge_ctrl.pb.Cache
+	(*DataState)(nil),                                  // 18: ziti.edge_ctrl.pb.DataState
+	(*ApiSession)(nil),                                 // 19: ziti.edge_ctrl.pb.ApiSession
+	(*ApiSessionAdded)(nil),                            // 20: ziti.edge_ctrl.pb.ApiSessionAdded
+	(*ApiSessionUpdated)(nil),                          // 21: ziti.edge_ctrl.pb.ApiSessionUpdated
+	(*ApiSessionRemoved)(nil),                          // 22: ziti.edge_ctrl.pb.ApiSessionRemoved
+	(*ApiSessionHeartbeat)(nil),                        // 23: ziti.edge_ctrl.pb.ApiSessionHeartbeat
+	(*SessionRemoved)(nil),                             // 24: ziti.edge_ctrl.pb.SessionRemoved
+	(*RequestClientReSync)(nil),                        // 25: ziti.edge_ctrl.pb.RequestClientReSync
+	(*CreateCircuitRequest)(nil),                       // 26: ziti.edge_ctrl.pb.CreateCircuitRequest
+	(*CreateCircuitResponse)(nil),                      // 27: ziti.edge_ctrl.pb.CreateCircuitResponse
+	(*CreateTerminatorV2Request)(nil),                  // 28: ziti.edge_ctrl.pb.CreateTerminatorV2Request
+	(*CreateTerminatorV2Response)(nil),                 // 29: ziti.edge_ctrl.pb.CreateTerminatorV2Response
+	(*RemoveTerminatorRequest)(nil),                    // 30: ziti.edge_ctrl.pb.RemoveTerminatorRequest
+	(*UpdateTerminatorRequest)(nil),                    // 31: ziti.edge_ctrl.pb.UpdateTerminatorRequest
+	(*HealthEventRequest)(nil),                         // 32: ziti.edge_ctrl.pb.HealthEventRequest
+	(*ValidateSessionsRequest)(nil),                    // 33: ziti.edge_ctrl.pb.ValidateSessionsRequest
+	(*EnvInfo)(nil),                                    // 34: ziti.edge_ctrl.pb.EnvInfo
+	(*SdkInfo)(nil),                                    // 35: ziti.edge_ctrl.pb.SdkInfo
+	(*CreateApiSessionRequest)(nil),                    // 36: ziti.edge_ctrl.pb.CreateApiSessionRequest
+	(*CreateApiSessionResponse)(nil),                   // 37: ziti.edge_ctrl.pb.CreateApiSessionResponse
+	(*CreateCircuitForServiceRequest)(nil),             // 38: ziti.edge_ctrl.pb.CreateCircuitForServiceRequest
+	(*CreateSessionResponse)(nil),                      // 39: ziti.edge_ctrl.pb.CreateSessionResponse
+	(*CreateCircuitForServiceResponse)(nil),            // 40: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse
+	(*CreateTunnelCircuitV2Request)(nil),               // 41: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request
+	(*CreateTunnelCircuitV2Response)(nil),              // 42: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response
+	(*ServicesList)(nil),                               // 43: ziti.edge_ctrl.pb.ServicesList
+	(*TunnelService)(nil),                              // 44: ziti.edge_ctrl.pb.TunnelService
+	(*CreateTunnelTerminatorRequest)(nil),              // 45: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest
+	(*CreateTunnelTerminatorResponse)(nil),             // 46: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponse
+	(*CreateTunnelTerminatorRequestV2)(nil),            // 47: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2
+	(*CreateTunnelTerminatorResponseV2)(nil),           // 48: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponseV2
+	(*UpdateTunnelTerminatorRequest)(nil),              // 49: ziti.edge_ctrl.pb.UpdateTunnelTerminatorRequest
+	(*EnrollmentExtendRouterRequest)(nil),              // 50: ziti.edge_ctrl.pb.EnrollmentExtendRouterRequest
+	(*EnrollmentCertsResponse)(nil),                    // 51: ziti.edge_ctrl.pb.EnrollmentCertsResponse
+	(*EnrollmentExtendRouterVerifyRequest)(nil),        // 52: ziti.edge_ctrl.pb.EnrollmentExtendRouterVerifyRequest
+	(*ConnectEvents)(nil),                              // 53: ziti.edge_ctrl.pb.ConnectEvents
+	(*RouterDataModelValidateRequest)(nil),             // 54: ziti.edge_ctrl.pb.RouterDataModelValidateRequest
+	(*RouterDataModelDiff)(nil),                        // 55: ziti.edge_ctrl.pb.RouterDataModelDiff
+	(*RouterDataModelValidateResponse)(nil),            // 56: ziti.edge_ctrl.pb.RouterDataModelValidateResponse
+	(*SubscribeToDataModelRequest)(nil),                // 57: ziti.edge_ctrl.pb.SubscribeToDataModelRequest
+	nil,                                                // 58: ziti.edge_ctrl.pb.ServerHello.DataEntry
+	nil,                                                // 59: ziti.edge_ctrl.pb.ServerHello.ByteDataEntry
+	nil,                                                // 60: ziti.edge_ctrl.pb.ClientHello.DataEntry
+	nil,                                                // 61: ziti.edge_ctrl.pb.Cache.DataEntry
+	nil,                                                // 62: ziti.edge_ctrl.pb.DataState.CachesEntry
+	(*DataState_ConfigType)(nil),                       // 63: ziti.edge_ctrl.pb.DataState.ConfigType
+	(*DataState_Config)(nil),                           // 64: ziti.edge_ctrl.pb.DataState.Config
+	(*DataState_ServiceConfigs)(nil),                   // 65: ziti.edge_ctrl.pb.DataState.ServiceConfigs
+	(*DataState_Identity)(nil),                         // 66: ziti.edge_ctrl.pb.DataState.Identity
+	(*DataState_Service)(nil),                          // 67: ziti.edge_ctrl.pb.DataState.Service
+	(*DataState_Router)(nil),                           // 68: ziti.edge_ctrl.pb.DataState.Router
+	(*DataState_ServicePolicy)(nil),                    // 69: ziti.edge_ctrl.pb.DataState.ServicePolicy
+	(*DataState_Revocation)(nil),                       // 70: ziti.edge_ctrl.pb.DataState.Revocation
+	(*DataState_NetworkSettingValue)(nil),              // 71: ziti.edge_ctrl.pb.DataState.NetworkSettingValue
+	(*DataState_NetworkSetting)(nil),                   // 72: ziti.edge_ctrl.pb.DataState.NetworkSetting
+	(*DataState_ServicePolicyChange)(nil),              // 73: ziti.edge_ctrl.pb.DataState.ServicePolicyChange
+	(*DataState_ChangeSet)(nil),                        // 74: ziti.edge_ctrl.pb.DataState.ChangeSet
+	(*DataState_Event)(nil),                            // 75: ziti.edge_ctrl.pb.DataState.Event
+	(*DataState_PublicKey)(nil),                        // 76: ziti.edge_ctrl.pb.DataState.PublicKey
+	(*DataState_PostureCheck)(nil),                     // 77: ziti.edge_ctrl.pb.DataState.PostureCheck
+	nil,                                                // 78: ziti.edge_ctrl.pb.DataState.ServiceConfigs.ConfigsEntry
+	nil,                                                // 79: ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingPrecedencesEntry
+	nil,                                                // 80: ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingCostsEntry
+	nil,                                                // 81: ziti.edge_ctrl.pb.DataState.Identity.ServiceConfigsEntry
+	(*DataState_NetworkSettingValue_StringList)(nil),   // 82: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.StringList
+	(*DataState_NetworkSettingValue_IntList)(nil),      // 83: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.IntList
+	(*DataState_NetworkSettingValue_BoolList)(nil),     // 84: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.BoolList
+	(*DataState_NetworkSettingValue_DurationList)(nil), // 85: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.DurationList
+	(*DataState_PostureCheck_Mac)(nil),                 // 86: ziti.edge_ctrl.pb.DataState.PostureCheck.Mac
+	(*DataState_PostureCheck_Mfa)(nil),                 // 87: ziti.edge_ctrl.pb.DataState.PostureCheck.Mfa
+	(*DataState_PostureCheck_Os)(nil),                  // 88: ziti.edge_ctrl.pb.DataState.PostureCheck.Os
+	(*DataState_PostureCheck_OsList)(nil),              // 89: ziti.edge_ctrl.pb.DataState.PostureCheck.OsList
+	(*DataState_PostureCheck_Process)(nil),             // 90: ziti.edge_ctrl.pb.DataState.PostureCheck.Process
+	(*DataState_PostureCheck_ProcessMulti)(nil),        // 91: ziti.edge_ctrl.pb.DataState.PostureCheck.ProcessMulti
+	(*DataState_PostureCheck_Domains)(nil),             // 92: ziti.edge_ctrl.pb.DataState.PostureCheck.Domains
+	nil,                                                // 93: ziti.edge_ctrl.pb.CreateCircuitRequest.PeerDataEntry
+	nil,                                                // 94: ziti.edge_ctrl.pb.CreateCircuitResponse.PeerDataEntry
+	nil,                                                // 95: ziti.edge_ctrl.pb.CreateCircuitResponse.TagsEntry
+	nil,                                                // 96: ziti.edge_ctrl.pb.CreateTerminatorV2Request.PeerDataEntry
+	nil,                                                // 97: ziti.edge_ctrl.pb.CreateApiSessionResponse.ServicePrecedencesEntry
+	nil,                                                // 98: ziti.edge_ctrl.pb.CreateApiSessionResponse.ServiceCostsEntry
+	nil,                                                // 99: ziti.edge_ctrl.pb.CreateCircuitForServiceRequest.PeerDataEntry
+	nil,                                                // 100: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.PeerDataEntry
+	nil,                                                // 101: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.TagsEntry
+	nil,                                                // 102: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request.PeerDataEntry
+	nil,                                                // 103: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.PeerDataEntry
+	nil,                                                // 104: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.TagsEntry
+	nil,                                                // 105: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest.PeerDataEntry
+	nil,                                                // 106: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2.PeerDataEntry
+	(*ConnectEvents_ConnectDetails)(nil),               // 107: ziti.edge_ctrl.pb.ConnectEvents.ConnectDetails
+	(*ConnectEvents_IdentityConnectEvents)(nil),        // 108: ziti.edge_ctrl.pb.ConnectEvents.IdentityConnectEvents
+	nil,                           // 109: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.OrigEntityCountsEntry
+	nil,                           // 110: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.CopyEntityCountsEntry
+	(*timestamppb.Timestamp)(nil), // 111: google.protobuf.Timestamp
 }
 var file_edge_ctrl_proto_depIdxs = []int32{
-	57,  // 0: ziti.edge_ctrl.pb.ServerHello.data:type_name -> ziti.edge_ctrl.pb.ServerHello.DataEntry
-	58,  // 1: ziti.edge_ctrl.pb.ServerHello.byteData:type_name -> ziti.edge_ctrl.pb.ServerHello.ByteDataEntry
-	12,  // 2: ziti.edge_ctrl.pb.Listener.address:type_name -> ziti.edge_ctrl.pb.Address
-	12,  // 3: ziti.edge_ctrl.pb.Listener.advertise:type_name -> ziti.edge_ctrl.pb.Address
-	59,  // 4: ziti.edge_ctrl.pb.ClientHello.data:type_name -> ziti.edge_ctrl.pb.ClientHello.DataEntry
-	13,  // 5: ziti.edge_ctrl.pb.ClientHello.listeners:type_name -> ziti.edge_ctrl.pb.Listener
-	60,  // 6: ziti.edge_ctrl.pb.Cache.data:type_name -> ziti.edge_ctrl.pb.Cache.DataEntry
-	72,  // 7: ziti.edge_ctrl.pb.DataState.events:type_name -> ziti.edge_ctrl.pb.DataState.Event
-	61,  // 8: ziti.edge_ctrl.pb.DataState.caches:type_name -> ziti.edge_ctrl.pb.DataState.CachesEntry
-	18,  // 9: ziti.edge_ctrl.pb.ApiSessionAdded.apiSessions:type_name -> ziti.edge_ctrl.pb.ApiSession
-	18,  // 10: ziti.edge_ctrl.pb.ApiSessionUpdated.apiSessions:type_name -> ziti.edge_ctrl.pb.ApiSession
-	86,  // 11: ziti.edge_ctrl.pb.CreateCircuitRequest.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitRequest.PeerDataEntry
-	87,  // 12: ziti.edge_ctrl.pb.CreateCircuitResponse.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitResponse.PeerDataEntry
-	88,  // 13: ziti.edge_ctrl.pb.CreateCircuitResponse.tags:type_name -> ziti.edge_ctrl.pb.CreateCircuitResponse.TagsEntry
-	89,  // 14: ziti.edge_ctrl.pb.CreateTerminatorV2Request.peerData:type_name -> ziti.edge_ctrl.pb.CreateTerminatorV2Request.PeerDataEntry
+	58,  // 0: ziti.edge_ctrl.pb.ServerHello.data:type_name -> ziti.edge_ctrl.pb.ServerHello.DataEntry
+	59,  // 1: ziti.edge_ctrl.pb.ServerHello.byteData:type_name -> ziti.edge_ctrl.pb.ServerHello.ByteDataEntry
+	13,  // 2: ziti.edge_ctrl.pb.Listener.address:type_name -> ziti.edge_ctrl.pb.Address
+	13,  // 3: ziti.edge_ctrl.pb.Listener.advertise:type_name -> ziti.edge_ctrl.pb.Address
+	60,  // 4: ziti.edge_ctrl.pb.ClientHello.data:type_name -> ziti.edge_ctrl.pb.ClientHello.DataEntry
+	14,  // 5: ziti.edge_ctrl.pb.ClientHello.listeners:type_name -> ziti.edge_ctrl.pb.Listener
+	61,  // 6: ziti.edge_ctrl.pb.Cache.data:type_name -> ziti.edge_ctrl.pb.Cache.DataEntry
+	75,  // 7: ziti.edge_ctrl.pb.DataState.events:type_name -> ziti.edge_ctrl.pb.DataState.Event
+	62,  // 8: ziti.edge_ctrl.pb.DataState.caches:type_name -> ziti.edge_ctrl.pb.DataState.CachesEntry
+	19,  // 9: ziti.edge_ctrl.pb.ApiSessionAdded.apiSessions:type_name -> ziti.edge_ctrl.pb.ApiSession
+	19,  // 10: ziti.edge_ctrl.pb.ApiSessionUpdated.apiSessions:type_name -> ziti.edge_ctrl.pb.ApiSession
+	93,  // 11: ziti.edge_ctrl.pb.CreateCircuitRequest.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitRequest.PeerDataEntry
+	94,  // 12: ziti.edge_ctrl.pb.CreateCircuitResponse.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitResponse.PeerDataEntry
+	95,  // 13: ziti.edge_ctrl.pb.CreateCircuitResponse.tags:type_name -> ziti.edge_ctrl.pb.CreateCircuitResponse.TagsEntry
+	96,  // 14: ziti.edge_ctrl.pb.CreateTerminatorV2Request.peerData:type_name -> ziti.edge_ctrl.pb.CreateTerminatorV2Request.PeerDataEntry
 	6,   // 15: ziti.edge_ctrl.pb.CreateTerminatorV2Request.precedence:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
 	7,   // 16: ziti.edge_ctrl.pb.CreateTerminatorV2Response.result:type_name -> ziti.edge_ctrl.pb.CreateTerminatorResult
 	6,   // 17: ziti.edge_ctrl.pb.UpdateTerminatorRequest.precedence:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
-	33,  // 18: ziti.edge_ctrl.pb.CreateApiSessionRequest.envInfo:type_name -> ziti.edge_ctrl.pb.EnvInfo
-	34,  // 19: ziti.edge_ctrl.pb.CreateApiSessionRequest.sdkInfo:type_name -> ziti.edge_ctrl.pb.SdkInfo
+	34,  // 18: ziti.edge_ctrl.pb.CreateApiSessionRequest.envInfo:type_name -> ziti.edge_ctrl.pb.EnvInfo
+	35,  // 19: ziti.edge_ctrl.pb.CreateApiSessionRequest.sdkInfo:type_name -> ziti.edge_ctrl.pb.SdkInfo
 	6,   // 20: ziti.edge_ctrl.pb.CreateApiSessionResponse.defaultHostingPrecedence:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
-	90,  // 21: ziti.edge_ctrl.pb.CreateApiSessionResponse.servicePrecedences:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse.ServicePrecedencesEntry
-	91,  // 22: ziti.edge_ctrl.pb.CreateApiSessionResponse.serviceCosts:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse.ServiceCostsEntry
-	92,  // 23: ziti.edge_ctrl.pb.CreateCircuitForServiceRequest.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitForServiceRequest.PeerDataEntry
-	36,  // 24: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.apiSession:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse
-	38,  // 25: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.session:type_name -> ziti.edge_ctrl.pb.CreateSessionResponse
-	93,  // 26: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.PeerDataEntry
-	94,  // 27: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.tags:type_name -> ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.TagsEntry
-	95,  // 28: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request.PeerDataEntry
-	96,  // 29: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.PeerDataEntry
-	97,  // 30: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.tags:type_name -> ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.TagsEntry
-	43,  // 31: ziti.edge_ctrl.pb.ServicesList.services:type_name -> ziti.edge_ctrl.pb.TunnelService
-	98,  // 32: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest.PeerDataEntry
+	97,  // 21: ziti.edge_ctrl.pb.CreateApiSessionResponse.servicePrecedences:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse.ServicePrecedencesEntry
+	98,  // 22: ziti.edge_ctrl.pb.CreateApiSessionResponse.serviceCosts:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse.ServiceCostsEntry
+	99,  // 23: ziti.edge_ctrl.pb.CreateCircuitForServiceRequest.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitForServiceRequest.PeerDataEntry
+	37,  // 24: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.apiSession:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse
+	39,  // 25: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.session:type_name -> ziti.edge_ctrl.pb.CreateSessionResponse
+	100, // 26: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.peerData:type_name -> ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.PeerDataEntry
+	101, // 27: ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.tags:type_name -> ziti.edge_ctrl.pb.CreateCircuitForServiceResponse.TagsEntry
+	102, // 28: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelCircuitV2Request.PeerDataEntry
+	103, // 29: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.PeerDataEntry
+	104, // 30: ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.tags:type_name -> ziti.edge_ctrl.pb.CreateTunnelCircuitV2Response.TagsEntry
+	44,  // 31: ziti.edge_ctrl.pb.ServicesList.services:type_name -> ziti.edge_ctrl.pb.TunnelService
+	105, // 32: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest.PeerDataEntry
 	6,   // 33: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequest.precedence:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
-	36,  // 34: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponse.apiSession:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse
-	38,  // 35: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponse.session:type_name -> ziti.edge_ctrl.pb.CreateSessionResponse
-	99,  // 36: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2.PeerDataEntry
+	37,  // 34: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponse.apiSession:type_name -> ziti.edge_ctrl.pb.CreateApiSessionResponse
+	39,  // 35: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponse.session:type_name -> ziti.edge_ctrl.pb.CreateSessionResponse
+	106, // 36: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2.peerData:type_name -> ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2.PeerDataEntry
 	6,   // 37: ziti.edge_ctrl.pb.CreateTunnelTerminatorRequestV2.precedence:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
 	7,   // 38: ziti.edge_ctrl.pb.CreateTunnelTerminatorResponseV2.result:type_name -> ziti.edge_ctrl.pb.CreateTerminatorResult
 	6,   // 39: ziti.edge_ctrl.pb.UpdateTunnelTerminatorRequest.precedence:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
-	101, // 40: ziti.edge_ctrl.pb.ConnectEvents.events:type_name -> ziti.edge_ctrl.pb.ConnectEvents.IdentityConnectEvents
-	17,  // 41: ziti.edge_ctrl.pb.RouterDataModelValidateRequest.state:type_name -> ziti.edge_ctrl.pb.DataState
-	102, // 42: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.origEntityCounts:type_name -> ziti.edge_ctrl.pb.RouterDataModelValidateResponse.OrigEntityCountsEntry
-	103, // 43: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.copyEntityCounts:type_name -> ziti.edge_ctrl.pb.RouterDataModelValidateResponse.CopyEntityCountsEntry
-	54,  // 44: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.diffs:type_name -> ziti.edge_ctrl.pb.RouterDataModelDiff
-	16,  // 45: ziti.edge_ctrl.pb.DataState.CachesEntry.value:type_name -> ziti.edge_ctrl.pb.Cache
-	75,  // 46: ziti.edge_ctrl.pb.DataState.ServiceConfigs.configs:type_name -> ziti.edge_ctrl.pb.DataState.ServiceConfigs.ConfigsEntry
+	108, // 40: ziti.edge_ctrl.pb.ConnectEvents.events:type_name -> ziti.edge_ctrl.pb.ConnectEvents.IdentityConnectEvents
+	18,  // 41: ziti.edge_ctrl.pb.RouterDataModelValidateRequest.state:type_name -> ziti.edge_ctrl.pb.DataState
+	109, // 42: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.origEntityCounts:type_name -> ziti.edge_ctrl.pb.RouterDataModelValidateResponse.OrigEntityCountsEntry
+	110, // 43: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.copyEntityCounts:type_name -> ziti.edge_ctrl.pb.RouterDataModelValidateResponse.CopyEntityCountsEntry
+	55,  // 44: ziti.edge_ctrl.pb.RouterDataModelValidateResponse.diffs:type_name -> ziti.edge_ctrl.pb.RouterDataModelDiff
+	17,  // 45: ziti.edge_ctrl.pb.DataState.CachesEntry.value:type_name -> ziti.edge_ctrl.pb.Cache
+	78,  // 46: ziti.edge_ctrl.pb.DataState.ServiceConfigs.configs:type_name -> ziti.edge_ctrl.pb.DataState.ServiceConfigs.ConfigsEntry
 	6,   // 47: ziti.edge_ctrl.pb.DataState.Identity.defaultHostingPrecedence:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
-	76,  // 48: ziti.edge_ctrl.pb.DataState.Identity.serviceHostingPrecedences:type_name -> ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingPrecedencesEntry
-	77,  // 49: ziti.edge_ctrl.pb.DataState.Identity.serviceHostingCosts:type_name -> ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingCostsEntry
-	78,  // 50: ziti.edge_ctrl.pb.DataState.Identity.serviceConfigs:type_name -> ziti.edge_ctrl.pb.DataState.Identity.ServiceConfigsEntry
+	79,  // 48: ziti.edge_ctrl.pb.DataState.Identity.serviceHostingPrecedences:type_name -> ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingPrecedencesEntry
+	80,  // 49: ziti.edge_ctrl.pb.DataState.Identity.serviceHostingCosts:type_name -> ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingCostsEntry
+	81,  // 50: ziti.edge_ctrl.pb.DataState.Identity.serviceConfigs:type_name -> ziti.edge_ctrl.pb.DataState.Identity.ServiceConfigsEntry
 	4,   // 51: ziti.edge_ctrl.pb.DataState.ServicePolicy.policyType:type_name -> ziti.edge_ctrl.pb.PolicyType
-	104, // 52: ziti.edge_ctrl.pb.DataState.Revocation.ExpiresAt:type_name -> google.protobuf.Timestamp
-	104, // 53: ziti.edge_ctrl.pb.DataState.Revocation.issuedBefore:type_name -> google.protobuf.Timestamp
-	5,   // 54: ziti.edge_ctrl.pb.DataState.ServicePolicyChange.relatedEntityType:type_name -> ziti.edge_ctrl.pb.ServicePolicyRelatedEntityType
-	72,  // 55: ziti.edge_ctrl.pb.DataState.ChangeSet.changes:type_name -> ziti.edge_ctrl.pb.DataState.Event
-	8,   // 56: ziti.edge_ctrl.pb.DataState.Event.action:type_name -> ziti.edge_ctrl.pb.DataState.Action
-	65,  // 57: ziti.edge_ctrl.pb.DataState.Event.identity:type_name -> ziti.edge_ctrl.pb.DataState.Identity
-	66,  // 58: ziti.edge_ctrl.pb.DataState.Event.service:type_name -> ziti.edge_ctrl.pb.DataState.Service
-	68,  // 59: ziti.edge_ctrl.pb.DataState.Event.servicePolicy:type_name -> ziti.edge_ctrl.pb.DataState.ServicePolicy
-	74,  // 60: ziti.edge_ctrl.pb.DataState.Event.postureCheck:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck
-	73,  // 61: ziti.edge_ctrl.pb.DataState.Event.publicKey:type_name -> ziti.edge_ctrl.pb.DataState.PublicKey
-	69,  // 62: ziti.edge_ctrl.pb.DataState.Event.revocation:type_name -> ziti.edge_ctrl.pb.DataState.Revocation
-	70,  // 63: ziti.edge_ctrl.pb.DataState.Event.servicePolicyChange:type_name -> ziti.edge_ctrl.pb.DataState.ServicePolicyChange
-	62,  // 64: ziti.edge_ctrl.pb.DataState.Event.configType:type_name -> ziti.edge_ctrl.pb.DataState.ConfigType
-	63,  // 65: ziti.edge_ctrl.pb.DataState.Event.config:type_name -> ziti.edge_ctrl.pb.DataState.Config
-	67,  // 66: ziti.edge_ctrl.pb.DataState.Event.router:type_name -> ziti.edge_ctrl.pb.DataState.Router
-	9,   // 67: ziti.edge_ctrl.pb.DataState.PublicKey.usages:type_name -> ziti.edge_ctrl.pb.DataState.PublicKey.Usage
-	10,  // 68: ziti.edge_ctrl.pb.DataState.PublicKey.format:type_name -> ziti.edge_ctrl.pb.DataState.PublicKey.Format
-	79,  // 69: ziti.edge_ctrl.pb.DataState.PostureCheck.mac:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Mac
-	80,  // 70: ziti.edge_ctrl.pb.DataState.PostureCheck.mfa:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Mfa
-	82,  // 71: ziti.edge_ctrl.pb.DataState.PostureCheck.osList:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.OsList
-	83,  // 72: ziti.edge_ctrl.pb.DataState.PostureCheck.process:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Process
-	84,  // 73: ziti.edge_ctrl.pb.DataState.PostureCheck.processMulti:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.ProcessMulti
-	85,  // 74: ziti.edge_ctrl.pb.DataState.PostureCheck.domains:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Domains
-	6,   // 75: ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingPrecedencesEntry.value:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
-	64,  // 76: ziti.edge_ctrl.pb.DataState.Identity.ServiceConfigsEntry.value:type_name -> ziti.edge_ctrl.pb.DataState.ServiceConfigs
-	81,  // 77: ziti.edge_ctrl.pb.DataState.PostureCheck.OsList.osList:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Os
-	83,  // 78: ziti.edge_ctrl.pb.DataState.PostureCheck.ProcessMulti.processes:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Process
-	6,   // 79: ziti.edge_ctrl.pb.CreateApiSessionResponse.ServicePrecedencesEntry.value:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
-	100, // 80: ziti.edge_ctrl.pb.ConnectEvents.IdentityConnectEvents.connectTimes:type_name -> ziti.edge_ctrl.pb.ConnectEvents.ConnectDetails
-	81,  // [81:81] is the sub-list for method output_type
-	81,  // [81:81] is the sub-list for method input_type
-	81,  // [81:81] is the sub-list for extension type_name
-	81,  // [81:81] is the sub-list for extension extendee
-	0,   // [0:81] is the sub-list for field type_name
+	111, // 52: ziti.edge_ctrl.pb.DataState.Revocation.ExpiresAt:type_name -> google.protobuf.Timestamp
+	111, // 53: ziti.edge_ctrl.pb.DataState.Revocation.issuedBefore:type_name -> google.protobuf.Timestamp
+	82,  // 54: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.stringListValue:type_name -> ziti.edge_ctrl.pb.DataState.NetworkSettingValue.StringList
+	83,  // 55: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.intListValue:type_name -> ziti.edge_ctrl.pb.DataState.NetworkSettingValue.IntList
+	84,  // 56: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.boolListValue:type_name -> ziti.edge_ctrl.pb.DataState.NetworkSettingValue.BoolList
+	85,  // 57: ziti.edge_ctrl.pb.DataState.NetworkSettingValue.durationListValue:type_name -> ziti.edge_ctrl.pb.DataState.NetworkSettingValue.DurationList
+	71,  // 58: ziti.edge_ctrl.pb.DataState.NetworkSetting.value:type_name -> ziti.edge_ctrl.pb.DataState.NetworkSettingValue
+	9,   // 59: ziti.edge_ctrl.pb.DataState.NetworkSetting.source:type_name -> ziti.edge_ctrl.pb.DataState.NetworkSettingSource
+	111, // 60: ziti.edge_ctrl.pb.DataState.NetworkSetting.changedAt:type_name -> google.protobuf.Timestamp
+	5,   // 61: ziti.edge_ctrl.pb.DataState.ServicePolicyChange.relatedEntityType:type_name -> ziti.edge_ctrl.pb.ServicePolicyRelatedEntityType
+	75,  // 62: ziti.edge_ctrl.pb.DataState.ChangeSet.changes:type_name -> ziti.edge_ctrl.pb.DataState.Event
+	8,   // 63: ziti.edge_ctrl.pb.DataState.Event.action:type_name -> ziti.edge_ctrl.pb.DataState.Action
+	66,  // 64: ziti.edge_ctrl.pb.DataState.Event.identity:type_name -> ziti.edge_ctrl.pb.DataState.Identity
+	67,  // 65: ziti.edge_ctrl.pb.DataState.Event.service:type_name -> ziti.edge_ctrl.pb.DataState.Service
+	69,  // 66: ziti.edge_ctrl.pb.DataState.Event.servicePolicy:type_name -> ziti.edge_ctrl.pb.DataState.ServicePolicy
+	77,  // 67: ziti.edge_ctrl.pb.DataState.Event.postureCheck:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck
+	76,  // 68: ziti.edge_ctrl.pb.DataState.Event.publicKey:type_name -> ziti.edge_ctrl.pb.DataState.PublicKey
+	70,  // 69: ziti.edge_ctrl.pb.DataState.Event.revocation:type_name -> ziti.edge_ctrl.pb.DataState.Revocation
+	73,  // 70: ziti.edge_ctrl.pb.DataState.Event.servicePolicyChange:type_name -> ziti.edge_ctrl.pb.DataState.ServicePolicyChange
+	63,  // 71: ziti.edge_ctrl.pb.DataState.Event.configType:type_name -> ziti.edge_ctrl.pb.DataState.ConfigType
+	64,  // 72: ziti.edge_ctrl.pb.DataState.Event.config:type_name -> ziti.edge_ctrl.pb.DataState.Config
+	68,  // 73: ziti.edge_ctrl.pb.DataState.Event.router:type_name -> ziti.edge_ctrl.pb.DataState.Router
+	72,  // 74: ziti.edge_ctrl.pb.DataState.Event.networkSetting:type_name -> ziti.edge_ctrl.pb.DataState.NetworkSetting
+	10,  // 75: ziti.edge_ctrl.pb.DataState.PublicKey.usages:type_name -> ziti.edge_ctrl.pb.DataState.PublicKey.Usage
+	11,  // 76: ziti.edge_ctrl.pb.DataState.PublicKey.format:type_name -> ziti.edge_ctrl.pb.DataState.PublicKey.Format
+	86,  // 77: ziti.edge_ctrl.pb.DataState.PostureCheck.mac:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Mac
+	87,  // 78: ziti.edge_ctrl.pb.DataState.PostureCheck.mfa:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Mfa
+	89,  // 79: ziti.edge_ctrl.pb.DataState.PostureCheck.osList:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.OsList
+	90,  // 80: ziti.edge_ctrl.pb.DataState.PostureCheck.process:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Process
+	91,  // 81: ziti.edge_ctrl.pb.DataState.PostureCheck.processMulti:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.ProcessMulti
+	92,  // 82: ziti.edge_ctrl.pb.DataState.PostureCheck.domains:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Domains
+	6,   // 83: ziti.edge_ctrl.pb.DataState.Identity.ServiceHostingPrecedencesEntry.value:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
+	65,  // 84: ziti.edge_ctrl.pb.DataState.Identity.ServiceConfigsEntry.value:type_name -> ziti.edge_ctrl.pb.DataState.ServiceConfigs
+	88,  // 85: ziti.edge_ctrl.pb.DataState.PostureCheck.OsList.osList:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Os
+	90,  // 86: ziti.edge_ctrl.pb.DataState.PostureCheck.ProcessMulti.processes:type_name -> ziti.edge_ctrl.pb.DataState.PostureCheck.Process
+	6,   // 87: ziti.edge_ctrl.pb.CreateApiSessionResponse.ServicePrecedencesEntry.value:type_name -> ziti.edge_ctrl.pb.TerminatorPrecedence
+	107, // 88: ziti.edge_ctrl.pb.ConnectEvents.IdentityConnectEvents.connectTimes:type_name -> ziti.edge_ctrl.pb.ConnectEvents.ConnectDetails
+	89,  // [89:89] is the sub-list for method output_type
+	89,  // [89:89] is the sub-list for method input_type
+	89,  // [89:89] is the sub-list for extension type_name
+	89,  // [89:89] is the sub-list for extension extendee
+	0,   // [0:89] is the sub-list for field type_name
 }
 
 func init() { file_edge_ctrl_proto_init() }
@@ -6329,7 +6856,17 @@ func file_edge_ctrl_proto_init() {
 	if File_edge_ctrl_proto != nil {
 		return
 	}
-	file_edge_ctrl_proto_msgTypes[61].OneofWrappers = []any{
+	file_edge_ctrl_proto_msgTypes[59].OneofWrappers = []any{
+		(*DataState_NetworkSettingValue_StringValue)(nil),
+		(*DataState_NetworkSettingValue_IntValue)(nil),
+		(*DataState_NetworkSettingValue_BoolValue)(nil),
+		(*DataState_NetworkSettingValue_DurationValue)(nil),
+		(*DataState_NetworkSettingValue_StringListValue)(nil),
+		(*DataState_NetworkSettingValue_IntListValue)(nil),
+		(*DataState_NetworkSettingValue_BoolListValue)(nil),
+		(*DataState_NetworkSettingValue_DurationListValue)(nil),
+	}
+	file_edge_ctrl_proto_msgTypes[63].OneofWrappers = []any{
 		(*DataState_Event_Identity)(nil),
 		(*DataState_Event_Service)(nil),
 		(*DataState_Event_ServicePolicy)(nil),
@@ -6340,8 +6877,9 @@ func file_edge_ctrl_proto_init() {
 		(*DataState_Event_ConfigType)(nil),
 		(*DataState_Event_Config)(nil),
 		(*DataState_Event_Router)(nil),
+		(*DataState_Event_NetworkSetting)(nil),
 	}
-	file_edge_ctrl_proto_msgTypes[63].OneofWrappers = []any{
+	file_edge_ctrl_proto_msgTypes[65].OneofWrappers = []any{
 		(*DataState_PostureCheck_Mac_)(nil),
 		(*DataState_PostureCheck_Mfa_)(nil),
 		(*DataState_PostureCheck_OsList_)(nil),
@@ -6354,8 +6892,8 @@ func file_edge_ctrl_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_edge_ctrl_proto_rawDesc), len(file_edge_ctrl_proto_rawDesc)),
-			NumEnums:      11,
-			NumMessages:   93,
+			NumEnums:      12,
+			NumMessages:   99,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

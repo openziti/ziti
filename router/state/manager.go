@@ -40,6 +40,7 @@ import (
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/common/runner"
 	"github.com/openziti/ziti/v2/common/servermetrics"
@@ -231,6 +232,9 @@ type Manager interface {
 	// RouterDataModel returns the current router data model containing
 	// network topology and policy information.
 	RouterDataModel() *common.RouterDataModel
+
+	// GetNetworkSettings returns the values in effect of the Network Settings on this router.
+	GetNetworkSettings() *netsettings.Values
 
 	// WithRouterDataModel passes the current router data model into the provide function
 	WithRouterDataModel(f func(*common.RouterDataModel) error) error
@@ -687,6 +691,8 @@ type ManagerImpl struct {
 	syncLock             sync.Mutex
 	rdmLock              sync.RWMutex
 	rmdReplaceInProgress atomic.Bool
+	networkSettingLock   sync.Mutex
+	networkSettings      netsettings.Values
 
 	certCache           cmap.ConcurrentMap[string, *x509.Certificate]
 	ctrlRootCache       controllerRootCache
@@ -1227,8 +1233,10 @@ func (self *ManagerImpl) SetRouterDataModel(model *common.RouterDataModel, reset
 		model.SetRouterConfigSubscriber(self.routerConfigSubscriber)
 	}
 	model.SetSubscriberMetrics(self.subscriberMetrics)
+	model.SetNetworkSettingSink(self.storeNetworkSetting)
 
 	self.routerDataModel.Store(model)
+	self.storeNetworkSettingValues(model)
 
 	// Clear the replace-in-progress flag before syncing subscribers. The model is
 	// fully stored at this point, so RouterDataModel() can safely return it.
@@ -1261,6 +1269,61 @@ func (self *ManagerImpl) SetRouterDataModel(model *common.RouterDataModel, reset
 	}
 
 	logger.Infof("router data model replacement complete, old: %p, new: %p", existing, model)
+}
+
+// storeNetworkSetting stores a Network Setting event into the router's values when from is the
+// current router data model. An event applied to a retired model, or to a replacement that is
+// still being filled, stores nothing.
+func (self *ManagerImpl) storeNetworkSetting(from *common.RouterDataModel, setting *edge_ctrl_pb.DataState_NetworkSetting) {
+	self.networkSettingLock.Lock()
+	defer self.networkSettingLock.Unlock()
+
+	if from != self.routerDataModel.Load() {
+		return
+	}
+	self.storeNetworkSettingValue(setting)
+}
+
+// storeNetworkSettingValues stores every registered Network Setting path from model into the
+// router's Network Setting values: the value in model's map, or the registered default for a
+// path the map does not hold. SetRouterDataModel calls it after the swap and before it clears
+// rmdReplaceInProgress, so a Network Setting subscriber must not call RouterDataModel from its
+// listener.
+func (self *ManagerImpl) storeNetworkSettingValues(model *common.RouterDataModel) {
+	self.networkSettingLock.Lock()
+	defer self.networkSettingLock.Unlock()
+
+	now := time.Now()
+	for _, entry := range netsettings.All() {
+		if setting, ok := model.NetworkSettings.Get(entry.Path); ok {
+			self.storeNetworkSettingValue(setting)
+		} else {
+			self.networkSettings.StoreDefault(entry, now)
+		}
+	}
+}
+
+// GetNetworkSettings returns the values in effect of the Network Settings on this router.
+func (self *ManagerImpl) GetNetworkSettings() *netsettings.Values {
+	return &self.networkSettings
+}
+
+func (self *ManagerImpl) storeNetworkSettingValue(setting *edge_ctrl_pb.DataState_NetworkSetting) {
+	entry := netsettings.Lookup(setting.Path)
+	if entry == nil {
+		return
+	}
+
+	value, ok := edge_ctrl_pb.DecodeNetworkSettingValue(setting.Value)
+	if !ok {
+		pfxlog.Logger().WithField("path", setting.Path).Error("network setting from controller has no value")
+		return
+	}
+
+	source := edge_ctrl_pb.DecodeNetworkSettingSource(setting.Source)
+	if err := self.networkSettings.Store(entry, value, source, setting.ChangedAt.AsTime()); err != nil {
+		pfxlog.Logger().WithError(err).WithField("path", setting.Path).Error("could not apply network setting from controller")
+	}
 }
 
 // SetRouterConfigSubscriber registers the subscriber and bootstraps it

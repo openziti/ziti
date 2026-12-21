@@ -34,6 +34,7 @@ import (
 	"github.com/openziti/edge-api/rest_management_api_client/certificate_authority"
 	"github.com/openziti/edge-api/rest_management_api_client/enrollment"
 	"github.com/openziti/edge-api/rest_management_api_client/external_jwt_signer"
+	"github.com/openziti/edge-api/rest_management_api_client/network_setting"
 	"github.com/openziti/edge-api/rest_management_api_client/revocation"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/stringz"
@@ -107,6 +108,7 @@ func addListCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writer
 	networkJwtsCmd := newListCmdForEntityType("network-jwts", runListNetworkJwts, networkJwtOptions, "network-jwts")
 	networkJwtsCmd.Flags().StringVarP(&networkJwtOptionOutput, "output", "o", "", "if specified, will output the default network jwt to a file")
 	cmd.AddCommand(networkJwtsCmd)
+	cmd.AddCommand(newListCmdForEntityType("network-settings", runListNetworkSettings, newOptions(), "network-setting", "ns"))
 
 	if includeTerminators {
 		cmd.AddCommand(newListCmdForEntityType("terminators", runListTerminators, newOptions()))
@@ -1866,6 +1868,58 @@ func runListRevocations(options *api.Options) error {
 			expiresAt = entity.ExpiresAt.String()
 		}
 		t.AppendRow(table.Row{entity.ID, revType, expiresAt})
+	}
+
+	api.RenderTable(options, t, newPagingInfo(payload.Meta))
+	return nil
+}
+
+func runListNetworkSettings(options *api.Options) error {
+	client, err := util.NewEdgeManagementClient(options)
+	if err != nil {
+		return err
+	}
+
+	var filter *string
+	if len(options.Args) > 0 {
+		filter = &options.Args[0]
+	}
+
+	params := network_setting.NewListNetworkSettingsParams()
+	params.Filter = filter
+
+	result, err := client.NetworkSetting.ListNetworkSettings(params, nil)
+	if err != nil {
+		return util.WrapIfApiError(err)
+	}
+
+	if options.OutputJSONResponse {
+		return nil
+	}
+
+	payload := result.GetPayload()
+	if payload == nil {
+		return errors.New("unexpected empty response payload")
+	}
+
+	t := table.NewWriter()
+	t.SetStyle(table.StyleRounded)
+	t.AppendHeader(table.Row{"Path", "Type", "Value", "Source", "Updated At"})
+
+	for _, entity := range payload.Data {
+		settingType := ""
+		if entity.Type != nil {
+			settingType = string(*entity.Type)
+		}
+		source := ""
+		if entity.Source != nil {
+			source = string(*entity.Source)
+		}
+		updatedAt := ""
+		if entity.UpdatedAt != nil {
+			updatedAt = entity.UpdatedAt.String()
+		}
+		t.AppendRow(table.Row{stringz.OrEmpty(entity.Path), settingType, networkSettingValueText(entity.Value), source, updatedAt})
 	}
 
 	api.RenderTable(options, t, newPagingInfo(payload.Meta))

@@ -21,14 +21,15 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/openziti/metrics"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/cert"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/openziti/ziti/v2/controller/config"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/event"
 	"github.com/openziti/ziti/v2/controller/jwtsigner"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 )
 
 // Env defines the core environment interface for Ziti Edge controller operations.
@@ -48,6 +49,9 @@ type Env interface {
 	// GetEventDispatcher enables publishing system events for auditing, monitoring,
 	// and integration with external systems.
 	GetEventDispatcher() event.Dispatcher
+
+	// GetNetworkSettings returns the values in effect of the Network Settings on this controller.
+	GetNetworkSettings() *netsettings.Values
 
 	// GetConfig provides access to controller configuration for runtime behavior customization.
 	GetConfig() *config.Config

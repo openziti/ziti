@@ -19,6 +19,8 @@ package tests
 import (
 	"time"
 
+	"github.com/openziti/ziti/v2/common/netsettings"
+	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/router"
 )
 
@@ -56,6 +58,30 @@ func (h *EdgeRouterHelper) WaitForRevocationGone(id string, timeout time.Duratio
 	for time.Now().Before(deadline) {
 		if !h.HasRevocation(id) {
 			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+// WaitForNetworkSetting polls until the Network Setting at path holds value with the given
+// source in both the router's RDM and the router's Network Setting values, or timeout elapses.
+// Returns true if it does within the timeout.
+func (h *EdgeRouterHelper) WaitForNetworkSetting(path string, value netsettings.Value, source netsettings.Source, timeout time.Duration) bool {
+	entry := netsettings.Lookup(path)
+	if entry == nil {
+		return false
+	}
+
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if setting, ok := h.GetRouterDataModel().NetworkSettings.Get(path); ok {
+			published, _ := edge_ctrl_pb.DecodeNetworkSettingValue(setting.Value)
+			inEffect, inEffectSource, _ := h.GetNetworkSettings().State(entry)
+			if published.Equal(value) && edge_ctrl_pb.DecodeNetworkSettingSource(setting.Source) == source &&
+				inEffect.Equal(value) && inEffectSource == source {
+				return true
+			}
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

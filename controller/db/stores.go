@@ -114,6 +114,7 @@ type Stores struct {
 	Identity                IdentityStore
 	IdentityType            IdentityTypeStore
 	Index                   boltz.Store
+	NetworkSetting          NetworkSettingStore
 	Session                 SessionStore
 	Revocation              RevocationStore
 	ServiceEdgeRouterPolicy ServiceEdgeRouterPolicyStore
@@ -214,6 +215,7 @@ type stores struct {
 	externalJwtSigner       *externalJwtSignerStoreImpl
 	identity                *identityStoreImpl
 	identityType            *IdentityTypeStoreImpl
+	networkSetting          *networkSettingStoreImpl
 	revocation              *revocationStoreImpl
 	serviceEdgeRouterPolicy *serviceEdgeRouterPolicyStoreImpl
 	servicePolicy           *servicePolicyStoreImpl
@@ -271,6 +273,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 	internalStores.identity = newIdentityStore(internalStores)
 	internalStores.identityType = newIdentityTypeStore(internalStores)
 	internalStores.enrollment = newEnrollmentStore(internalStores)
+	internalStores.networkSetting = newNetworkSettingStore(internalStores)
 	internalStores.revocation = newRevocationStore(internalStores)
 	internalStores.serviceEdgeRouterPolicy = newServiceEdgeRouterPolicyStore(internalStores)
 	internalStores.servicePolicy = newServicePolicyStore(internalStores)
@@ -300,6 +303,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 		TransitRouter:           internalStores.transitRouter,
 		Identity:                internalStores.identity,
 		IdentityType:            internalStores.identityType,
+		NetworkSetting:          internalStores.networkSetting,
 		Revocation:              internalStores.revocation,
 		ServiceEdgeRouterPolicy: internalStores.serviceEdgeRouterPolicy,
 		ServicePolicy:           internalStores.servicePolicy,

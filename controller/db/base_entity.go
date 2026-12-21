@@ -36,6 +36,7 @@ const (
 	EntityTypeIdentities                = "identities"
 	EntityTypeIdentityTypes             = "identityTypes"
 	EntityTypeMfas                      = "mfas"
+	EntityTypeNetworkSettings           = "networkSettings"
 	EntityTypeRevocations               = "revocations"
 	EntityTypeServicePolicies           = "servicePolicies"
 	EntityTypeServiceEdgeRouterPolicies = "serviceEdgeRouterPolicies"

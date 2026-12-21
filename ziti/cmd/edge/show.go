@@ -36,7 +36,64 @@ func NewShowCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 
 	showCmd.AddCommand(newShowConfigTypeAction(out, errOut))
 	showCmd.AddCommand(newShowConfigAction(out, errOut))
+	showCmd.AddCommand(newShowNetworkSettingAction(out, errOut))
 	return showCmd
+}
+
+func newShowNetworkSettingAction(out io.Writer, errOut io.Writer) *cobra.Command {
+	action := &showNetworkSettingAction{
+		Options: api.Options{
+			CommonOptions: common.CommonOptions{
+				Out: out,
+				Err: errOut,
+			},
+		},
+	}
+
+	showNetworkSettingCmd := &cobra.Command{
+		Use:               "network-setting <path>",
+		Aliases:           []string{"network-settings", "ns"},
+		Short:             "displays the value in effect of a given network setting as JSON",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeNetworkSettingPath,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			action.Cmd = cmd
+			action.Args = args
+			return action.run(cmd, args)
+		},
+	}
+
+	action.AddCommonFlags(showNetworkSettingCmd)
+
+	return showNetworkSettingCmd
+}
+
+type showNetworkSettingAction struct {
+	api.Options
+}
+
+func (self *showNetworkSettingAction) run(_ *cobra.Command, args []string) error {
+	client, err := util.NewEdgeManagementClient(&self.Options)
+	if err != nil {
+		return err
+	}
+
+	detail, err := detailNetworkSetting(client, args[0])
+	if err != nil {
+		return err
+	}
+
+	if self.OutputJSONResponse {
+		return nil
+	}
+
+	formattedData, err := json.MarshalIndent(detail.Value, "", "    ")
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintln(self.Out, string(formattedData))
+	return err
 }
 
 func newShowConfigAction(out io.Writer, errOut io.Writer) *cobra.Command {
