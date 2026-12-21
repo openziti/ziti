@@ -348,6 +348,44 @@ func Test_Value_JSONRoundTrip(t *testing.T) {
 	})
 }
 
+func Test_ParseE2EESupportedModes(t *testing.T) {
+	valid := map[string][]E2EEMode{
+		"tls13":                   {"tls13"},
+		"tls13,libsodium":         {"tls13", "libsodium"},
+		"libsodium,my-mode,tls13": {"libsodium", "my-mode", "tls13"},
+	}
+	for header, expected := range valid {
+		t.Run("parses "+header, func(t *testing.T) {
+			modes, err := ParseE2EESupportedModes([]byte(header))
+
+			require.NoError(t, err)
+			require.Equal(t, expected, modes)
+		})
+	}
+
+	invalid := map[string][]byte{
+		"an empty header":   {},
+		"a nil header":      nil,
+		"a space":           []byte("tls13, libsodium"),
+		"a trailing comma":  []byte("tls13,"),
+		"a leading comma":   []byte(",tls13"),
+		"an empty name":     []byte("tls13,,libsodium"),
+		"the reserved name": []byte("tls13,legacy"),
+		"an upper case":     []byte("TLS13"),
+		"bytes not UTF-8":   {0xff, 0xfe},
+		"a NUL":             {'t', 'l', 's', '1', '3', 0},
+		"a name too long":   []byte(strings.Repeat("a", E2EEModeNameMaxLength+1)),
+	}
+	for name, header := range invalid {
+		t.Run("rejects "+name, func(t *testing.T) {
+			modes, err := ParseE2EESupportedModes(header)
+
+			require.Error(t, err)
+			require.Nil(t, modes)
+		})
+	}
+}
+
 func Test_ValidateE2EEModeName(t *testing.T) {
 	valid := []string{"tls13", "libsodium", "a", "my-mode-2", strings.Repeat("a", E2EEModeNameMaxLength)}
 	for _, name := range valid {

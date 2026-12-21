@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 )
 
@@ -225,6 +226,80 @@ func encryptionDataMissing(msg string) controllerError {
 		Code:      edge.ErrorCodeEncryptionDataMissing,
 		RetryHint: edge.RetryStartOver,
 	}
+}
+
+// E2eeNoSupportedModeError denies a circuit because the E2EE Supported Modes header of one side
+// holds no mode the network allows, or could not be parsed. Side is "dialer" or "host".
+type E2eeNoSupportedModeError struct {
+	Side    string
+	Allowed []netsettings.E2EEMode
+}
+
+func (self E2eeNoSupportedModeError) Error() string {
+	return fmt.Sprintf("the %s supports no end-to-end encryption mode this network allows, allowed modes: %v", self.Side, self.Allowed)
+}
+
+func (E2eeNoSupportedModeError) ErrorCode() uint32 {
+	return edge.ErrorCodeE2eeNoSupportedMode
+}
+
+func (E2eeNoSupportedModeError) GetRetryHint() edge.RetryHint {
+	return edge.RetryNotRetriable
+}
+
+// E2eeNoCommonModeError denies a circuit because the dialer and the host share no mode the
+// network allows. Dialer and Host hold the allowed modes each side supports.
+type E2eeNoCommonModeError struct {
+	Dialer []netsettings.E2EEMode
+	Host   []netsettings.E2EEMode
+}
+
+func (self E2eeNoCommonModeError) Error() string {
+	return fmt.Sprintf("the dialer and the host share no end-to-end encryption mode this network allows, the dialer supports %v, the host supports %v", self.Dialer, self.Host)
+}
+
+func (E2eeNoCommonModeError) ErrorCode() uint32 {
+	return edge.ErrorCodeE2eeNoCommonMode
+}
+
+func (E2eeNoCommonModeError) GetRetryHint() edge.RetryHint {
+	return edge.RetryNotRetriable
+}
+
+// E2eeLegacyNotAllowedError denies a circuit because one side sent no E2EE Supported Modes header
+// and the network does not allow Legacy E2EE. Side is "dialer" or "host".
+type E2eeLegacyNotAllowedError struct {
+	Side string
+}
+
+func (self E2eeLegacyNotAllowedError) Error() string {
+	return fmt.Sprintf("the %s sent no end-to-end encryption modes and this network does not allow Legacy E2EE", self.Side)
+}
+
+func (E2eeLegacyNotAllowedError) ErrorCode() uint32 {
+	return edge.ErrorCodeE2eeLegacyNotAllowed
+}
+
+func (E2eeLegacyNotAllowedError) GetRetryHint() edge.RetryHint {
+	return edge.RetryNotRetriable
+}
+
+// E2eeInvalidDialNonceError denies a circuit because the dialer's dial nonce is missing or fails
+// the length or character rules.
+type E2eeInvalidDialNonceError struct {
+	Reason string
+}
+
+func (self E2eeInvalidDialNonceError) Error() string {
+	return "invalid dial nonce: " + self.Reason
+}
+
+func (E2eeInvalidDialNonceError) ErrorCode() uint32 {
+	return edge.ErrorCodeE2eeInvalidDialNonce
+}
+
+func (E2eeInvalidDialNonceError) GetRetryHint() edge.RetryHint {
+	return edge.RetryNotRetriable
 }
 
 type genericControllerError struct {

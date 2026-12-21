@@ -19,6 +19,7 @@ package netsettings
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // E2EEMode names an end-to-end encryption mode.
@@ -54,6 +55,24 @@ func ValidateE2EEModeName(name string) error {
 		return fmt.Errorf("'%s' is a reserved mode name", E2EEModeLegacy)
 	}
 	return nil
+}
+
+// ParseE2EESupportedModes returns the mode names in an E2EE Supported Modes header: names
+// separated by commas with no spaces. It returns an error for an empty header and for any name
+// ValidateE2EEModeName rejects, the reserved name legacy included.
+func ParseE2EESupportedModes(header []byte) ([]E2EEMode, error) {
+	if len(header) == 0 {
+		return nil, errors.New("no mode names")
+	}
+	names := strings.Split(string(header), ",")
+	modes := make([]E2EEMode, 0, len(names))
+	for _, name := range names {
+		if err := ValidateE2EEModeName(name); err != nil {
+			return nil, err
+		}
+		modes = append(modes, E2EEMode(name))
+	}
+	return modes, nil
 }
 
 // E2EEAllowedModes holds the end-to-end encryption modes the network allows, in order of
