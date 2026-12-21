@@ -1050,9 +1050,9 @@ func (self *edgeClientConn) processConnect(req *channel.Message, ch channel.Chan
 		return
 	}
 
-	if sizeErr := checkE2EEHeaderSizes(req.Headers); sizeErr != nil {
-		log.WithError(sizeErr).Error("rejecting connect, E2EE header too large")
-		self.sendStateClosedDenial(sizeErr, req)
+	if e2eeErr := self.checkE2EEHeaders(req.Headers, e2eeSideDialer); e2eeErr != nil {
+		log.WithError(e2eeErr).Error("rejecting connect, E2EE headers not accepted")
+		self.sendStateClosedDenial(e2eeErr, req)
 		return
 	}
 
@@ -1163,9 +1163,9 @@ func (self *edgeClientConn) processConnectV2(req *channel.Message, ch channel.Ch
 		return
 	}
 
-	if sizeErr := checkE2EEHeaderSizes(req.Headers); sizeErr != nil {
-		log.WithError(sizeErr).Error("rejecting connect-v2, E2EE header too large")
-		self.sendStateClosedDenial(sizeErr, req)
+	if e2eeErr := self.checkE2EEHeaders(req.Headers, e2eeSideDialer); e2eeErr != nil {
+		log.WithError(e2eeErr).Error("rejecting connect-v2, E2EE headers not accepted")
+		self.sendStateClosedDenial(e2eeErr, req)
 		return
 	}
 
@@ -1413,9 +1413,9 @@ func (self *edgeClientConn) processBindV2(serviceSessionToken *state.ServiceSess
 		return
 	}
 
-	if sizeErr := checkE2EEHeaderSizes(req.Headers); sizeErr != nil {
-		log.WithError(sizeErr).Error("rejecting bind, E2EE header too large")
-		self.sendStateClosedDenial(sizeErr, req)
+	if e2eeErr := self.checkE2EEHeaders(req.Headers, e2eeSideHost); e2eeErr != nil {
+		log.WithError(e2eeErr).Error("rejecting bind, E2EE headers not accepted")
+		self.sendStateClosedDenial(e2eeErr, req)
 		return
 	}
 

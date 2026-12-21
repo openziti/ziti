@@ -18,14 +18,19 @@ package xgress_edge
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/openziti/channel/v5"
 	sdkedge "github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common/netsettings"
 )
 
 const (
+	e2eeSideDialer = "dialer"
+	e2eeSideHost   = "host"
+
 	// e2eeHeaderMin and e2eeHeaderMax bound the E2EE header range.
 	e2eeHeaderMin = sdkedge.E2EESupportedModesHeader
 	e2eeHeaderMax = sdkedge.E2EEPeerDataHeaderMax
@@ -81,6 +86,63 @@ func NewE2eeHeaderTooLargeError(msg string) *EdgeError {
 		Code:      sdkedge.ErrorCodeE2eeHeaderTooLarge,
 		RetryHint: sdkedge.RetryNotRetriable,
 	}
+}
+
+// NewE2eeNoSupportedModeError creates an EdgeError with the ErrorCodeE2eeNoSupportedMode code.
+// side is "dialer" or "host". allowed holds the modes the network allows.
+func NewE2eeNoSupportedModeError(side string, allowed []netsettings.E2EEMode) *EdgeError {
+	return &EdgeError{
+		Message:   fmt.Sprintf("the %s supports no end-to-end encryption mode this network allows, allowed modes: %v", side, allowed),
+		Code:      sdkedge.ErrorCodeE2eeNoSupportedMode,
+		RetryHint: sdkedge.RetryNotRetriable,
+	}
+}
+
+// NewE2eeLegacyNotAllowedError creates an EdgeError with the ErrorCodeE2eeLegacyNotAllowed code.
+// side is "dialer" or "host".
+func NewE2eeLegacyNotAllowedError(side string) *EdgeError {
+	return &EdgeError{
+		Message:   fmt.Sprintf("the %s sent no end-to-end encryption modes and this network does not allow Legacy E2EE", side),
+		Code:      sdkedge.ErrorCodeE2eeLegacyNotAllowed,
+		RetryHint: sdkedge.RetryNotRetriable,
+	}
+}
+
+// checkE2EESupportedModes decides whether a router denies a connect or a bind from the E2EE
+// Supported Modes header alone. A request without the header is denied when allowLegacy is false.
+// A header that can't be parsed or names no entry of allowed is denied. It returns nil when the
+// controller is left to decide.
+func checkE2EESupportedModes(allowed []netsettings.E2EEMode, allowLegacy bool, headers channel.Headers, side string) *EdgeError {
+	header, sent := headers[sdkedge.E2EESupportedModesHeader]
+	if !sent {
+		if !allowLegacy {
+			return NewE2eeLegacyNotAllowedError(side)
+		}
+		return nil
+	}
+
+	supported, err := netsettings.ParseE2EESupportedModes(header)
+	if err == nil {
+		for _, mode := range supported {
+			if slices.Contains(allowed, mode) {
+				return nil
+			}
+		}
+	}
+
+	return NewE2eeNoSupportedModeError(side, allowed)
+}
+
+// checkE2EEHeaders checks the E2EE headers of a connect or a bind: their size limits first, then
+// the E2EE Supported Modes header against the router's copy of the Network Settings. side is
+// "dialer" for a connect and "host" for a bind. It returns nil when the request can go on.
+func (self *edgeClientConn) checkE2EEHeaders(headers channel.Headers, side string) *EdgeError {
+	if err := checkE2EEHeaderSizes(headers); err != nil {
+		return err
+	}
+
+	settings := self.listener.factory.stateManager.GetNetworkSettings()
+	return checkE2EESupportedModes(netsettings.E2EEAllowedModes.Load(settings), netsettings.E2EEAllowLegacy.Load(settings), headers, side)
 }
 
 // checkE2EEHeaderSizes checks the E2EE headers an SDK sent against their size limits. It returns

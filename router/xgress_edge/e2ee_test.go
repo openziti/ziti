@@ -21,6 +21,7 @@ import (
 
 	"github.com/openziti/channel/v5"
 	sdkedge "github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/stretchr/testify/require"
 )
 
@@ -125,6 +126,77 @@ func Test_CheckE2EEHeaderSizes(t *testing.T) {
 		err := checkE2EEHeaderSizes(headers)
 
 		require.Nil(t, err, "the 3000-3099 headers have their own limits")
+	})
+}
+
+func Test_CheckE2EESupportedModes(t *testing.T) {
+	t.Run("no header is left to the controller when Legacy E2EE is allowed", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13, netsettings.E2EEModeLibsodium}
+		headers := channel.Headers{}
+
+		err := checkE2EESupportedModes(allowed, true, headers, e2eeSideDialer)
+
+		require.Nil(t, err)
+	})
+
+	t.Run("no header is denied when Legacy E2EE is not allowed", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13, netsettings.E2EEModeLibsodium}
+		headers := channel.Headers{}
+
+		err := checkE2EESupportedModes(allowed, false, headers, e2eeSideHost)
+
+		require.NotNil(t, err)
+		require.Equal(t, sdkedge.ErrorCodeE2eeLegacyNotAllowed, err.Code)
+		require.Equal(t, sdkedge.RetryNotRetriable, err.RetryHint)
+		require.Equal(t, "the host sent no end-to-end encryption modes and this network does not allow Legacy E2EE", err.Message)
+	})
+
+	t.Run("a header naming an allowed mode is accepted", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+		headers := channel.Headers{
+			sdkedge.E2EESupportedModesHeader: []byte("libsodium,tls13"),
+		}
+
+		err := checkE2EESupportedModes(allowed, false, headers, e2eeSideDialer)
+
+		require.Nil(t, err)
+	})
+
+	t.Run("a header naming no allowed mode is denied", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+		headers := channel.Headers{
+			sdkedge.E2EESupportedModesHeader: []byte("libsodium"),
+		}
+
+		err := checkE2EESupportedModes(allowed, true, headers, e2eeSideDialer)
+
+		require.NotNil(t, err)
+		require.Equal(t, sdkedge.ErrorCodeE2eeNoSupportedMode, err.Code)
+		require.Equal(t, sdkedge.RetryNotRetriable, err.RetryHint)
+		require.Equal(t, "the dialer supports no end-to-end encryption mode this network allows, allowed modes: [tls13]", err.Message)
+	})
+
+	t.Run("a header that cannot be parsed is denied", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+
+		for name, header := range map[string]string{
+			"empty":           "",
+			"a space":         "tls13, libsodium",
+			"an empty name":   "tls13,",
+			"the name legacy": "tls13,legacy",
+			"upper case":      "TLS13",
+		} {
+			t.Run(name, func(t *testing.T) {
+				headers := channel.Headers{
+					sdkedge.E2EESupportedModesHeader: []byte(header),
+				}
+
+				err := checkE2EESupportedModes(allowed, true, headers, e2eeSideHost)
+
+				require.NotNil(t, err)
+				require.Equal(t, sdkedge.ErrorCodeE2eeNoSupportedMode, err.Code)
+			})
+		}
 	})
 }
 
