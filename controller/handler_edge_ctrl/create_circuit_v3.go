@@ -249,10 +249,14 @@ func (self *createCircuitV3RequestContext) newCircuitCreateParms(serviceId strin
 		clientId:     &identity.TokenId{Token: self.identityId(), Data: peerData},
 		logCtx:       self.logContext,
 		deadline:     time.Now().Add(self.handler.getAppEnv().GetHostController().GetNetwork().GetOptions().RouteTimeout),
+		reqCtx:       &self.baseSessionRequestContext,
 	}
 }
 
+var _ model.CircuitPeerDataParams = (*connectV3CircuitParams)(nil)
+
 type connectV3CircuitParams struct {
+	reqCtx       *baseSessionRequestContext
 	circuitId    string
 	serviceId    string
 	identityId   string
@@ -286,6 +290,11 @@ func (self *connectV3CircuitParams) GetCircuitTags(t xt.CostedTerminator) map[st
 		"clientId":  self.identityId,
 		"hostId":    t.GetHostId(),
 	}
+}
+
+// GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.
+func (self *connectV3CircuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+	return self.reqCtx.e2eePeerData(self.clientId.Data, circuitId, terminator)
 }
 
 func (self *connectV3CircuitParams) GetLogContext() logcontext.Context {

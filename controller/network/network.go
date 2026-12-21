@@ -789,6 +789,13 @@ func (network *Network) CreateCircuit(params model.CreateCircuitParams) (*model.
 
 		circuit.Terminator = terminator
 
+		egressData, circuitErr := egressPeerData(params, circuitId, terminator)
+		if circuitErr != nil {
+			network.CircuitFailedEvent(circuitId, params, startTime, nil, terminator, circuitErr.Cause())
+			network.ServiceDialOtherError(serviceId)
+			return circuit, circuitErr
+		}
+
 		// 4: Create Path
 		path, pathErr := network.CreatePathWithNodes(pathNodes)
 		if pathErr != nil {
@@ -806,7 +813,7 @@ func (network *Network) CreateCircuit(params model.CreateCircuitParams) (*model.
 
 		// 4a: Create Route Messages
 		rms := network.CreateRouteMessages(path, attempt, circuitId, terminator, deadline)
-		rms[len(rms)-1].Egress.PeerData = clientId.Data
+		rms[len(rms)-1].Egress.PeerData = egressData
 		for _, msg := range rms {
 			msg.Context = &ctrl_pb.Context{
 				Fields:      ctx.GetStringFields(),
@@ -901,6 +908,20 @@ func (network *Network) CreateCircuit(params model.CreateCircuitParams) (*model.
 			Debug("created circuit")
 		return circuit, nil
 	}
+}
+
+// egressPeerData returns the peer data sent to the terminating router of a circuit: what params
+// supplies when it is a model.CircuitPeerDataParams, the client's peer data otherwise.
+func egressPeerData(params model.CreateCircuitParams, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, CircuitError) {
+	peerDataParams, ok := params.(model.CircuitPeerDataParams)
+	if !ok {
+		return params.GetClientId().Data, nil
+	}
+	peerData, err := peerDataParams.GetPeerData(circuitId, terminator)
+	if err != nil {
+		return nil, newCircuitErrWrap(CircuitFailurePeerDataRejected, err)
+	}
+	return peerData, nil
 }
 
 func (network *Network) ReportForwardingFaults(ffr *ForwardingFaultReport) {

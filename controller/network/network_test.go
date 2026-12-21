@@ -183,6 +183,68 @@ func TestCreateCircuit(t *testing.T) {
 	assert.Equal(t, CircuitFailureNoTerminators, cerr.Cause())
 }
 
+type testClientIdCircuitParams struct {
+	testCreateCircuitParams
+	clientId *identity.TokenId
+}
+
+func (t testClientIdCircuitParams) GetClientId() *identity.TokenId {
+	return t.clientId
+}
+
+type testPeerDataCircuitParams struct {
+	testClientIdCircuitParams
+	peerData   xt.PeerData
+	err        error
+	circuitId  string
+	terminator xt.CostedTerminator
+}
+
+func (t *testPeerDataCircuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+	t.circuitId = circuitId
+	t.terminator = terminator
+	return t.peerData, t.err
+}
+
+func TestEgressPeerData(t *testing.T) {
+	terminator := &model.RoutingTerminator{Terminator: &model.Terminator{BaseEntity: models.BaseEntity{Id: "t0"}}}
+
+	t.Run("params that supply no peer data send the client's", func(t *testing.T) {
+		params := testClientIdCircuitParams{clientId: &identity.TokenId{Token: "client", Data: map[uint32][]byte{1: []byte("client")}}}
+
+		peerData, err := egressPeerData(params, "circuit-1", terminator)
+
+		assert.Nil(t, err)
+		assert.Equal(t, xt.PeerData{1: []byte("client")}, peerData)
+	})
+
+	t.Run("params that supply peer data replace the client's", func(t *testing.T) {
+		params := &testPeerDataCircuitParams{
+			testClientIdCircuitParams: testClientIdCircuitParams{clientId: &identity.TokenId{Token: "client", Data: map[uint32][]byte{1: []byte("client")}}},
+			peerData:                  xt.PeerData{2: []byte("supplied")},
+		}
+
+		peerData, err := egressPeerData(params, "circuit-1", terminator)
+
+		assert.Nil(t, err)
+		assert.Equal(t, xt.PeerData{2: []byte("supplied")}, peerData)
+		assert.Equal(t, "circuit-1", params.circuitId)
+		assert.Same(t, terminator, params.terminator)
+	})
+
+	t.Run("an error from the params is a circuit error that wraps it", func(t *testing.T) {
+		cause := errors.New("no common mode")
+		params := &testPeerDataCircuitParams{err: cause}
+
+		peerData, err := egressPeerData(params, "circuit-1", terminator)
+
+		assert.Nil(t, peerData)
+		require.NotNil(t, err)
+		assert.ErrorIs(t, err, cause)
+		assert.Equal(t, CircuitFailurePeerDataRejected, err.Cause())
+	})
+}
+
 type VersionProviderTest struct {
 }
 

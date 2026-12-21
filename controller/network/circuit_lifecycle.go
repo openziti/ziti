@@ -99,6 +99,7 @@ const (
 	CircuitFailureRouterErrPortNotAllowed          CircuitFailureCause = "ROUTER_ERR_PORT_NOT_ALLOWED"
 	CircuitFailureRouterErrInvalidLinkDest         CircuitFailureCause = "ROUTER_ERR_INVALID_LINK_DESTINATION"
 	CircuitFailureRouterErrResourcesNotAvailable   CircuitFailureCause = "ROUTER_ERR_RESOURCES_NOT_AVAILABLE"
+	CircuitFailurePeerDataRejected                 CircuitFailureCause = "PEER_DATA_REJECTED"
 )
 
 type CircuitError interface {

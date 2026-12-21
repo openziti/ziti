@@ -313,6 +313,175 @@ func Test_NewE2EECircuitJWT(t *testing.T) {
 	}
 }
 
+func e2eeDialerPeerData(supportedModes string, dialNonce string) map[uint32][]byte {
+	return map[uint32][]byte{
+		uint32(edge.E2EESupportedModesHeader): []byte(supportedModes),
+		uint32(edge.E2EEDialNonceHeader):      []byte(dialNonce),
+	}
+}
+
+func Test_DecideE2EE(t *testing.T) {
+	builtIn := []netsettings.E2EEMode{netsettings.E2EEModeTLS13, netsettings.E2EEModeLibsodium}
+	nonce := "aaaaaaaaaaaaaaaa"
+
+	t.Run("both sides sent modes", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, true, e2eeDialerPeerData("tls13,libsodium", nonce), e2eePeerData("libsodium"))
+
+		require.Nil(t, err)
+		require.Equal(t, netsettings.E2EEModeLibsodium, decision.mode)
+		require.True(t, decision.issueJWT)
+		require.Equal(t, nonce, decision.dialNonce)
+	})
+
+	t.Run("neither side sent modes", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, true, map[uint32][]byte{uint32(edge.PublicKeyHeader): []byte("key")}, nil)
+
+		require.Nil(t, err)
+		require.Equal(t, netsettings.E2EEModeLegacy, decision.mode)
+		require.False(t, decision.issueJWT, "no Circuit JWT when no side sent modes")
+		require.Empty(t, decision.dialNonce)
+	})
+
+	t.Run("only the dialer sent modes", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, true, e2eeDialerPeerData("tls13", nonce), nil)
+
+		require.Nil(t, err)
+		require.Equal(t, netsettings.E2EEModeLegacy, decision.mode)
+		require.True(t, decision.issueJWT)
+		require.Equal(t, nonce, decision.dialNonce)
+	})
+
+	t.Run("only the host sent modes", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, true, nil, e2eePeerData("tls13"))
+
+		require.Nil(t, err)
+		require.Equal(t, netsettings.E2EEModeLegacy, decision.mode)
+		require.True(t, decision.issueJWT)
+		require.Empty(t, decision.dialNonce)
+	})
+
+	t.Run("a new mode with no dial nonce is denied", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, true, e2eePeerData("tls13"), e2eePeerData("tls13"))
+
+		require.NotNil(t, err)
+		require.Nil(t, decision)
+		require.Equal(t, edge.ErrorCodeE2eeInvalidDialNonce, err.ErrorCode())
+	})
+
+	t.Run("a new mode with an invalid dial nonce is denied", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, true, e2eeDialerPeerData("tls13", "too-short"), e2eePeerData("tls13"))
+
+		require.NotNil(t, err)
+		require.Nil(t, decision)
+		require.Equal(t, edge.ErrorCodeE2eeInvalidDialNonce, err.ErrorCode())
+	})
+
+	t.Run("a legacy circuit with an invalid dial nonce is denied", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, true, e2eeDialerPeerData("tls13", "has/a/slash/in/it/"), nil)
+
+		require.NotNil(t, err)
+		require.Nil(t, decision)
+		require.Equal(t, edge.ErrorCodeE2eeInvalidDialNonce, err.ErrorCode())
+	})
+
+	t.Run("a dial nonce sent without modes is still checked", func(t *testing.T) {
+		dialer := map[uint32][]byte{uint32(edge.E2EEDialNonceHeader): []byte(strings.Repeat("a", 65))}
+
+		decision, err := decideE2EE(builtIn, true, dialer, nil)
+
+		require.NotNil(t, err)
+		require.Nil(t, decision)
+		require.Equal(t, edge.ErrorCodeE2eeInvalidDialNonce, err.ErrorCode())
+	})
+
+	t.Run("a denial from the mode pick is returned", func(t *testing.T) {
+		decision, err := decideE2EE(builtIn, false, e2eeDialerPeerData("tls13", nonce), nil)
+
+		require.NotNil(t, err)
+		require.Nil(t, decision)
+		require.Equal(t, edge.ErrorCodeE2eeLegacyNotAllowed, err.ErrorCode())
+	})
+}
+
+func Test_E2EEDecision_PeerData(t *testing.T) {
+	t.Run("a new mode", func(t *testing.T) {
+		decision := &e2eeDecision{mode: netsettings.E2EEModeTLS13, issueJWT: true, circuitJWT: "the.circuit.jwt"}
+		in := map[uint32][]byte{
+			uint32(edge.PublicKeyHeader):          []byte("key"),
+			uint32(edge.E2EESupportedModesHeader): []byte("tls13"),
+			uint32(edge.E2EEDialNonceHeader):      []byte("aaaaaaaaaaaaaaaa"),
+			3100:                                  []byte("opaque"),
+		}
+
+		out := decision.peerData(in)
+
+		require.Equal(t, map[uint32][]byte{
+			uint32(edge.E2EESupportedModesHeader): []byte("tls13"),
+			uint32(edge.E2EEDialNonceHeader):      []byte("aaaaaaaaaaaaaaaa"),
+			uint32(edge.E2EEDeterminedModeHeader): []byte("tls13"),
+			uint32(edge.E2EECircuitJWTHeader):     []byte("the.circuit.jwt"),
+			3100:                                  []byte("opaque"),
+		}, out)
+		require.Contains(t, in, uint32(edge.PublicKeyHeader), "the input is not changed")
+		require.NotContains(t, in, uint32(edge.E2EEDeterminedModeHeader), "the input is not changed")
+	})
+
+	t.Run("legacy with a Circuit JWT keeps the public key", func(t *testing.T) {
+		decision := &e2eeDecision{mode: netsettings.E2EEModeLegacy, issueJWT: true, circuitJWT: "the.circuit.jwt"}
+		in := map[uint32][]byte{uint32(edge.PublicKeyHeader): []byte("key")}
+
+		out := decision.peerData(in)
+
+		require.Equal(t, map[uint32][]byte{
+			uint32(edge.PublicKeyHeader):          []byte("key"),
+			uint32(edge.E2EEDeterminedModeHeader): []byte("legacy"),
+			uint32(edge.E2EECircuitJWTHeader):     []byte("the.circuit.jwt"),
+		}, out)
+	})
+
+	t.Run("legacy with no modes sent adds nothing", func(t *testing.T) {
+		decision := &e2eeDecision{mode: netsettings.E2EEModeLegacy}
+		in := map[uint32][]byte{uint32(edge.PublicKeyHeader): []byte("key"), 1005: []byte("other")}
+
+		out := decision.peerData(in)
+
+		require.Equal(t, in, out)
+	})
+
+	t.Run("a determined mode and a Circuit JWT from a peer are replaced", func(t *testing.T) {
+		decision := &e2eeDecision{mode: netsettings.E2EEModeLibsodium, issueJWT: true, circuitJWT: "the.circuit.jwt"}
+		in := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte("legacy"),
+			uint32(edge.E2EECircuitJWTHeader):     []byte("a.forged.jwt"),
+		}
+
+		out := decision.peerData(in)
+
+		require.Equal(t, []byte("libsodium"), out[uint32(edge.E2EEDeterminedModeHeader)])
+		require.Equal(t, []byte("the.circuit.jwt"), out[uint32(edge.E2EECircuitJWTHeader)])
+	})
+
+	t.Run("a determined mode and a Circuit JWT from a peer are dropped when no modes were sent", func(t *testing.T) {
+		decision := &e2eeDecision{mode: netsettings.E2EEModeLegacy}
+		in := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte("tls13"),
+			uint32(edge.E2EECircuitJWTHeader):     []byte("a.forged.jwt"),
+		}
+
+		out := decision.peerData(in)
+
+		require.Empty(t, out)
+	})
+
+	t.Run("legacy with no Circuit JWT writes only the determined mode", func(t *testing.T) {
+		decision := &e2eeDecision{mode: netsettings.E2EEModeLegacy, issueJWT: true}
+
+		out := decision.peerData(nil)
+
+		require.Equal(t, map[uint32][]byte{uint32(edge.E2EEDeterminedModeHeader): []byte("legacy")}, out)
+	})
+}
+
 func Test_ValidateE2EEDialNonce(t *testing.T) {
 	valid := map[string]string{
 		"the shortest":          strings.Repeat("a", 16),

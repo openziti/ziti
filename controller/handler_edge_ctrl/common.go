@@ -15,6 +15,7 @@ import (
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/common/logcontext"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/db"
@@ -134,6 +135,7 @@ type baseSessionRequestContext struct {
 	env                 model.Env
 	accessClaims        *common.AccessClaims
 	serviceAccessClaims *common.ServiceAccessClaims
+	e2ee                *e2eeDecision
 }
 
 // sessionLoggingFields returns the log fields describing the service session this request was
@@ -689,7 +691,8 @@ func (self *baseSessionRequestContext) createCircuit(terminatorInstanceId string
 	returnPeerData := map[uint32][]byte{}
 
 	if self.err == nil {
-		if self.service.EncryptionRequired && peerData[uint32(edge.PublicKeyHeader)] == nil {
+		_, sentE2EEModes := peerData[uint32(edge.E2EESupportedModesHeader)]
+		if !sentE2EEModes && self.service.EncryptionRequired && peerData[uint32(edge.PublicKeyHeader)] == nil {
 			self.err = encryptionDataMissing("encryption required on service, initiator did not send public header")
 			return nil, nil
 		}
@@ -718,7 +721,8 @@ func (self *baseSessionRequestContext) createCircuit(terminatorInstanceId string
 				returnPeerData[k] = v
 			}
 
-			if self.service.EncryptionRequired && returnPeerData[uint32(edge.PublicKeyHeader)] == nil {
+			legacy := self.e2ee == nil || self.e2ee.mode == netsettings.E2EEModeLegacy
+			if legacy && self.service.EncryptionRequired && returnPeerData[uint32(edge.PublicKeyHeader)] == nil {
 				self.err = encryptionDataMissing("encryption required on service, terminator did not send public header")
 				if err = n.RemoveCircuit(circuit.Id, true); err != nil {
 					logrus.
@@ -729,9 +733,88 @@ func (self *baseSessionRequestContext) createCircuit(terminatorInstanceId string
 				}
 				return circuit, nil
 			}
+
+			if self.e2ee != nil {
+				returnPeerData = self.e2ee.peerData(returnPeerData)
+			}
 		}
 	}
 	return circuit, returnPeerData
+}
+
+// dialerIdentityId returns the id of the identity a circuit is being created for: the session's
+// identity, the API session JWT's subject, or the source router for its own tunneler.
+func (self *baseSessionRequestContext) dialerIdentityId() string {
+	if self.session != nil {
+		return self.session.IdentityId
+	}
+	if self.accessClaims != nil {
+		return self.accessClaims.Subject
+	}
+	return self.sourceRouter.Id
+}
+
+// e2eePeerData decides the end-to-end encryption of a circuit to terminator and returns the peer
+// data for the terminating router. It keeps the decision for the response to the dialer.
+func (self *baseSessionRequestContext) e2eePeerData(dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+	appEnv := self.handler.getAppEnv()
+	settings := appEnv.GetNetworkSettings()
+
+	decision, decisionErr := decideE2EE(netsettings.E2EEAllowedModes.Load(settings), netsettings.E2EEAllowLegacy.Load(settings), dialerPeerData, terminator.GetPeerData())
+	if decisionErr != nil {
+		return nil, decisionErr
+	}
+
+	if decision.mode == netsettings.E2EEModeLegacy && self.service.EncryptionRequired && dialerPeerData[uint32(edge.PublicKeyHeader)] == nil {
+		return nil, encryptionDataMissing("encryption required on service, initiator did not send public header")
+	}
+
+	if decision.issueJWT {
+		circuitJWT, err := self.newCircuitJWT(decision, circuitId, terminator)
+		if err != nil {
+			return nil, err
+		}
+		decision.circuitJWT = circuitJWT
+	}
+
+	self.e2ee = decision
+	return decision.peerData(dialerPeerData), nil
+}
+
+// newCircuitJWT returns the signed Circuit JWT for a circuit to terminator. It returns an empty
+// string for a legacy circuit whose terminator has no host identity.
+func (self *baseSessionRequestContext) newCircuitJWT(decision *e2eeDecision, circuitId string, terminator xt.CostedTerminator) (string, error) {
+	appEnv := self.handler.getAppEnv()
+
+	dialer, err := appEnv.GetManagers().Identity.Read(self.dialerIdentityId())
+	if err != nil {
+		return "", fmt.Errorf("could not read the dialing identity for the circuit JWT (%w)", err)
+	}
+
+	var host *model.Identity
+	if hostId := terminator.GetHostId(); hostId != "" {
+		host, err = appEnv.GetManagers().Identity.Read(hostId)
+		if err != nil && !boltz.IsErrNotFoundErr(err) {
+			return "", fmt.Errorf("could not read the hosting identity for the circuit JWT (%w)", err)
+		}
+	}
+
+	if host == nil {
+		if decision.mode == netsettings.E2EEModeLegacy {
+			return "", nil
+		}
+		return "", fmt.Errorf("terminator %s has no hosting identity for the circuit JWT", terminator.GetId())
+	}
+
+	return newE2EECircuitJWT(appEnv.GetRootTlsJwtSigner(), &e2eeCircuit{
+		issuer:    appEnv.RootIssuer(),
+		dialer:    dialer,
+		host:      host,
+		serviceId: self.service.Id,
+		circuitId: circuitId,
+		dialNonce: decision.dialNonce,
+		mode:      decision.mode,
+	}, time.Now())
 }
 
 func (self *baseSessionRequestContext) validateExistingTerminator(terminator *model.Terminator, identityId string, binding string, log *logrus.Entry) controllerError {
@@ -768,6 +851,8 @@ func (self *baseSessionRequestContext) validateExistingTerminator(terminator *mo
 	log.Info("terminator already exists")
 	return nil
 }
+
+var _ model.CircuitPeerDataParams = (*sessionCircuitParams)(nil)
 
 type sessionCircuitParams struct {
 	serviceId    string
@@ -806,6 +891,11 @@ func (self *sessionCircuitParams) GetCircuitTags(t xt.CostedTerminator) map[stri
 	}
 }
 
+// GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.
+func (self *sessionCircuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+	return self.reqCtx.e2eePeerData(self.clientId.Data, circuitId, terminator)
+}
+
 func (self *sessionCircuitParams) GetLogContext() logcontext.Context {
 	return self.logCtx
 }
@@ -817,6 +907,8 @@ func (self *sessionCircuitParams) GetDeadline() time.Time {
 func (self *sessionCircuitParams) GetCircuitId() string {
 	return ""
 }
+
+var _ model.CircuitPeerDataParams = (*tunnelCircuitParams)(nil)
 
 type tunnelCircuitParams struct {
 	serviceId    string
@@ -853,6 +945,11 @@ func (self *tunnelCircuitParams) GetCircuitTags(t xt.CostedTerminator) map[strin
 		"clientId":  self.sourceRouter.Id,
 		"hostId":    hostId,
 	}
+}
+
+// GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.
+func (self *tunnelCircuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+	return self.reqCtx.e2eePeerData(self.clientId.Data, circuitId, terminator)
 }
 
 func (self *tunnelCircuitParams) GetLogContext() logcontext.Context {

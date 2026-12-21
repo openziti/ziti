@@ -95,6 +95,76 @@ func allowedE2EEModes(allowed []netsettings.E2EEMode, peerData map[uint32][]byte
 	return modes, true, nil
 }
 
+// e2eeDecision is what the controller decided about the end-to-end encryption of a circuit.
+type e2eeDecision struct {
+	mode netsettings.E2EEMode
+
+	// issueJWT is true when the dialer or the host sent an E2EE Supported Modes header.
+	issueJWT bool
+
+	// dialNonce is the dialer's dial nonce, empty when it sent none.
+	dialNonce string
+
+	// circuitJWT is the signed Circuit JWT, empty when none was issued.
+	circuitJWT string
+}
+
+// decideE2EE picks the E2EE mode of a circuit and checks the dialer's dial nonce. A dial nonce
+// is required unless the mode is legacy. One that is present is checked whatever the mode.
+func decideE2EE(allowed []netsettings.E2EEMode, allowLegacy bool, dialerPeerData, hostPeerData map[uint32][]byte) (*e2eeDecision, controllerError) {
+	nonce, nonceSent := dialerPeerData[uint32(edge.E2EEDialNonceHeader)]
+	if nonceSent {
+		if err := validateE2EEDialNonce(dialerPeerData); err != nil {
+			return nil, err
+		}
+	}
+
+	mode, err := pickE2EEMode(allowed, allowLegacy, dialerPeerData, hostPeerData)
+	if err != nil {
+		return nil, err
+	}
+
+	if !nonceSent && mode != netsettings.E2EEModeLegacy {
+		return nil, validateE2EEDialNonce(dialerPeerData)
+	}
+
+	_, dialerSent := dialerPeerData[uint32(edge.E2EESupportedModesHeader)]
+	_, hostSent := hostPeerData[uint32(edge.E2EESupportedModesHeader)]
+
+	return &e2eeDecision{
+		mode:      mode,
+		issueJWT:  dialerSent || hostSent,
+		dialNonce: string(nonce),
+	}, nil
+}
+
+// peerData returns a copy of peerData with the decision applied. It removes any E2EE Determined
+// Mode and E2EE Circuit JWT header a peer supplied. When a side sent an E2EE Supported Modes
+// header it writes the picked mode and the Circuit JWT. It drops the Legacy E2EE public key
+// unless the mode is legacy.
+func (self *e2eeDecision) peerData(peerData map[uint32][]byte) map[uint32][]byte {
+	result := make(map[uint32][]byte, len(peerData)+2)
+	for k, v := range peerData {
+		result[k] = v
+	}
+
+	delete(result, uint32(edge.E2EEDeterminedModeHeader))
+	delete(result, uint32(edge.E2EECircuitJWTHeader))
+
+	if self.mode != netsettings.E2EEModeLegacy {
+		delete(result, uint32(edge.PublicKeyHeader))
+	}
+
+	if self.issueJWT {
+		result[uint32(edge.E2EEDeterminedModeHeader)] = []byte(self.mode)
+		if self.circuitJWT != "" {
+			result[uint32(edge.E2EECircuitJWTHeader)] = []byte(self.circuitJWT)
+		}
+	}
+
+	return result
+}
+
 // e2eeCircuit holds what a Circuit JWT states about a circuit.
 type e2eeCircuit struct {
 	issuer    string
