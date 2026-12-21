@@ -1050,6 +1050,12 @@ func (self *edgeClientConn) processConnect(req *channel.Message, ch channel.Chan
 		return
 	}
 
+	if sizeErr := checkE2EEHeaderSizes(req.Headers); sizeErr != nil {
+		log.WithError(sizeErr).Error("rejecting connect, E2EE header too large")
+		self.sendStateClosedDenial(sizeErr, req)
+		return
+	}
+
 	ctrlCh := self.apiSessionToken.SelectCtrlCh(self.listener.factory.ctrls)
 
 	if ctrlCh == nil {
@@ -1121,6 +1127,7 @@ func (self *edgeClientConn) processConnect(req *channel.Message, ch channel.Chan
 		}
 	}
 	copyUnderlayAddrs(req.Headers, initiatorUnderlayAddrHeaders, peerData)
+	addE2EEPeerDataFromSdk(peerData, req.Headers)
 
 	if identityId := self.getIdentityId(); identityId != "" {
 		peerData[ctrl_msg.DialerIdentityIdHeader] = []byte(identityId)
@@ -1153,6 +1160,12 @@ func (self *edgeClientConn) processConnectV2(req *channel.Message, ch channel.Ch
 	if !found {
 		pfxlog.Logger().Error("connId not set. unable to process connectv2 message")
 		self.sendStateClosedReply("connId not set, required", req)
+		return
+	}
+
+	if sizeErr := checkE2EEHeaderSizes(req.Headers); sizeErr != nil {
+		log.WithError(sizeErr).Error("rejecting connect-v2, E2EE header too large")
+		self.sendStateClosedDenial(sizeErr, req)
 		return
 	}
 
@@ -1239,6 +1252,7 @@ func (self *edgeClientConn) processConnectV2(req *channel.Message, ch channel.Ch
 		}
 	}
 	copyUnderlayAddrs(req.Headers, initiatorUnderlayAddrHeaders, peerData)
+	addE2EEPeerDataFromSdk(peerData, req.Headers)
 
 	if identityId := self.getIdentityId(); identityId != "" {
 		peerData[ctrl_msg.DialerIdentityIdHeader] = []byte(identityId)
@@ -1399,6 +1413,12 @@ func (self *edgeClientConn) processBindV2(serviceSessionToken *state.ServiceSess
 		return
 	}
 
+	if sizeErr := checkE2EEHeaderSizes(req.Headers); sizeErr != nil {
+		log.WithError(sizeErr).Error("rejecting bind, E2EE header too large")
+		self.sendStateClosedDenial(sizeErr, req)
+		return
+	}
+
 	terminatorId := idgen.MustNewUUIDString()
 	log = log.WithField("bindConnId", connId).WithField("terminatorId", terminatorId)
 
@@ -1437,6 +1457,7 @@ func (self *edgeClientConn) processBindV2(serviceSessionToken *state.ServiceSess
 	if pubKey, hasKey := req.Headers[sdkedge.PublicKeyHeader]; hasKey {
 		hostData[uint32(sdkedge.PublicKeyHeader)] = pubKey
 	}
+	addE2EEPeerDataFromSdk(hostData, req.Headers)
 
 	supportsInspect, _ := req.GetBoolHeader(sdkedge.SupportsInspectHeader)
 	notifyEstablished, _ := req.GetBoolHeader(sdkedge.SupportsBindSuccessHeader)

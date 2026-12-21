@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/michaelquigley/pfxlog"
+	"github.com/openziti/channel/v5"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	edgeSdk "github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
@@ -168,6 +169,8 @@ func (dialer *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 		dialRequest.Headers[edgeSdk.DialerIdentityName] = dialerIdentityName
 	}
 
+	addE2EEHeadersForSdk(dialRequest.Headers, circuitId.Data)
+
 	connId := terminator.nextDialConnId()
 	log = log.WithField("connId", connId)
 	log.Debugf("router assigned connId %v for dial", connId)
@@ -217,14 +220,47 @@ func (dialer *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 		x.Close()
 		return nil, errors.New(msg)
 	}
+
+	if sizeErr := rejectOversizedDialReply(terminator, connId, reply); sizeErr != nil {
+		log.WithError(sizeErr).Error("rejecting dial reply, E2EE header too large")
+		conn.close(false, sizeErr.Message)
+		x.Close()
+		return nil, sizeErr
+	}
+
 	log.Debug("dial success")
 
+	return newDialReplyPeerData(reply), nil
+}
+
+// newDialReplyPeerData returns the peer data a host's dial reply sends to the dialer: its Legacy
+// E2EE public key and the E2EE headers a router relays.
+func newDialReplyPeerData(reply *channel.Message) xt.PeerData {
 	peerData := xt.PeerData{}
 	if pk := reply.Headers[edgeSdk.PublicKeyHeader]; len(pk) > 0 {
 		peerData[uint32(edgeSdk.PublicKeyHeader)] = pk
 	}
 	copyUnderlayAddrs(reply.Headers, terminatorUnderlayAddrHeaders, peerData)
-	return peerData, nil
+	addE2EEPeerDataFromSdk(peerData, reply.Headers)
+	return peerData
+}
+
+// rejectOversizedDialReply checks the E2EE headers of a host's dial reply against their size
+// limits. When one is over its limit it sends the host a state-closed for connId carrying the
+// structured error and returns that error. It returns nil when every header is within its limit.
+func rejectOversizedDialReply(terminator *edgeTerminator, connId uint32, reply *channel.Message) *EdgeError {
+	sizeErr := checkE2EEHeaderSizes(reply.Headers)
+	if sizeErr == nil {
+		return nil
+	}
+
+	closeMsg := edgeSdk.NewStateClosedMsg(connId, sizeErr.Message)
+	sizeErr.ApplyToMsg(closeMsg)
+	if err := terminator.SendState(closeMsg); err != nil {
+		pfxlog.Logger().WithError(err).WithField("connId", connId).Warn("unable to send state closed to hosting sdk")
+	}
+
+	return sizeErr
 }
 
 func (dialer *dialer) dialSdkXgress(terminator *edgeTerminator, params xgress_router.DialParams) (xt.PeerData, error) {
@@ -269,6 +305,8 @@ func (dialer *dialer) dialSdkXgress(terminator *edgeTerminator, params xgress_ro
 	if dialerIdentityName, ok := circuitId.Data[ctrl_msg.DialerIdentityNameHeader]; ok {
 		dialRequest.Headers[edgeSdk.DialerIdentityName] = dialerIdentityName
 	}
+
+	addE2EEHeadersForSdk(dialRequest.Headers, circuitId.Data)
 
 	connId := terminator.nextDialConnId()
 	log = log.WithField("connId", connId)
@@ -315,14 +353,16 @@ func (dialer *dialer) dialSdkXgress(terminator *edgeTerminator, params xgress_ro
 		log.Info(msg)
 		return nil, errors.New(msg)
 	}
-	log.Debug("dial success")
-	peerData := xt.PeerData{}
-	if pk := reply.Headers[edgeSdk.PublicKeyHeader]; len(pk) > 0 {
-		peerData[uint32(edgeSdk.PublicKeyHeader)] = pk
-	}
-	copyUnderlayAddrs(reply.Headers, terminatorUnderlayAddrHeaders, peerData)
 
-	return peerData, nil
+	if sizeErr := rejectOversizedDialReply(terminator, connId, reply); sizeErr != nil {
+		edgeForwarder.UnregisterRouting()
+		log.WithError(sizeErr).Error("rejecting dial reply, E2EE header too large")
+		return nil, sizeErr
+	}
+
+	log.Debug("dial success")
+
+	return newDialReplyPeerData(reply), nil
 }
 
 func (dialer *dialer) dialLegacy(terminator *edgeTerminator, params xgress_router.DialParams) (xt.PeerData, error) {
@@ -368,6 +408,8 @@ func (dialer *dialer) dialLegacy(terminator *edgeTerminator, params xgress_route
 		dialRequest.Headers[edgeSdk.DialerIdentityName] = dialerIdentityName
 	}
 
+	addE2EEHeadersForSdk(dialRequest.Headers, circuitId.Data)
+
 	log.Debug("router not assigning connId for dial")
 	reply, err := dialRequest.WithTimeout(5 * time.Second).SendForReply(terminator.GetControlSender())
 	if err != nil {
@@ -381,6 +423,11 @@ func (dialer *dialer) dialLegacy(terminator *edgeTerminator, params xgress_route
 
 	if !result.Success {
 		return nil, fmt.Errorf("failed to establish connection with terminator address %v. error: (%v)", terminatorAddress, result.Message)
+	}
+
+	if sizeErr := rejectOversizedDialReply(terminator, result.NewConnId, reply); sizeErr != nil {
+		log.WithError(sizeErr).Error("rejecting dial reply, E2EE header too large")
+		return nil, sizeErr
 	}
 
 	conn, err := terminator.newConnection(result.NewConnId)
@@ -410,12 +457,7 @@ func (dialer *dialer) dialLegacy(terminator *edgeTerminator, params xgress_route
 		return nil, err
 	}
 
-	peerData := xt.PeerData{}
-	if pk := reply.Headers[edgeSdk.PublicKeyHeader]; len(pk) > 0 {
-		peerData[uint32(edgeSdk.PublicKeyHeader)] = pk
-	}
-	copyUnderlayAddrs(reply.Headers, terminatorUnderlayAddrHeaders, peerData)
-	return peerData, nil
+	return newDialReplyPeerData(reply), nil
 }
 
 func (dialer *dialer) Inspect(key string, timeout time.Duration) any {
