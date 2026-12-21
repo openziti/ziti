@@ -143,9 +143,10 @@ func (ro *AuthRouter) authHandler(ae *env.AppEnv, rc *response.RequestContext, h
 
 		if cert != nil {
 			newApiSession.IsCertExtendable = cert.IsIssuedByNetwork
+			newApiSession.IsCertExtendNeeded = authResult.IsCertExtendNeeded()
 
 			header := rc.ResponseWriter.Header()
-			if cert.IsExtendRequested {
+			if cert.IsExtendRequested || authResult.IsCertExtendNeeded() {
 				header.Add(model.ZitiAuthenticatorExtendRequested, "true")
 				if cert.IsKeyRollRequested {
 					header.Add(model.ZitiAuthenticatorRollKeyRequested, "true")

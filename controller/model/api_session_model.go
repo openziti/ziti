@@ -21,9 +21,9 @@ import (
 
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/foundation/v2/stringz"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/models"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"go.etcd.io/bbolt"
 )
 
@@ -44,6 +44,10 @@ type ApiSession struct {
 	IsCertExtendRequested   bool
 	IsCertKeyRollRequested  bool
 	ImproperClientCertChain bool
+
+	// IsCertExtendNeeded is AuthResult.IsCertExtendNeeded for the authentication that created the API Session.
+	// IsCertExtendRequested is true when it is.
+	IsCertExtendNeeded bool
 }
 
 func (entity *ApiSession) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSession, error) {
@@ -63,6 +67,7 @@ func (entity *ApiSession) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSession, e
 		LastActivityAt:          entity.LastActivityAt,
 		IsCertExtendable:        entity.IsCertExtendable,
 		ImproperClientCertChain: entity.ImproperClientCertChain,
+		IsCertExtendNeeded:      entity.IsCertExtendNeeded,
 	}
 
 	return boltEntity, nil
@@ -90,6 +95,8 @@ func (entity *ApiSession) fillFrom(env Env, tx *bbolt.Tx, boltApiSession *db.Api
 	entity.AuthenticatorId = boltApiSession.AuthenticatorId
 	entity.IsCertExtendable = boltApiSession.IsCertExtendable
 	entity.ImproperClientCertChain = boltApiSession.ImproperClientCertChain
+	entity.IsCertExtendNeeded = boltApiSession.IsCertExtendNeeded
+	entity.IsCertExtendRequested = boltApiSession.IsCertExtendNeeded
 
 	boltIdentity, err := env.GetStores().Identity.LoadById(tx, boltApiSession.IdentityId)
 
@@ -109,7 +116,7 @@ func (entity *ApiSession) fillFrom(env Env, tx *bbolt.Tx, boltApiSession *db.Api
 		boltCertAuth := boltAuthenticator.ToCert()
 
 		if boltCertAuth != nil {
-			entity.IsCertExtendRequested = boltCertAuth.IsExtendRequested
+			entity.IsCertExtendRequested = boltCertAuth.IsExtendRequested || boltApiSession.IsCertExtendNeeded
 			entity.IsCertKeyRollRequested = boltCertAuth.IsKeyRollRequested
 		}
 

@@ -417,7 +417,7 @@ func (s *HybridStorage) Authenticate(authCtx model.AuthContext, id string, confi
 
 	if authenticator != nil {
 		if certAuth := authenticator.ToCert(); certAuth != nil {
-			authRequest.IsCertExtendRequested = certAuth.IsExtendRequested
+			authRequest.IsCertExtendRequested = certAuth.IsExtendRequested || result.IsCertExtendNeeded()
 			authRequest.IsCertKeyRollRequested = certAuth.IsKeyRollRequested
 		}
 	}

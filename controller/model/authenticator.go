@@ -38,6 +38,10 @@ type AuthResult interface {
 	AuthPolicy() *AuthPolicy
 	IsSuccessful() bool
 	ImproperClientCertChain() bool
+
+	// IsCertExtendNeeded reports that the network-issued certificate used to authenticate lacks the serverAuth
+	// extended key usage or its SPIFFE ID. It is computed for each authentication and is not stored on the authenticator.
+	IsCertExtendNeeded() bool
 	AdditionalHeaders() map[string][]string
 }
 
@@ -218,8 +222,14 @@ type AuthResultBase struct {
 	sessionCerts            []*x509.Certificate
 	authPolicy              *AuthPolicy
 	improperClientCertChain bool
+	isCertExtendNeeded      bool
 	env                     Env
 	headers                 map[string][]string
+}
+
+// IsCertExtendNeeded implements AuthResult.
+func (a *AuthResultBase) IsCertExtendNeeded() bool {
+	return a.isCertExtendNeeded
 }
 
 func (a *AuthResultBase) AdditionalHeaders() map[string][]string {

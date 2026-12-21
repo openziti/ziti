@@ -22,10 +22,10 @@ import (
 
 	"github.com/kataras/go-events"
 	"github.com/michaelquigley/pfxlog"
-	"github.com/openziti/ziti/v2/controller/storage/ast"
-	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller/change"
+	"github.com/openziti/ziti/v2/controller/storage/ast"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"go.etcd.io/bbolt"
@@ -43,6 +43,7 @@ const (
 	FieldApiSessionAuthenticator           = "authenticator"
 	FieldApiSessionIsCertExtendable        = "isCertExtendable"
 	FieldApiSessionImproperClientCertChain = "improperClientCertChain"
+	FieldApiSessionIsCertExtendNeeded      = "isCertExtendNeeded"
 
 	EventFullyAuthenticated events.EventName = "FULLY_AUTHENTICATED"
 
@@ -61,6 +62,7 @@ type ApiSession struct {
 	AuthenticatorId         string    `json:"authenticatorId"`
 	IsCertExtendable        bool      `json:"isCertExtendable"`
 	ImproperClientCertChain bool      `json:"improperClientCertChain"`
+	IsCertExtendNeeded      bool      `json:"isCertExtendNeeded"`
 }
 
 func NewApiSession(identityId string) *ApiSession {
@@ -120,6 +122,7 @@ func (store *apiSessionStoreImpl) FillEntity(entity *ApiSession, bucket *boltz.T
 	entity.AuthenticatorId = bucket.GetStringWithDefault(FieldApiSessionAuthenticator, "")
 	entity.IsCertExtendable = bucket.GetBoolWithDefault(FieldApiSessionIsCertExtendable, false)
 	entity.ImproperClientCertChain = bucket.GetBoolWithDefault(FieldApiSessionImproperClientCertChain, false)
+	entity.IsCertExtendNeeded = bucket.GetBoolWithDefault(FieldApiSessionIsCertExtendNeeded, false)
 	lastActivityAt := bucket.GetTime(FieldApiSessionLastActivityAt) //not orError due to migration v18
 
 	if lastActivityAt != nil {
@@ -139,6 +142,7 @@ func (store *apiSessionStoreImpl) PersistEntity(entity *ApiSession, ctx *boltz.P
 	ctx.SetTimeP(FieldApiSessionLastActivityAt, &entity.LastActivityAt)
 	ctx.SetBool(FieldApiSessionIsCertExtendable, entity.IsCertExtendable)
 	ctx.SetBool(FieldApiSessionImproperClientCertChain, entity.ImproperClientCertChain)
+	ctx.SetBool(FieldApiSessionIsCertExtendNeeded, entity.IsCertExtendNeeded)
 }
 
 func (store *apiSessionStoreImpl) GetEventsEmitter() events.EventEmmiter {

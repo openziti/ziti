@@ -20,11 +20,13 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/michaelquigley/pfxlog"
 	nfpem "github.com/openziti/foundation/v2/pem"
 	"github.com/openziti/ziti/v2/common/cert"
+	"github.com/openziti/ziti/v2/common/spiffehlp"
 	"github.com/openziti/ziti/v2/controller/apierror"
 	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/db"
@@ -283,6 +285,8 @@ func (module *AuthModuleCert) Process(context AuthContext) (AuthResult, error) {
 		}
 	}
 
+	isCertExtendNeeded := false
+
 	if authenticator.Id != internalCertAuthenticatorId {
 		certAuth := authenticator.ToCert()
 
@@ -297,6 +301,13 @@ func (module *AuthModuleCert) Process(context AuthContext) (AuthResult, error) {
 		}
 
 		module.ensureAuthenticatorIsUpToDate(certAuth, clientCert, !bundle.ImproperClientCertChain, context.GetChangeContext())
+
+		if certAuth.IsIssuedByNetwork {
+			if missing := missingUsableCertParts(clientCert, identity.Id); len(missing) > 0 {
+				isCertExtendNeeded = true
+				logger.WithField("missing", missing).Warn("the client certificate cannot be used for E2EE, requesting a certificate extend")
+			}
+		}
 	}
 
 	return &AuthResultBase{
@@ -307,7 +318,31 @@ func (module *AuthModuleCert) Process(context AuthContext) (AuthResult, error) {
 		authPolicy:              authPolicy,
 		env:                     module.env,
 		improperClientCertChain: bundle.ImproperClientCertChain,
+		isCertExtendNeeded:      isCertExtendNeeded,
 	}, nil
+}
+
+const (
+	usableCertPartServerAuth = "serverAuth extended key usage"
+	usableCertPartSpiffeId   = "SPIFFE ID"
+)
+
+// missingUsableCertParts returns what an identity certificate lacks for E2EE: the serverAuth extended key usage,
+// the SPIFFE ID of identityId, or both. An empty result means the certificate is usable.
+func missingUsableCertParts(clientCert *x509.Certificate, identityId string) []string {
+	var missing []string
+
+	if !slices.Contains(clientCert.ExtKeyUsage, x509.ExtKeyUsageServerAuth) {
+		missing = append(missing, usableCertPartServerAuth)
+	}
+
+	spiffeId, err := spiffehlp.GetSpiffeIdFromCert(clientCert)
+
+	if err != nil || spiffeId == nil || spiffehlp.VerifySpiffeId(spiffeId, identityId, "") != spiffehlp.SpiffeMatchIdentity {
+		missing = append(missing, usableCertPartSpiffeId)
+	}
+
+	return missing
 }
 
 // ensureAuthenticatorIsUpToDate ensures that a client's pem, public print, and root status is stored in `cert` authenticators.

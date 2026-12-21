@@ -17,6 +17,9 @@
 package tests
 
 import (
+	"crypto/x509"
+
+	nfpem "github.com/openziti/foundation/v2/pem"
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/model"
@@ -55,6 +58,22 @@ func (m *ManagerHelpers) CreateUpdbAuthenticator(identityId, username, password 
 		SubType: &model.AuthenticatorUpdb{
 			Username: username,
 			Password: password,
+		},
+	}
+	return m.ctx.EdgeController.AppEnv.Managers.Authenticator.Create(authenticator, nil)
+}
+
+// CreateCertAuthenticator creates a certificate authenticator for the given identity from clientCert.
+// Enrollment sets isIssuedByNetwork to true for a certificate the network signed.
+func (m *ManagerHelpers) CreateCertAuthenticator(identityId string, clientCert *x509.Certificate, isIssuedByNetwork bool) error {
+	authenticator := &model.Authenticator{
+		BaseEntity: models.BaseEntity{},
+		Method:     db.MethodAuthenticatorCert,
+		IdentityId: identityId,
+		SubType: &model.AuthenticatorCert{
+			Fingerprint:       m.ctx.EdgeController.AppEnv.GetFingerprintGenerator().FromCert(clientCert),
+			Pem:               nfpem.EncodeToString(clientCert),
+			IsIssuedByNetwork: isIssuedByNetwork,
 		},
 	}
 	return m.ctx.EdgeController.AppEnv.Managers.Authenticator.Create(authenticator, nil)
