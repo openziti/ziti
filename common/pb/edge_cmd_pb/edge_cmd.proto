@@ -576,3 +576,10 @@ message UpdateServiceConfigsCmd {
   repeated ServiceConfig serviceConfigs = 3;
   ChangeContext ctx = 4;
 }
+// E2EE Modes
+message E2EEMode {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  map<string, TagValue> tags = 4;
+}

@@ -27,7 +27,34 @@ type E2EEMode string
 const (
 	E2EEModeLibsodium E2EEMode = "libsodium"
 	E2EEModeTLS13     E2EEMode = "tls13"
+
+	// E2EEModeLegacy is the mode the controller picks when an endpoint runs Legacy E2EE. It is a
+	// reserved name: no mode entity can take it and it is never an allowed mode.
+	E2EEModeLegacy E2EEMode = "legacy"
+
+	// E2EEModeNameMaxLength is the most characters a mode name can hold.
+	E2EEModeNameMaxLength = 64
 )
+
+// ValidateE2EEModeName returns an error unless name holds 1 to 64 characters from a-z, 0-9, and
+// '-' and is not the reserved name legacy.
+func ValidateE2EEModeName(name string) error {
+	if name == "" {
+		return errors.New("a mode name is required")
+	}
+	if len(name) > E2EEModeNameMaxLength {
+		return fmt.Errorf("a mode name holds at most %d characters, got %d", E2EEModeNameMaxLength, len(name))
+	}
+	for _, c := range name {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return fmt.Errorf("a mode name holds only a-z, 0-9, and '-', got '%c'", c)
+		}
+	}
+	if E2EEMode(name) == E2EEModeLegacy {
+		return fmt.Errorf("'%s' is a reserved mode name", E2EEModeLegacy)
+	}
+	return nil
+}
 
 var e2eeModeNames = map[E2EEMode]struct{}{
 	E2EEModeTLS13:     {},

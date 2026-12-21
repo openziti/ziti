@@ -18,6 +18,7 @@ package netsettings
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -329,4 +330,33 @@ func Test_Value_JSONRoundTrip(t *testing.T) {
 
 		require.Error(t, err)
 	})
+}
+
+func Test_ValidateE2EEModeName(t *testing.T) {
+	valid := []string{"tls13", "libsodium", "a", "my-mode-2", strings.Repeat("a", E2EEModeNameMaxLength)}
+	for _, name := range valid {
+		t.Run("accepts "+name, func(t *testing.T) {
+			err := ValidateE2EEModeName(name)
+
+			require.NoError(t, err)
+		})
+	}
+
+	invalid := map[string]string{
+		"empty":           "",
+		"reserved name":   string(E2EEModeLegacy),
+		"upper case":      "TLS13",
+		"comma":           "tls13,libsodium",
+		"space":           "my mode",
+		"underscore":      "my_mode",
+		"non ASCII":       "m\u00f6de",
+		"over the length": strings.Repeat("a", E2EEModeNameMaxLength+1),
+	}
+	for label, name := range invalid {
+		t.Run("rejects "+label, func(t *testing.T) {
+			err := ValidateE2EEModeName(name)
+
+			require.Error(t, err)
+		})
+	}
 }

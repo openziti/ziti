@@ -109,6 +109,7 @@ type Stores struct {
 	Config                  ConfigStore
 	ConfigType              ConfigTypeStore
 	Controller              ControllerStore
+	E2EEMode                E2EEModeStore
 	EdgeRouter              EdgeRouterStore
 	EdgeRouterPolicy        EdgeRouterPolicyStore
 	Identity                IdentityStore
@@ -210,6 +211,7 @@ type stores struct {
 	config                  *configStoreImpl
 	configType              *configTypeStoreImpl
 	controller              *controllerStoreImpl
+	e2eeMode                *e2eeModeStoreImpl
 	edgeRouter              *edgeRouterStoreImpl
 	edgeRouterPolicy        *edgeRouterPolicyStoreImpl
 	externalJwtSigner       *externalJwtSignerStoreImpl
@@ -266,6 +268,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 	internalStores.config = newConfigsStore(internalStores)
 	internalStores.configType = newConfigTypesStore(internalStores)
 	internalStores.controller = newControllerStore(internalStores)
+	internalStores.e2eeMode = newE2EEModeStore(internalStores)
 	internalStores.edgeRouter = newEdgeRouterStore(internalStores)
 	internalStores.edgeRouterPolicy = newEdgeRouterPolicyStore(internalStores)
 	internalStores.externalJwtSigner = newExternalJwtSignerStore(internalStores)
@@ -297,6 +300,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 		Config:                  internalStores.config,
 		ConfigType:              internalStores.configType,
 		Controller:              internalStores.controller,
+		E2EEMode:                internalStores.e2eeMode,
 		EdgeRouter:              internalStores.edgeRouter,
 		EdgeRouterPolicy:        internalStores.edgeRouterPolicy,
 		ExternalJwtSigner:       internalStores.externalJwtSigner,

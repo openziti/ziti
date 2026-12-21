@@ -53,6 +53,7 @@ type Managers struct {
 	Config                  *ConfigManager
 	ConfigType              *ConfigTypeManager
 	Controller              *ControllerManager
+	E2EEMode                *E2EEModeManager
 	EdgeRouter              *EdgeRouterManager
 	EdgeRouterPolicy        *EdgeRouterPolicyManager
 	EdgeService             *EdgeServiceManager
@@ -102,6 +103,7 @@ func (managers *Managers) Init(env Env) *Managers {
 	managers.Config = NewConfigManager(env)
 	managers.ConfigType = NewConfigTypeManager(env)
 	managers.Controller = NewControllerManager(env)
+	managers.E2EEMode = NewE2EEModeManager(env)
 	managers.EdgeRouter = NewEdgeRouterManager(env)
 	managers.EdgeRouterPolicy = NewEdgeRouterPolicyManager(env)
 	managers.EdgeService = NewEdgeServiceManager(env)

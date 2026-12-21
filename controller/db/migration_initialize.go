@@ -30,6 +30,7 @@ func (m *Migrations) initialize(step *boltz.MigrationStep) {
 	m.addPostureCheckTypes(step)
 	m.addProcessMultiPostureCheck(step)
 	m.addSystemAuthPolicies(step)
+	m.addBuiltInE2EEModes(step)
 }
 
 var IdentityTypesV1 = map[string]string{

@@ -31,6 +31,7 @@ const (
 	EntityTypeConfigs                   = "configs"
 	EntityTypeConfigTypes               = "configTypes"
 	EntityTypeControllers               = "controllers"
+	EntityTypeE2EEModes                 = "e2eeModes"
 	EntityTypeEdgeRouterPolicies        = "edgeRouterPolicies"
 	EntityTypeExternalJwtSigners        = "externalJwtSigners"
 	EntityTypeIdentities                = "identities"
