@@ -33,6 +33,98 @@ func (s *cliTestState) edgeTests(t *testing.T) {
 	test(t, "network settings update, show and delete", s.networkSettingsUpdateShowDelete)
 	test(t, "network settings batch update", s.networkSettingsBatchUpdate)
 	test(t, "network settings rejections", s.networkSettingsRejections)
+	test(t, "e2ee modes list", s.e2eeModesList)
+	test(t, "e2ee modes create, update and delete", s.e2eeModesCreateUpdateDelete)
+	test(t, "e2ee modes rejections", s.e2eeModesRejections)
+}
+
+// e2eeModesList lists the E2EE modes as a table and as JSON, under each name the command accepts.
+func (s *cliTestState) e2eeModesList(t *testing.T) {
+	out, err := s.runCLI("list e2ee-modes")
+	require.NoError(t, err, out)
+	require.Contains(t, out, "tls13")
+	require.Contains(t, out, "libsodium")
+
+	out, err = s.runCLI("list e2ee-mode -j")
+	require.NoError(t, err, out)
+	require.Contains(t, out, `"builtIn": true`)
+	require.Contains(t, out, "libsodium")
+}
+
+// e2eeModesCreateUpdateDelete creates a custom E2EE mode, changes its description by name, reads
+// it back, and deletes it.
+func (s *cliTestState) e2eeModesCreateUpdateDelete(t *testing.T) {
+	name := "cli-mode-" + uuid.NewString()[:8]
+	filter := `name="` + name + `"`
+
+	out, err := s.runCLI("create e2ee-mode " + name + " --description first --tags owner=cli")
+	require.NoError(t, err, out)
+
+	out, err = s.runCLI("list e2ee-modes " + filter + " -j")
+	require.NoError(t, err, out)
+	require.Contains(t, out, `"description": "first"`)
+	require.Contains(t, out, `"builtIn": false`)
+	require.Contains(t, out, `"owner": "cli"`)
+
+	out, err = s.runCLI("update e2ee-mode " + name + " -d second")
+	require.NoError(t, err, out)
+
+	out, err = s.runCLI("list e2ee-modes " + filter + " -j")
+	require.NoError(t, err, out)
+	require.Contains(t, out, `"description": "second"`)
+	require.Contains(t, out, `"owner": "cli"`, "an update that names no tags keeps the stored tags")
+
+	out, err = s.runCLI("update e2ee-mode " + name + " --tags owner=other")
+	require.NoError(t, err, out)
+
+	out, err = s.runCLI("list e2ee-modes " + filter + " -j")
+	require.NoError(t, err, out)
+	require.Contains(t, out, `"owner": "other"`)
+	require.Contains(t, out, `"description": "second"`, "an update that names no description keeps the stored description")
+
+	out, err = s.runCLI("delete e2ee-mode " + name)
+	require.NoError(t, err, out)
+	require.Contains(t, out, "OK")
+
+	out, err = s.runCLI("list e2ee-modes " + filter + " -j")
+	require.NoError(t, err, out)
+	require.NotContains(t, out, name, "a deleted mode is not listed")
+}
+
+// e2eeModesRejections runs the E2EE mode commands the CLI or the controller refuses.
+func (s *cliTestState) e2eeModesRejections(t *testing.T) {
+	name := "cli-mode-" + uuid.NewString()[:8]
+
+	out, err := s.runCLI("create e2ee-mode legacy")
+	require.Error(t, err, "the reserved name legacy is refused: %s", out)
+
+	out, err = s.runCLI("create e2ee-mode Not_A_Mode")
+	require.Error(t, err, "a name outside a-z, 0-9, and '-' is refused: %s", out)
+
+	out, err = s.runCLI("create e2ee-mode tls13")
+	require.Error(t, err, "the name of a built-in mode is refused: %s", out)
+
+	out, err = s.runCLI("create e2ee-mode")
+	require.Error(t, err, "a create with no name is refused: %s", out)
+
+	out, err = s.runCLI("update e2ee-mode tls13 -d changed")
+	require.Error(t, err, "an update of a built-in mode is refused: %s", out)
+
+	out, err = s.runCLI("delete e2ee-mode libsodium")
+	require.Error(t, err, "a delete of a built-in mode is refused: %s", out)
+
+	out, err = s.runCLI("list e2ee-modes")
+	require.NoError(t, err, out)
+	require.Contains(t, out, "libsodium", "a refused delete leaves the built-in mode in place")
+
+	out, err = s.runCLI("create e2ee-mode " + name)
+	require.NoError(t, err, out)
+
+	out, err = s.runCLI("update e2ee-mode " + name)
+	require.Error(t, err, "an update that names no change is refused: %s", out)
+
+	out, err = s.runCLI("delete e2ee-mode " + name)
+	require.NoError(t, err, out)
 }
 
 // networkSettingsList lists the Network Settings as a table and as JSON.

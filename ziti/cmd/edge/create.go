@@ -59,6 +59,7 @@ func addCreateCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	cmd.AddCommand(newCreateCaCmd(out, errOut))
 	cmd.AddCommand(newCreateConfigCmd(out, errOut))
 	cmd.AddCommand(newCreateConfigTypeCmd(out, errOut))
+	cmd.AddCommand(newCreateE2EEModeCmd(out, errOut))
 	cmd.AddCommand(NewCreateEdgeRouterCmd(out, errOut))
 	cmd.AddCommand(NewCreateEdgeRouterPolicyCmd(out, errOut))
 	cmd.AddCommand(newCreateEnrollmentCmd(out, errOut))

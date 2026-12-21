@@ -97,6 +97,7 @@ func addListCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writer
 	cmd.AddCommand(newListCmdForEntityType("cas", runListCAs, newOptions()))
 	cmd.AddCommand(newListCmdForEntityType("config-types", runListConfigTypes, newOptions()))
 	cmd.AddCommand(newListCmdForEntityType("configs", runListConfigs, newOptions()))
+	cmd.AddCommand(newListCmdForEntityType("e2ee-modes", runListE2EEModes, newOptions(), "e2ee-mode"))
 	cmd.AddCommand(newListEdgeRoutersCmd(newOptions()))
 	cmd.AddCommand(newListCmdForEntityType("edge-router-policies", runListEdgeRouterPolicies, newOptions(), "erps"))
 	cmd.AddCommand(newListCmdForEntityType("enrollments", runListEnrollments, newOptions()))
@@ -1558,6 +1559,34 @@ func runListConfigTypes(o *api.Options) error {
 			wrapper.String("id"),
 			wrapper.String("name"),
 			wrapper.String("target"),
+		})
+	}
+	api.RenderTable(o, t, pagingInfo)
+
+	return nil
+}
+
+func runListE2EEModes(o *api.Options) error {
+	children, pagingInfo, err := listEntitiesWithOptions("e2ee-modes", o)
+	if err != nil {
+		return err
+	}
+
+	if o.OutputJSONResponse {
+		return nil
+	}
+
+	t := table.NewWriter()
+	t.SetStyle(table.StyleRounded)
+	t.AppendHeader(table.Row{"ID", "Name", "Built In", "Description"})
+
+	for _, entity := range children {
+		wrapper := api.Wrap(entity)
+		t.AppendRow(table.Row{
+			wrapper.String("id"),
+			wrapper.String("name"),
+			wrapper.Bool("builtIn"),
+			wrapper.String("description"),
 		})
 	}
 	api.RenderTable(o, t, pagingInfo)

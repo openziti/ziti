@@ -16,6 +16,7 @@ import (
 	managementConfig "github.com/openziti/edge-api/rest_management_api_client/config"
 	managementCurrentApiSession "github.com/openziti/edge-api/rest_management_api_client/current_api_session"
 	managementCurrentIdentity "github.com/openziti/edge-api/rest_management_api_client/current_identity"
+	managementE2eeMode "github.com/openziti/edge-api/rest_management_api_client/e2ee_mode"
 	managementEdgeRouter "github.com/openziti/edge-api/rest_management_api_client/edge_router"
 	managementEdgeRouterPolicy "github.com/openziti/edge-api/rest_management_api_client/edge_router_policy"
 	managementEnrollment "github.com/openziti/edge-api/rest_management_api_client/enrollment"
@@ -1071,6 +1072,19 @@ func (helper *ManagementHelperClient) DeleteNetworkSetting(path string) error {
 
 	_, err := helper.API.NetworkSetting.DeleteNetworkSetting(params, nil)
 	return rest_util.WrapErr(err)
+}
+
+// GetE2EEMode returns the detail of the E2EE mode with the given id.
+func (helper *ManagementHelperClient) GetE2EEMode(id string) (*rest_model.E2eeModeDetail, error) {
+	params := managementE2eeMode.NewDetailE2eeModeParams()
+	params.ID = id
+
+	resp, err := helper.API.E2eeMode.DetailE2eeMode(params, nil)
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data, nil
 }
 
 // GetOidcAccessToken extracts the access token and its parsed claims from the

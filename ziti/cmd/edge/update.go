@@ -54,6 +54,7 @@ func addUpdateCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	cmd.AddCommand(newUpdateAuthenticatorCmd(out, errOut))
 	cmd.AddCommand(newUpdateConfigCmd(out, errOut))
 	cmd.AddCommand(newUpdateConfigTypeCmd(out, errOut))
+	cmd.AddCommand(newUpdateE2EEModeCmd(out, errOut))
 	cmd.AddCommand(newUpdateCaCmd(out, errOut))
 	cmd.AddCommand(newUpdateEdgeRouterCmd(out, errOut))
 	cmd.AddCommand(newUpdateEdgeRouterPolicyCmd(out, errOut))

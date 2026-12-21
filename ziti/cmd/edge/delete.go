@@ -78,6 +78,7 @@ func addDeleteCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	cmd.AddCommand(newDeleteCmdForEntityType("ca", newOptions()))
 	cmd.AddCommand(newDeleteCmdForEntityType("config", newOptions()))
 	cmd.AddCommand(newDeleteCmdForEntityType("config-type", newOptions()))
+	cmd.AddCommand(newDeleteCmdForEntityType("e2ee-mode", newOptions()))
 	cmd.AddCommand(newDeleteCmdForEntityType("edge-router", newOptions(), "er", "ers"))
 	cmd.AddCommand(newDeleteCmdForEntityType("edge-router-policy", newOptions(), "erp", "erps"))
 	cmd.AddCommand(newDeleteCmdForEntityType("identity", newOptions()))
