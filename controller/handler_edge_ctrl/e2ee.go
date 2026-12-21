@@ -17,11 +17,18 @@
 package handler_edge_ctrl
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/netsettings"
+	"github.com/openziti/ziti/v2/controller/db"
+	"github.com/openziti/ziti/v2/controller/jwtsigner"
+	"github.com/openziti/ziti/v2/controller/model"
 )
 
 const (
@@ -86,6 +93,70 @@ func allowedE2EEModes(allowed []netsettings.E2EEMode, peerData map[uint32][]byte
 		return nil, true, E2eeNoSupportedModeError{Side: side, Allowed: allowed}
 	}
 	return modes, true, nil
+}
+
+// e2eeCircuit holds what a Circuit JWT states about a circuit.
+type e2eeCircuit struct {
+	issuer    string
+	dialer    *model.Identity
+	host      *model.Identity
+	serviceId string
+	circuitId string
+	dialNonce string
+	mode      netsettings.E2EEMode
+}
+
+// newE2EECircuitJWT returns the signed Circuit JWT for circuit, issued at issuedAt and valid for
+// common.CircuitJWTDuration. Only a legacy circuit may have no dial nonce.
+func newE2EECircuitJWT(signer jwtsigner.Signer, circuit *e2eeCircuit, issuedAt time.Time) (string, error) {
+	if circuit.issuer == "" {
+		return "", errors.New("circuit JWT has no issuer")
+	}
+	if circuit.dialer == nil || circuit.dialer.Id == "" {
+		return "", errors.New("circuit JWT has no dialer")
+	}
+	if circuit.host == nil || circuit.host.Id == "" {
+		return "", errors.New("circuit JWT has no host")
+	}
+	if circuit.serviceId == "" {
+		return "", errors.New("circuit JWT has no service id")
+	}
+	if circuit.circuitId == "" {
+		return "", errors.New("circuit JWT has no circuit id")
+	}
+	if circuit.mode == "" {
+		return "", errors.New("circuit JWT has no end-to-end encryption mode")
+	}
+	if circuit.dialNonce == "" && circuit.mode != netsettings.E2EEModeLegacy {
+		return "", errors.New("circuit JWT has no dial nonce")
+	}
+
+	dialer := e2eeCircuitEndpoint(circuit.dialer)
+	host := e2eeCircuitEndpoint(circuit.host)
+
+	return signer.Generate(common.CircuitClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    circuit.issuer,
+			Audience:  jwt.ClaimStrings{dialer, host},
+			IssuedAt:  jwt.NewNumericDate(issuedAt),
+			ExpiresAt: jwt.NewNumericDate(issuedAt.Add(common.CircuitJWTDuration)),
+		},
+		InitiatingIdentity:  dialer,
+		TerminatingIdentity: host,
+		ServiceId:           circuit.serviceId,
+		CircuitId:           circuit.circuitId,
+		DialNonce:           circuit.dialNonce,
+		E2EEMode:            string(circuit.mode),
+	})
+}
+
+// e2eeCircuitEndpoint returns the z_ii or z_ti value for identity: router/<id> for a Router-type
+// identity, identity/<id> for any other.
+func e2eeCircuitEndpoint(identity *model.Identity) string {
+	if identity.IdentityTypeId == db.RouterIdentityType {
+		return common.CircuitEndpoint(common.CircuitEndpointKindRouter, identity.Id)
+	}
+	return common.CircuitEndpoint(common.CircuitEndpointKindIdentity, identity.Id)
 }
 
 // validateE2EEDialNonce checks the E2EE Dial Nonce header in the dialer's peer data: 16 to 64

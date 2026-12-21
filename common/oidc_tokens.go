@@ -209,6 +209,48 @@ func (c *ServiceAccessClaims) HasAudience(targetAud string) bool {
 	return false
 }
 
+const (
+	// CircuitJWTDuration is how long a Circuit JWT is valid after it is issued.
+	CircuitJWTDuration = 180 * time.Second
+
+	// CircuitEndpointKindIdentity is the kind of a circuit endpoint that is an identity.
+	CircuitEndpointKindIdentity = "identity"
+
+	// CircuitEndpointKindRouter is the kind of a circuit endpoint that is a router's own tunneler.
+	CircuitEndpointKindRouter = "router"
+)
+
+// CircuitEndpoint returns the value of a Circuit JWT's z_ii or z_ti claim: the kind of the
+// endpoint and its id, joined by a slash.
+func CircuitEndpoint(kind, id string) string {
+	return kind + "/" + id
+}
+
+// CircuitClaims are the claims of a Circuit JWT, which a controller signs when it creates a
+// circuit and delivers to both endpoints. Its audience is exactly the two endpoints.
+type CircuitClaims struct {
+	jwt.RegisteredClaims
+
+	// InitiatingIdentity is the dialer, in the form CircuitEndpoint returns.
+	InitiatingIdentity string `json:"z_ii"`
+
+	// TerminatingIdentity is the host, in the form CircuitEndpoint returns.
+	TerminatingIdentity string `json:"z_ti"`
+
+	// ServiceId is the id of the service the circuit was created for.
+	ServiceId string `json:"z_sid"`
+
+	// CircuitId is the id of the circuit.
+	CircuitId string `json:"z_cid"`
+
+	// DialNonce is the dial nonce the dialer sent. It is empty on a legacy circuit whose dialer
+	// sent none.
+	DialNonce string `json:"z_dn,omitempty"`
+
+	// E2EEMode is the end-to-end encryption mode the controller picked.
+	E2EEMode string `json:"z_e2eem"`
+}
+
 // InvalidTokenError indicates a token was rejected because of the token itself (bad signature or
 // parse, expiry, unexpected claims/audience/type, a mismatched api session, or revocation) rather
 // than an infrastructure failure (e.g. a datastore read) encountered while validating it. Callers

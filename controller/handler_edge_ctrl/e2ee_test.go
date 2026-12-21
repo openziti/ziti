@@ -17,11 +17,23 @@
 package handler_edge_ctrl
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/base64"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/netsettings"
+	"github.com/openziti/ziti/v2/controller/db"
+	"github.com/openziti/ziti/v2/controller/jwtsigner"
+	"github.com/openziti/ziti/v2/controller/model"
+	"github.com/openziti/ziti/v2/controller/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -101,6 +113,202 @@ func Test_PickE2EEMode_Denies(t *testing.T) {
 			require.Equal(t, test.code, err.ErrorCode())
 			require.Equal(t, edge.RetryNotRetriable, err.GetRetryHint())
 			require.Contains(t, err.Error(), test.contains)
+		})
+	}
+}
+
+func newTestCircuitJWTSigner(kid string) (jwtsigner.Signer, *ecdsa.PrivateKey, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	return jwtsigner.New(jwt.SigningMethodES256, key, kid), key, nil
+}
+
+func Test_NewE2EECircuitJWT(t *testing.T) {
+	issuedAt := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	nonce := "aaaaaaaaaaaaaaaa"
+	dialer := &model.Identity{BaseEntity: models.BaseEntity{Id: "d"}}
+	host := &model.Identity{BaseEntity: models.BaseEntity{Id: "h"}}
+
+	t.Run("an identity dials an identity", func(t *testing.T) {
+		signer, key, err := newTestCircuitJWTSigner("kid-1")
+		require.NoError(t, err)
+		circuit := &e2eeCircuit{
+			issuer:    "https://ctrl1.example.com:1280",
+			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
+			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			serviceId: "service-id",
+			circuitId: "circuit-id",
+			dialNonce: "0190b3a2-7c1e-7f3a-9d2b-5e6f7a8b9c0d",
+			mode:      netsettings.E2EEModeTLS13,
+		}
+
+		signed, err := newE2EECircuitJWT(signer, circuit, issuedAt)
+
+		require.NoError(t, err)
+		claims := &common.CircuitClaims{}
+		token, err := jwt.ParseWithClaims(signed, claims, func(*jwt.Token) (any, error) { return &key.PublicKey, nil },
+			jwt.WithValidMethods([]string{"ES256"}), jwt.WithTimeFunc(func() time.Time { return issuedAt }))
+		require.NoError(t, err)
+		require.True(t, token.Valid)
+		require.Equal(t, "kid-1", token.Header["kid"])
+		require.Equal(t, "https://ctrl1.example.com:1280", claims.Issuer)
+		require.Equal(t, "identity/dialer-id", claims.InitiatingIdentity)
+		require.Equal(t, "identity/host-id", claims.TerminatingIdentity)
+		require.Equal(t, jwt.ClaimStrings{"identity/dialer-id", "identity/host-id"}, claims.Audience)
+		require.Equal(t, "service-id", claims.ServiceId)
+		require.Equal(t, "circuit-id", claims.CircuitId)
+		require.Equal(t, "0190b3a2-7c1e-7f3a-9d2b-5e6f7a8b9c0d", claims.DialNonce)
+		require.Equal(t, "tls13", claims.E2EEMode)
+		require.True(t, claims.IssuedAt.Time.Equal(issuedAt))
+		require.True(t, claims.ExpiresAt.Time.Equal(issuedAt.Add(180*time.Second)), "exp is 180 seconds after iat")
+	})
+
+	t.Run("the payload holds exactly the Circuit JWT claims", func(t *testing.T) {
+		signer, _, err := newTestCircuitJWTSigner("kid-1")
+		require.NoError(t, err)
+		circuit := &e2eeCircuit{
+			issuer:    "https://ctrl1.example.com:1280",
+			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
+			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			serviceId: "service-id",
+			circuitId: "circuit-id",
+			dialNonce: "aaaaaaaaaaaaaaaa",
+			mode:      netsettings.E2EEModeLibsodium,
+		}
+
+		signed, err := newE2EECircuitJWT(signer, circuit, issuedAt)
+
+		require.NoError(t, err)
+		parts := strings.Split(signed, ".")
+		require.Len(t, parts, 3)
+		payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+		require.NoError(t, err)
+		require.JSONEq(t, fmt.Sprintf(`{
+			"iss": "https://ctrl1.example.com:1280",
+			"aud": ["identity/dialer-id", "identity/host-id"],
+			"iat": %d,
+			"exp": %d,
+			"z_ii": "identity/dialer-id",
+			"z_ti": "identity/host-id",
+			"z_sid": "service-id",
+			"z_cid": "circuit-id",
+			"z_dn": "aaaaaaaaaaaaaaaa",
+			"z_e2eem": "libsodium"
+		}`, issuedAt.Unix(), issuedAt.Unix()+180), string(payload))
+	})
+
+	t.Run("a Router-type identity is named as a router", func(t *testing.T) {
+		signer, key, err := newTestCircuitJWTSigner("kid-1")
+		require.NoError(t, err)
+		circuit := &e2eeCircuit{
+			issuer:    "https://ctrl1.example.com:1280",
+			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "router-1"}, IdentityTypeId: db.RouterIdentityType},
+			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "router-2"}, IdentityTypeId: db.RouterIdentityType},
+			serviceId: "service-id",
+			circuitId: "circuit-id",
+			dialNonce: "aaaaaaaaaaaaaaaa",
+			mode:      netsettings.E2EEModeTLS13,
+		}
+
+		signed, err := newE2EECircuitJWT(signer, circuit, issuedAt)
+
+		require.NoError(t, err)
+		claims := &common.CircuitClaims{}
+		_, err = jwt.ParseWithClaims(signed, claims, func(*jwt.Token) (any, error) { return &key.PublicKey, nil },
+			jwt.WithTimeFunc(func() time.Time { return issuedAt }))
+		require.NoError(t, err)
+		require.Equal(t, "router/router-1", claims.InitiatingIdentity)
+		require.Equal(t, "router/router-2", claims.TerminatingIdentity)
+		require.Equal(t, jwt.ClaimStrings{"router/router-1", "router/router-2"}, claims.Audience)
+	})
+
+	t.Run("a legacy circuit with no dial nonce omits z_dn", func(t *testing.T) {
+		signer, _, err := newTestCircuitJWTSigner("kid-1")
+		require.NoError(t, err)
+		circuit := &e2eeCircuit{
+			issuer:    "https://ctrl1.example.com:1280",
+			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
+			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			serviceId: "service-id",
+			circuitId: "circuit-id",
+			mode:      netsettings.E2EEModeLegacy,
+		}
+
+		signed, err := newE2EECircuitJWT(signer, circuit, issuedAt)
+
+		require.NoError(t, err)
+		payload, err := base64.RawURLEncoding.DecodeString(strings.Split(signed, ".")[1])
+		require.NoError(t, err)
+		require.NotContains(t, string(payload), "z_dn")
+		require.Contains(t, string(payload), `"z_e2eem":"legacy"`)
+	})
+
+	t.Run("the JWT is expired 180 seconds after it is issued", func(t *testing.T) {
+		signer, key, err := newTestCircuitJWTSigner("kid-1")
+		require.NoError(t, err)
+		circuit := &e2eeCircuit{
+			issuer:    "https://ctrl1.example.com:1280",
+			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
+			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			serviceId: "service-id",
+			circuitId: "circuit-id",
+			dialNonce: "aaaaaaaaaaaaaaaa",
+			mode:      netsettings.E2EEModeTLS13,
+		}
+		signed, err := newE2EECircuitJWT(signer, circuit, issuedAt)
+		require.NoError(t, err)
+
+		_, err = jwt.ParseWithClaims(signed, &common.CircuitClaims{}, func(*jwt.Token) (any, error) { return &key.PublicKey, nil },
+			jwt.WithTimeFunc(func() time.Time { return issuedAt.Add(181 * time.Second) }))
+
+		require.ErrorIs(t, err, jwt.ErrTokenExpired)
+	})
+
+	t.Run("a different key does not verify it", func(t *testing.T) {
+		signer, _, err := newTestCircuitJWTSigner("kid-1")
+		require.NoError(t, err)
+		_, otherKey, err := newTestCircuitJWTSigner("kid-2")
+		require.NoError(t, err)
+		circuit := &e2eeCircuit{
+			issuer:    "https://ctrl1.example.com:1280",
+			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
+			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			serviceId: "service-id",
+			circuitId: "circuit-id",
+			dialNonce: "aaaaaaaaaaaaaaaa",
+			mode:      netsettings.E2EEModeTLS13,
+		}
+		signed, err := newE2EECircuitJWT(signer, circuit, issuedAt)
+		require.NoError(t, err)
+
+		_, err = jwt.ParseWithClaims(signed, &common.CircuitClaims{}, func(*jwt.Token) (any, error) { return &otherKey.PublicKey, nil },
+			jwt.WithTimeFunc(func() time.Time { return issuedAt }))
+
+		require.ErrorIs(t, err, jwt.ErrTokenSignatureInvalid)
+	})
+
+	incomplete := map[string]e2eeCircuit{
+		"no issuer":                    {dialer: dialer, host: host, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
+		"no dialer":                    {issuer: "i", host: host, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
+		"no host":                      {issuer: "i", dialer: dialer, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
+		"no dialer id":                 {issuer: "i", dialer: &model.Identity{}, host: host, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
+		"no host id":                   {issuer: "i", dialer: dialer, host: &model.Identity{}, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
+		"no service id":                {issuer: "i", dialer: dialer, host: host, circuitId: "c", dialNonce: nonce, mode: "tls13"},
+		"no circuit id":                {issuer: "i", dialer: dialer, host: host, serviceId: "s", dialNonce: nonce, mode: "tls13"},
+		"no mode":                      {issuer: "i", dialer: dialer, host: host, serviceId: "s", circuitId: "c", dialNonce: nonce},
+		"a new mode and no dial nonce": {issuer: "i", dialer: dialer, host: host, serviceId: "s", circuitId: "c", mode: "tls13"},
+	}
+	for name, circuit := range incomplete {
+		t.Run("refuses a circuit with "+name, func(t *testing.T) {
+			signer, _, err := newTestCircuitJWTSigner("kid-1")
+			require.NoError(t, err)
+
+			signed, err := newE2EECircuitJWT(signer, &circuit, issuedAt)
+
+			require.Error(t, err)
+			require.Empty(t, signed)
 		})
 	}
 }
