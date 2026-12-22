@@ -18,7 +18,9 @@
 package routes
 
 import (
+	"net/url"
 	"runtime"
+	"slices"
 	"sync"
 
 	"github.com/go-openapi/runtime/middleware"
@@ -194,7 +196,26 @@ func (ir *VersionRouter) buildVersions(ae *env.AppEnv) *rest_model.Version {
 
 	v.Capabilities = append(v.Capabilities, string(rest_model.CapabilitiesE2EE))
 
+	cfg := ae.GetConfig()
+	v.TrustDomains = publishedTrustDomains(cfg.SpiffeIdTrustDomain, cfg.AdditionalTrustDomains)
+
 	return v
+}
+
+// publishedTrustDomains returns the trust domains the version endpoint lists: the host of own
+// first, then the host of each entry of additional. A host is listed once.
+func publishedTrustDomains(own *url.URL, additional []*url.URL) []string {
+	result := []string{}
+	for _, trustDomain := range append([]*url.URL{own}, additional...) {
+		if trustDomain == nil {
+			continue
+		}
+		host := trustDomain.Hostname()
+		if host != "" && !slices.Contains(result, host) {
+			result = append(result, host)
+		}
+	}
+	return result
 }
 
 func (ir *VersionRouter) Shutdown(ae *env.AppEnv) {

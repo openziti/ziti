@@ -39,6 +39,28 @@ func Test_E2EE_ControllerCapability(t *testing.T) {
 		ctx.Req.Contains(version.Capabilities, string(rest_model.CapabilitiesE2EE), "an SDK reads the E2EE capability before it authenticates")
 	})
 
+	t.Run("the client version endpoint lists the controller's trust domain first for a caller that is not authenticated", func(t *testing.T) {
+		ctx.NextTest(t)
+		clientApi := ctx.NewEdgeClientApi(nil)
+
+		version, err := clientApi.GetVersion()
+
+		ctx.Req.NoError(err)
+		ctx.Req.NotEmpty(version.TrustDomains, "a controller that lists E2EE publishes at least its own trust domain")
+		ctx.Req.Equal(ctx.ControllerConfig.SpiffeIdTrustDomain.Hostname(), version.TrustDomains[0])
+	})
+
+	t.Run("the management version endpoint lists the controller's trust domain first", func(t *testing.T) {
+		ctx.NextTest(t)
+		mgmtClient := ctx.NewEdgeManagementApi(nil)
+
+		version, err := mgmtClient.GetVersion()
+
+		ctx.Req.NoError(err)
+		ctx.Req.NotEmpty(version.TrustDomains)
+		ctx.Req.Equal(ctx.ControllerConfig.SpiffeIdTrustDomain.Hostname(), version.TrustDomains[0])
+	})
+
 	t.Run("the management version endpoint lists E2EE", func(t *testing.T) {
 		ctx.NextTest(t)
 		mgmtClient := ctx.NewEdgeManagementApi(nil)
