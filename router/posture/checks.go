@@ -187,7 +187,7 @@ func (cache *Cache) EvictInactive(retention time.Duration) int {
 
 	for entry := range cache.apiSessionInstances.IterBuffered() {
 		judgedDisconnectedAt, disconnected := entry.Val.getDisconnected()
-		if !disconnected || !judgedDisconnectedAt.Before(evictBefore) {
+		if !disconnected || judgedDisconnectedAt.After(evictBefore) {
 			continue
 		}
 

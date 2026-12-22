@@ -293,7 +293,10 @@ func (self *IdentitySubscription) initializeWithDenorm(rdm *RouterDataModel, ide
 	return self.getState(), wasInitialized
 }
 
+// checkForChanges diffs the identity's current state against the subscription and notifies the
+// listeners. It reads the index and the state while no change set is applying.
 func (self *IdentitySubscription) checkForChanges(rdm *RouterDataModel) {
+	rdm.lock.RLock()
 	idx := rdm.CurrentIndex()
 	defer self.notifyBatchComplete(rdm, idx)
 	log := pfxlog.Logger().
@@ -318,6 +321,7 @@ func (self *IdentitySubscription) checkForChanges(rdm *RouterDataModel) {
 	newServices := self.Services
 	newChecks := self.Checks
 	self.Unlock()
+	rdm.lock.RUnlock()
 	log.Debugf("identity subscriber updated. identities old: %p new: %p, rdm: %p", oldIdentity, newIdentity, rdm)
 
 	if newIdentity == nil {
@@ -546,6 +550,56 @@ type subscriberEvent interface {
 type queuedSubscriberEvent struct {
 	event    subscriberEvent
 	queuedAt time.Time
+}
+
+// deferredSubscriberCheck is one subscriber check held while a change set applies.
+type deferredSubscriberCheck struct {
+	identityId string
+	checkType  byte
+}
+
+// deferredSubscriberChecks holds the subscriber checks requested while a change set applies.
+type deferredSubscriberChecks struct {
+	lock    sync.Mutex
+	active  bool
+	held    map[deferredSubscriberCheck]struct{}
+	ordered []deferredSubscriberCheck
+}
+
+func (self *deferredSubscriberChecks) start() {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.active = true
+}
+
+// add holds the check and reports true, or reports false when checks are not being held.
+func (self *deferredSubscriberChecks) add(check deferredSubscriberCheck) bool {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+
+	if !self.active {
+		return false
+	}
+	if _, found := self.held[check]; !found {
+		if self.held == nil {
+			self.held = map[deferredSubscriberCheck]struct{}{}
+		}
+		self.held[check] = struct{}{}
+		self.ordered = append(self.ordered, check)
+	}
+	return true
+}
+
+// stop ends holding and returns the held checks in the order first requested.
+func (self *deferredSubscriberChecks) stop() []deferredSubscriberCheck {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+
+	result := self.ordered
+	self.active = false
+	self.held = nil
+	self.ordered = nil
+	return result
 }
 
 // identityDeletedEvent is queued when an identity is deleted to notify subscribers.
