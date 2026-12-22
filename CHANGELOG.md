@@ -948,8 +948,9 @@ Thanks to the community members who contributed to this release.
 * [@dmuensterer](https://github.com/dmuensterer) reported and fixed router server certs taking their
   common name from the CSR ([#4776](https://github.com/openziti/ziti/issues/4776)), CA auto-enrollment
   spinning forever on a crafted identity name ([#4779](https://github.com/openziti/ziti/issues/4779)),
-  and token exchange turning an access token into a refresh token
-  ([#4803](https://github.com/openziti/ziti/issues/4803)).
+  the controller accepting circuit and link faults from routers they don't involve
+  ([#4796](https://github.com/openziti/ziti/issues/4796)), and token exchange turning an access token
+  into a refresh token ([#4803](https://github.com/openziti/ziti/issues/4803)).
 
 ## Component Updates and Bug Fixes
 
