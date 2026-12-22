@@ -17,10 +17,12 @@
 package xgress_edge
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/openziti/channel/v5"
 	sdkedge "github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/stretchr/testify/require"
 )
@@ -198,6 +200,156 @@ func Test_CheckE2EESupportedModes(t *testing.T) {
 			})
 		}
 	})
+}
+
+// stubCircuitJwtParser returns claims or err for any Circuit JWT and records the JWTs it was given.
+type stubCircuitJwtParser struct {
+	claims *common.CircuitClaims
+	err    error
+	parsed []string
+}
+
+func (self *stubCircuitJwtParser) ParseCircuitJwt(jwtStr string) (*common.CircuitClaims, error) {
+	self.parsed = append(self.parsed, jwtStr)
+	return self.claims, self.err
+}
+
+// newTestCircuitClaims returns the claims of a Circuit JWT for circuit "circuit" of service
+// "service" from "identity/dialer" to "identity/host".
+func newTestCircuitClaims() *common.CircuitClaims {
+	return &common.CircuitClaims{
+		InitiatingIdentity:  "identity/dialer",
+		TerminatingIdentity: "identity/host",
+		ServiceId:           "service",
+		CircuitId:           "circuit",
+		E2EEMode:            "tls13",
+	}
+}
+
+func Test_CheckCircuitJwt(t *testing.T) {
+	t.Run("no JWT and no mode is accepted", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{}
+		peerData := map[uint32][]byte{}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideDialer, endpoint: "identity/dialer"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.NoError(t, err, "a controller without E2EE sends neither header")
+		require.Empty(t, parser.parsed)
+	})
+
+	t.Run("no JWT is accepted for the legacy mode", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{}
+		peerData := map[uint32][]byte{3001: []byte("legacy")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideDialer, endpoint: "identity/dialer"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.NoError(t, err)
+	})
+
+	t.Run("no JWT is rejected for any other mode", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{}
+		peerData := map[uint32][]byte{3001: []byte("tls13")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideHost, endpoint: "identity/host"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.EqualError(t, err, "the controller sent no circuit JWT for end-to-end encryption mode 'tls13'")
+	})
+
+	t.Run("a JWT that matches the dial side is accepted", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{claims: newTestCircuitClaims()}
+		peerData := map[uint32][]byte{3001: []byte("tls13"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideDialer, endpoint: "identity/dialer"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.NoError(t, err)
+		require.Equal(t, []string{"jwt"}, parser.parsed)
+	})
+
+	t.Run("a JWT that matches the bind side is accepted", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{claims: newTestCircuitClaims()}
+		peerData := map[uint32][]byte{3001: []byte("tls13"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideHost, endpoint: "identity/host"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.NoError(t, err)
+	})
+
+	t.Run("a JWT on a legacy circuit is still checked", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{claims: newTestCircuitClaims()}
+		peerData := map[uint32][]byte{3001: []byte("legacy"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "other", serviceId: "service", side: e2eeSideDialer, endpoint: "identity/dialer"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.EqualError(t, err, "the circuit JWT is for circuit 'circuit', expected 'other'")
+	})
+
+	t.Run("a JWT that fails verification is rejected", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{err: errors.New("public key not found")}
+		peerData := map[uint32][]byte{3001: []byte("tls13"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideDialer, endpoint: "identity/dialer"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.EqualError(t, err, "the circuit JWT could not be verified: public key not found")
+	})
+
+	t.Run("a JWT for another service is rejected", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{claims: newTestCircuitClaims()}
+		peerData := map[uint32][]byte{3001: []byte("tls13"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "other", side: e2eeSideHost, endpoint: "identity/host"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.EqualError(t, err, "the circuit JWT is for service 'service', expected 'other'")
+	})
+
+	t.Run("a JWT naming another dialer is rejected on the dial side", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{claims: newTestCircuitClaims()}
+		peerData := map[uint32][]byte{3001: []byte("tls13"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideDialer, endpoint: "identity/host"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.EqualError(t, err, "the circuit JWT names the dialer 'identity/dialer', expected 'identity/host'")
+	})
+
+	t.Run("a JWT naming another host is rejected on the bind side", func(t *testing.T) {
+		parser := &stubCircuitJwtParser{claims: newTestCircuitClaims()}
+		peerData := map[uint32][]byte{3001: []byte("tls13"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideHost, endpoint: "identity/dialer"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.EqualError(t, err, "the circuit JWT names the host 'identity/host', expected 'identity/dialer'")
+	})
+
+	t.Run("a router endpoint does not match an identity with the same id", func(t *testing.T) {
+		claims := newTestCircuitClaims()
+		claims.TerminatingIdentity = "router/host"
+		parser := &stubCircuitJwtParser{claims: claims}
+		peerData := map[uint32][]byte{3001: []byte("tls13"), 3002: []byte("jwt")}
+		check := circuitJwtCheck{circuitId: "circuit", serviceId: "service", side: e2eeSideHost, endpoint: "identity/host"}
+
+		err := checkCircuitJwt(parser, peerData, check)
+
+		require.EqualError(t, err, "the circuit JWT names the host 'router/host', expected 'identity/host'")
+	})
+}
+
+func Test_NewCircuitJwtError(t *testing.T) {
+	cause := errors.New("the circuit JWT is for circuit 'a', expected 'b'")
+
+	edgeErr := NewCircuitJwtError(cause)
+
+	require.Equal(t, sdkedge.ErrorCodeInternal, edgeErr.Code)
+	require.Equal(t, "circuit JWT check failed: the circuit JWT is for circuit 'a', expected 'b'", edgeErr.Message)
+	require.ErrorIs(t, edgeErr, cause)
 }
 
 func Test_AddE2EEPeerDataFromSdk(t *testing.T) {

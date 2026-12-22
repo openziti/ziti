@@ -354,6 +354,10 @@ type Manager interface {
 	HasBindAccess(identityId, apiSessionId, serviceId string) (*common.ServicePolicy, error)
 
 	ParseTotpToken(token string) (*common.TotpClaims, error)
+
+	// ParseCircuitJwt verifies the signature of a Circuit JWT against the controller keys in the
+	// router data model, validates its registered claims, and returns its claims.
+	ParseCircuitJwt(jwtStr string) (*common.CircuitClaims, error)
 }
 
 // ConnectionTracker provides visibility into active channel connections,
@@ -747,6 +751,23 @@ func (self *ManagerImpl) ParseTotpToken(jwtStr string) (*common.TotpClaims, erro
 	}
 
 	return totpClaims, nil
+}
+
+// ParseCircuitJwt verifies the signature of a Circuit JWT against the controller keys in the
+// router data model, validates its registered claims, and returns its claims.
+func (self *ManagerImpl) ParseCircuitJwt(jwtStr string) (*common.CircuitClaims, error) {
+	circuitClaims := &common.CircuitClaims{}
+	token, err := jwt.ParseWithClaims(jwtStr, circuitClaims, self.pubKeyLookup)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if !token.Valid {
+		return nil, errors.New("provided a circuit JWT that is not valid")
+	}
+
+	return circuitClaims, nil
 }
 
 // SetConnectionTracker registers the connection tracking implementation with the state manager.

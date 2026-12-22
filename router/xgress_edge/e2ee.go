@@ -24,7 +24,10 @@ import (
 
 	"github.com/openziti/channel/v5"
 	sdkedge "github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/common/netsettings"
+	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
 )
 
 const (
@@ -131,6 +134,90 @@ func checkE2EESupportedModes(allowed []netsettings.E2EEMode, allowLegacy bool, h
 	}
 
 	return NewE2eeNoSupportedModeError(side, allowed)
+}
+
+// NewCircuitJwtError creates the EdgeError for a circuit whose Circuit JWT failed a router check.
+func NewCircuitJwtError(cause error) *EdgeError {
+	return &EdgeError{
+		Message: "circuit JWT check failed: " + cause.Error(),
+		Code:    sdkedge.ErrorCodeInternal,
+		Cause:   cause,
+	}
+}
+
+// circuitJwtParser verifies the signature of a Circuit JWT and returns its claims.
+type circuitJwtParser interface {
+	ParseCircuitJwt(jwtStr string) (*common.CircuitClaims, error)
+}
+
+// circuitJwtCheck holds what a router knows about one end of a circuit.
+type circuitJwtCheck struct {
+	circuitId string
+	serviceId string
+
+	// side is "dialer" when the router holds the dialer and "host" when it holds the host.
+	side string
+
+	// endpoint is the attached dialer or host, in the form common.CircuitEndpoint returns.
+	endpoint string
+}
+
+// checkCircuitJwt checks the Circuit JWT in a circuit's peer data against what the router knows
+// about its end of the circuit. A Circuit JWT is required unless the E2EE Determined Mode is
+// legacy or absent. One that is present is checked whatever the mode: its signature, its circuit
+// id, its service id, and the endpoint claim for the router's side.
+func checkCircuitJwt(parser circuitJwtParser, peerData map[uint32][]byte, check circuitJwtCheck) error {
+	mode, hasMode := peerData[uint32(sdkedge.E2EEDeterminedModeHeader)]
+	circuitJwt, hasJwt := peerData[uint32(sdkedge.E2EECircuitJWTHeader)]
+
+	if !hasJwt {
+		if hasMode && netsettings.E2EEMode(mode) != netsettings.E2EEModeLegacy {
+			return fmt.Errorf("the controller sent no circuit JWT for end-to-end encryption mode '%s'", mode)
+		}
+		return nil
+	}
+
+	claims, err := parser.ParseCircuitJwt(string(circuitJwt))
+	if err != nil {
+		return fmt.Errorf("the circuit JWT could not be verified: %w", err)
+	}
+
+	if claims.CircuitId != check.circuitId {
+		return fmt.Errorf("the circuit JWT is for circuit '%s', expected '%s'", claims.CircuitId, check.circuitId)
+	}
+
+	if claims.ServiceId != check.serviceId {
+		return fmt.Errorf("the circuit JWT is for service '%s', expected '%s'", claims.ServiceId, check.serviceId)
+	}
+
+	endpoint := claims.InitiatingIdentity
+	if check.side == e2eeSideHost {
+		endpoint = claims.TerminatingIdentity
+	}
+
+	if endpoint != check.endpoint {
+		return fmt.Errorf("the circuit JWT names the %s '%s', expected '%s'", check.side, endpoint, check.endpoint)
+	}
+
+	return nil
+}
+
+// checkDialCircuitJwt checks the Circuit JWT of a circuit the controller created for a dial of
+// serviceId by the attached SDK. When the check fails it reports an ingress fault for the circuit
+// to the controller and returns an EdgeError.
+func (self *edgeClientConn) checkDialCircuitJwt(response *ctrl_msg.CreateCircuitV2Response, serviceId string, ctrlId string) error {
+	err := checkCircuitJwt(self.listener.factory.stateManager, response.PeerData, circuitJwtCheck{
+		circuitId: response.CircuitId,
+		serviceId: serviceId,
+		side:      e2eeSideDialer,
+		endpoint:  common.CircuitEndpoint(common.CircuitEndpointKindIdentity, self.getIdentityId()),
+	})
+	if err == nil {
+		return nil
+	}
+
+	self.forwarder.ReportCircuitEndpointFault(response.CircuitId, ctrlId, ctrl_pb.FaultSubject_IngressFault)
+	return NewCircuitJwtError(err)
 }
 
 // checkE2EEHeaders checks the E2EE headers of a connect or a bind: their size limits first, then

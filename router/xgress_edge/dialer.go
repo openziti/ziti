@@ -25,6 +25,7 @@ import (
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	edgeSdk "github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/common/inspect"
 	"github.com/openziti/ziti/v2/common/logcontext"
@@ -127,6 +128,17 @@ func (dialer *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 		return nil, err
 	}
 	log = log.WithField("bindConnId", terminator.MsgChannel.Id())
+
+	jwtErr := checkCircuitJwt(dialer.factory.stateManager, circuitId.Data, circuitJwtCheck{
+		circuitId: circuitId.Token,
+		serviceId: terminator.serviceSessionToken.ServiceId,
+		side:      e2eeSideHost,
+		endpoint:  common.CircuitEndpoint(common.CircuitEndpointKindIdentity, terminator.edgeClientConn.getIdentityId()),
+	})
+	if jwtErr != nil {
+		log.WithError(jwtErr).Error("rejecting dial, circuit JWT check failed")
+		return nil, NewCircuitJwtError(jwtErr)
+	}
 
 	if !terminator.assignIds {
 		return dialer.dialLegacy(terminator, params)

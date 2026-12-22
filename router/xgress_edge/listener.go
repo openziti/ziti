@@ -1147,6 +1147,9 @@ func (self *edgeClientConn) processConnect(req *channel.Message, ch channel.Chan
 	}
 
 	response, err := self.sendCreateCircuitRequest(request, ctrlCh)
+	if err == nil {
+		err = self.checkDialCircuitJwt(response, serviceSessionToken.ServiceId, ctrlCh.PeerId())
+	}
 
 	handler.FinishConnect(connectCtx, response, err)
 }
@@ -1273,6 +1276,9 @@ func (self *edgeClientConn) processConnectV2(req *channel.Message, ch channel.Ch
 	}
 
 	response, err := self.sendCreateCircuitV3Msg(request.ToMessage(), ctrlCh)
+	if err == nil {
+		err = self.checkDialCircuitJwt(response, serviceId, ctrlCh.PeerId())
+	}
 
 	handler.FinishConnect(connectCtx, response, err)
 }
