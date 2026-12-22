@@ -29,6 +29,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/openziti/foundation/v2/errorz"
+	nfPem "github.com/openziti/foundation/v2/pem"
 	"github.com/openziti/ziti/v2/controller/event"
 	"github.com/openziti/ziti/v2/controller/jwtsigner"
 
@@ -991,44 +992,66 @@ func (s *HybridStorage) SignatureAlgorithms(context.Context) ([]jose.SignatureAl
 	return []jose.SignatureAlgorithm{s.signingKey.Algorithm()}, nil
 }
 
-// KeySet implements the op.Storage interface
+// KeySet implements the op.Storage interface. It returns this controller's signing key and the
+// key of every other controller in the controller store, minus revoked keys.
 func (s *HybridStorage) KeySet(_ context.Context) ([]op.Key, error) {
-	signers := s.env.GetPeerSigners()
-
-	for _, cert := range signers {
-		kid := fmt.Sprintf("%x", sha1.Sum(cert.Raw))
-
-		if _, found := s.keys.Get(kid); found {
-			continue
-		}
-
-		if newKey := newKeyFromCert(cert, kid); newKey != nil {
-			s.keys.Set(kid, newKey)
-		} else {
-			pfxlog.Logger().
-				WithField("issuer", cert.Issuer).
-				WithField("subject", cert.Subject).
-				WithField("kid", fmt.Sprintf("%x", sha1.Sum(cert.Raw))).
-				WithField("publicKeyType", fmt.Sprintf("%T", cert.PublicKey)).
-				Error("could not convert cert to JWKS key, unknown signing method")
-		}
+	controllers, err := s.env.GetManagers().Controller.ReadAll()
+	if err != nil {
+		return nil, fmt.Errorf("could not read the controllers for the key set: %w", err)
 	}
 
 	var result []op.Key
 
-	//this controller
 	if !s.IsTokenRevoked(s.signingKey.id) {
 		result = append(result, &pubKey{key: s.signingKey})
 	}
 
-	//peer controllers
-	s.keys.IterCb(func(kid string, key *pubKey) {
-		if !s.IsTokenRevoked(kid) {
+	for _, key := range controllerPubKeys(controllers, s.signingKey.id) {
+		s.keys.Set(key.id, key)
+
+		if !s.IsTokenRevoked(key.id) {
 			result = append(result, key)
 		}
-	})
+	}
 
 	return result, nil
+}
+
+// controllerPubKeys returns the public key of the first certificate of each controller's CertPem.
+// The key id is the SHA-1 of that certificate, the id a router finds the key by. A controller
+// whose key id is skipKid, or equals an earlier controller's, is left out.
+func controllerPubKeys(controllers []*model.Controller, skipKid string) []*pubKey {
+	var result []*pubKey
+	seen := map[string]struct{}{skipKid: {}}
+
+	for _, controller := range controllers {
+		certs := nfPem.PemStringToCertificates(controller.CertPem)
+		if len(certs) == 0 {
+			pfxlog.Logger().WithField("controllerId", controller.Id).Error("controller has no certificate for the key set")
+			continue
+		}
+
+		cert := certs[0]
+		kid := fmt.Sprintf("%x", sha1.Sum(cert.Raw))
+		if _, found := seen[kid]; found {
+			continue
+		}
+		seen[kid] = struct{}{}
+
+		newKey := newKeyFromCert(cert, kid)
+		if newKey == nil {
+			pfxlog.Logger().
+				WithField("controllerId", controller.Id).
+				WithField("kid", kid).
+				WithField("publicKeyType", fmt.Sprintf("%T", cert.PublicKey)).
+				Error("could not convert cert to JWKS key, unknown signing method")
+			continue
+		}
+
+		result = append(result, newKey)
+	}
+
+	return result
 }
 
 // GetClientByClientID implements the op.Storage interface
