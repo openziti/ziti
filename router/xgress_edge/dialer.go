@@ -223,6 +223,7 @@ func (dialer *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 	if pk := reply.Headers[edgeSdk.PublicKeyHeader]; len(pk) > 0 {
 		peerData[uint32(edgeSdk.PublicKeyHeader)] = pk
 	}
+	copyUnderlayAddrs(reply.Headers, terminatorUnderlayAddrHeaders, peerData)
 	return peerData, nil
 }
 
@@ -319,6 +320,7 @@ func (dialer *dialer) dialSdkXgress(terminator *edgeTerminator, params xgress_ro
 	if pk := reply.Headers[edgeSdk.PublicKeyHeader]; len(pk) > 0 {
 		peerData[uint32(edgeSdk.PublicKeyHeader)] = pk
 	}
+	copyUnderlayAddrs(reply.Headers, terminatorUnderlayAddrHeaders, peerData)
 
 	return peerData, nil
 }
@@ -412,6 +414,7 @@ func (dialer *dialer) dialLegacy(terminator *edgeTerminator, params xgress_route
 	if pk := reply.Headers[edgeSdk.PublicKeyHeader]; len(pk) > 0 {
 		peerData[uint32(edgeSdk.PublicKeyHeader)] = pk
 	}
+	copyUnderlayAddrs(reply.Headers, terminatorUnderlayAddrHeaders, peerData)
 	return peerData, nil
 }
 

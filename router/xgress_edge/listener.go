@@ -1120,6 +1120,7 @@ func (self *edgeClientConn) processConnect(req *channel.Message, ch channel.Chan
 			peerData[v] = pk
 		}
 	}
+	copyUnderlayAddrs(req.Headers, initiatorUnderlayAddrHeaders, peerData)
 
 	if identityId := self.getIdentityId(); identityId != "" {
 		peerData[ctrl_msg.DialerIdentityIdHeader] = []byte(identityId)
@@ -1237,6 +1238,7 @@ func (self *edgeClientConn) processConnectV2(req *channel.Message, ch channel.Ch
 			peerData[v] = pk
 		}
 	}
+	copyUnderlayAddrs(req.Headers, initiatorUnderlayAddrHeaders, peerData)
 
 	if identityId := self.getIdentityId(); identityId != "" {
 		peerData[ctrl_msg.DialerIdentityIdHeader] = []byte(identityId)
