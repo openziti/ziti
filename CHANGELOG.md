@@ -1014,11 +1014,24 @@ Thanks to the community members who contributed to this release.
 
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
+    * [Issue #4960](https://github.com/openziti/ziti/issues/4960) - Router panics on a service policy that references a posture check missing from its data model
+    * [Issue #4779](https://github.com/openziti/ziti/issues/4779) - CA enrollment can spin forever on a crafted identity name
+    * [Issue #4803](https://github.com/openziti/ziti/issues/4803) - Token exchange issues a refresh token for an access token
     * [Issue #4776](https://github.com/openziti/ziti/issues/4776) - Router enrollment signs SPIFFE ids and a free common name taken from the CSR
-    * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
+    * [Issue #4421](https://github.com/openziti/ziti/issues/4421) - Failed TOTP attempts are not rate-limited/unlimited
+    * [Issue #4696](https://github.com/openziti/ziti/issues/4696) - Config data integers are stored as float64 by HA controllers
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator
+    * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
+    * [Issue #4893](https://github.com/openziti/ziti/issues/4893) - setup-cli fails to unzip the ziti CLI on Windows runners
     * [Issue #4861](https://github.com/openziti/ziti/issues/4861) - ziti pki: generate ECC keys by default
+    * [Issue #4033](https://github.com/openziti/ziti/issues/4033) - Add Agyn to OpenZiti adopters
+    * [Issue #4745](https://github.com/openziti/ziti/issues/4745) - Track edge datastore migrations by name instead of a single version
+    * [Issue #4081](https://github.com/openziti/ziti/issues/4081) - cleanupXgressCircuit tears down the whole circuit, killing a co-located terminator on single-router circuits
+    * [Issue #4255](https://github.com/openziti/ziti/issues/4255) - convert PFXLOG_NO_JSON to ZITI_LOG_NO_JSON
     * [Issue #4840](https://github.com/openziti/ziti/issues/4840) - Forwarder reads a payload after forwarding it
+    * [Issue #4359](https://github.com/openziti/ziti/issues/4359) - Router applies posture responses out of order and without bound
+    * [Issue #4377](https://github.com/openziti/ziti/issues/4377) - Circuit endpoint faults are sent inline from arbitrary goroutines and lost on failure
+    * [Issue #4777](https://github.com/openziti/ziti/issues/4777) - Api session list and detail disclose session tokens to read-only roles
     * [Issue #4529](https://github.com/openziti/ziti/issues/4529) - Dials to terminators whose host is gone fail as ROUTER_ERR_GENERIC and keep being selected
     * [Issue #4663](https://github.com/openziti/ziti/issues/4663) - Add metrics for the router data model subscriber goroutine
     * [Issue #4330](https://github.com/openziti/ziti/issues/4330) - ER/T does not close existing circuits when the router loses dial access to a service
@@ -1027,7 +1040,6 @@ Thanks to the community members who contributed to this release.
     * [Issue #4639](https://github.com/openziti/ziti/issues/4639) - Metrics event filtering builds and maps every metric before discarding the ones it filters out
     * [Issue #4753](https://github.com/openziti/ziti/issues/4753) - Routers drop controllers on a stale member list from a leader restarted after a snapshot install
     * [Issue #4705](https://github.com/openziti/ziti/issues/4705) - Version built-in config types independently of the database version
-    * [Issue #4745](https://github.com/openziti/ziti/issues/4745) - Track edge datastore migrations by name instead of a single version
     * [Issue #4102](https://github.com/openziti/ziti/issues/4102) - Controller RouterDataModel rebuild (BuildAll) drops all existing revocations
     * [Issue #4712](https://github.com/openziti/ziti/issues/4712) - Identity PUT re-enables a disabled identity
     * [Issue #4713](https://github.com/openziti/ziti/issues/4713) - Terminator PUT clears hostId, peerData and sourceCtrl
