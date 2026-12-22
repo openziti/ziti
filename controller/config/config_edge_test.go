@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"math/big"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	nfpem "github.com/openziti/foundation/v2/pem"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/stretchr/testify/require"
 )
 
@@ -423,6 +425,39 @@ func Test_loadExternalJwtSignersSection(t *testing.T) {
 		req.Len(jwksFetch.AllowedIPs, 2)
 		req.Equal("192.168.10.0/24", jwksFetch.AllowedIPs[0].String())
 		req.Equal("fd00:1234::1/128", jwksFetch.AllowedIPs[1].String(), "a bare IPv6 address should be treated as a /128")
+	})
+
+	t.Run("a jwksFetch tls section is stored", func(t *testing.T) {
+		req := require.New(t)
+		c := NewEdgeConfig()
+		section := map[any]any{
+			"externalJwtSigners": map[any]any{
+				"jwksFetch": map[any]any{
+					"tls": map[any]any{"minTLSVersion": "TLS1.3"},
+				},
+			},
+		}
+
+		err := c.loadExternalJwtSignersSection(section)
+
+		req.NoError(err)
+		req.Equal(&tlz.Config{MinVersion: tls.VersionTLS13}, c.ExternalJwtSigners.JwksFetch.Tls)
+	})
+
+	t.Run("an invalid jwksFetch tls value fails", func(t *testing.T) {
+		req := require.New(t)
+		c := NewEdgeConfig()
+		section := map[any]any{
+			"externalJwtSigners": map[any]any{
+				"jwksFetch": map[any]any{
+					"tls": map[any]any{"minTLSVersion": "TLS1.1"},
+				},
+			},
+		}
+
+		err := c.loadExternalJwtSignersSection(section)
+
+		req.ErrorContains(err, "edge.externalJwtSigners.jwksFetch.tls: ")
 	})
 
 	t.Run("host lists are parsed and normalized", func(t *testing.T) {

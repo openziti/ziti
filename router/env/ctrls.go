@@ -32,6 +32,7 @@ import (
 	"github.com/openziti/foundation/v2/versions"
 	"github.com/openziti/transport/v2"
 	"github.com/openziti/ziti/v2/common/capabilities"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/ctrlchan"
 	"github.com/openziti/ziti/v2/common/inspect"
 	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
@@ -435,10 +436,10 @@ func (self *networkControllers) connectToController(endpoint string, addr transp
 		Endpoint:     addr,
 		LocalBinding: config.Ctrl.LocalBinding,
 		Headers:      headers, // base hello headers only; no group flags
-		TransportConfig: transport.Configuration{
+		TransportConfig: commonconfig.WithTlsOverride(transport.Configuration{
 			transport.KeyProtocol:                 "ziti-ctrl",
 			transport.KeyCachedProxyConfiguration: config.Proxy,
-		},
+		}, config.Ctrl.Tls),
 	})
 
 	// The initial underlay, and only it, carries IsFirstGroupConnection.

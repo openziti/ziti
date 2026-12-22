@@ -35,6 +35,7 @@ import (
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/foundation/v2/concurrenz"
 	"github.com/openziti/foundation/v2/rate"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/foundation/v2/versions"
 	"github.com/openziti/identity"
 	"github.com/openziti/metrics"
@@ -224,6 +225,12 @@ func (self *Controller) GetMemberId(address raft.ServerAddress) (raft.ServerID, 
 // connections. Satisfies the mesh.Env interface.
 func (self *Controller) GetNonMemberGrace() time.Duration {
 	return self.Config.NonMemberGrace
+}
+
+// GetPeerDialerTlsConfig returns the TLS settings of the cluster.dialer.tls section, nil when the section
+// is absent.
+func (self *Controller) GetPeerDialerTlsConfig() *tlz.Config {
+	return self.Config.PeerDialer.Tls
 }
 
 func (self *Controller) GetListenerHeaders() map[int32][]byte {

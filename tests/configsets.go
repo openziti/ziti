@@ -78,6 +78,118 @@ var Ha3 = ConfigSet{
 	EdgeRouter: "testdata/configs/ha-3/edge-router.yml",
 }
 
+// TlsConfig is a controller and edge router config set whose root tls section accepts TLS 1.3 only,
+// with options.tls sections that accept TLS 1.2 only on the controller's ctrl listener, the router's
+// dial to it, the controller's second web server, and the router's edge listener. The first web
+// server and the router's link listener have no tls section. Used to verify that each listener
+// takes its own tls section over the root one.
+var TlsConfig = ConfigSet{
+	Name:       "tls-config",
+	CtrlConfig: "testdata/configs/tls-config/ctrl.yml",
+	EdgeRouter: "testdata/configs/tls-config/edge-router.yml",
+}
+
+// TlsPostQuantumRoot is a controller and edge router config set whose root tls sections accept only
+// TLS 1.3 with the X25519MLKEM768 key exchange. No listener has a tls section of its own. Used to
+// verify that every listener takes the root tls section.
+var TlsPostQuantumRoot = ConfigSet{
+	Name:       "tls-post-quantum-root",
+	CtrlConfig: "testdata/configs/tls-post-quantum-root/ctrl.yml",
+	EdgeRouter: "testdata/configs/tls-post-quantum-root/edge-router.yml",
+}
+
+// TlsPostQuantumSections is a controller and edge router config set with no root tls keys. Every
+// listener has its own tls section that accepts only TLS 1.3 with the X25519MLKEM768 key exchange.
+// Used to verify that every listener section applies its own tls section.
+var TlsPostQuantumSections = ConfigSet{
+	Name:       "tls-post-quantum-sections",
+	CtrlConfig: "testdata/configs/tls-post-quantum-sections/ctrl.yml",
+	EdgeRouter: "testdata/configs/tls-post-quantum-sections/edge-router.yml",
+}
+
+// TlsDialersRoot is a controller and two fabric router config set whose root tls sections allow only
+// TLS 1.3 with the X25519MLKEM768 key exchange. No dialer has a tls section of its own. Each router
+// dials the controller and the other router's link listener through an address a test can proxy.
+// Used to verify that every dialer takes the root tls section.
+var TlsDialersRoot = ConfigSet{
+	Name:       "tls-dialers-root",
+	CtrlConfig: "testdata/configs/tls-dialers-root/ctrl.yml",
+	FabricRouters: []string{
+		"testdata/configs/tls-dialers-root/fabric-router-1.yml",
+		"testdata/configs/tls-dialers-root/fabric-router-2.yml",
+	},
+}
+
+// TlsDialersSections is a controller and two fabric router config set with no root tls keys. Each
+// dialer has its own tls section that allows only TLS 1.3 with the X25519MLKEM768 key exchange, and
+// the listeners have none. Used to verify that every dialer section applies its own tls section.
+var TlsDialersSections = ConfigSet{
+	Name:       "tls-dialers-sections",
+	CtrlConfig: "testdata/configs/tls-dialers-sections/ctrl.yml",
+	FabricRouters: []string{
+		"testdata/configs/tls-dialers-sections/fabric-router-1.yml",
+		"testdata/configs/tls-dialers-sections/fabric-router-2.yml",
+	},
+}
+
+// TlsClusterDialerDataDir is the parent raft data directory used by the TlsClusterDialerRoot and
+// TlsClusterDialerSections config sets. It is cleaned by StartHaCluster before each run.
+const TlsClusterDialerDataDir = "testdata/tls-cluster-dialer-data"
+
+// TlsClusterDialerRoot is a single clustered controller config set whose root tls section allows only
+// TLS 1.3 with the X25519MLKEM768 key exchange. Used to verify that the dial to a peer controller
+// follows the root tls section.
+var TlsClusterDialerRoot = ConfigSet{
+	Name:       "tls-cluster-dialer-root",
+	CtrlConfig: "testdata/configs/tls-dialers-root/ctrl-cluster.yml",
+}
+
+// TlsClusterDialerSections is a single clustered controller config set with no root tls keys, whose
+// cluster.dialer.tls section allows only TLS 1.3 with the X25519MLKEM768 key exchange. Used to verify
+// that the dial to a peer controller applies the cluster.dialer.tls section.
+var TlsClusterDialerSections = ConfigSet{
+	Name:       "tls-cluster-dialer-sections",
+	CtrlConfig: "testdata/configs/tls-dialers-sections/ctrl-cluster.yml",
+}
+
+// TlsTunnelerRoot is a controller and tunneler router config set whose router has a root tls section
+// that allows only TLS 1.3 with the X25519MLKEM768 key exchange. Used to verify that the tunneler's
+// https health checks follow the root tls section.
+var TlsTunnelerRoot = ConfigSet{
+	Name:           "tls-tunneler-root",
+	CtrlConfig:     "testdata/configs/default-ats/ctrl.yml",
+	TunnelerRouter: "testdata/configs/tls-dialers-root/tunneler-router.yml",
+}
+
+// TlsTunnelerSections is a controller and tunneler router config set with no root tls keys, whose
+// tunnel listener has an options.tls section that allows only TLS 1.3 with the X25519MLKEM768 key
+// exchange. Used to verify that the tunneler's https health checks apply that section.
+var TlsTunnelerSections = ConfigSet{
+	Name:           "tls-tunneler-sections",
+	CtrlConfig:     "testdata/configs/default-ats/ctrl.yml",
+	TunnelerRouter: "testdata/configs/tls-dialers-sections/tunneler-router.yml",
+}
+
+// TlsEnrollmentRoot is a controller and edge router config set whose controller advertises its API at
+// an address a test can proxy, and whose router has a root tls section that allows only TLS 1.3 with
+// the X25519MLKEM768 key exchange. Used to verify that router enrollment follows the router's root
+// tls section.
+var TlsEnrollmentRoot = ConfigSet{
+	Name:       "tls-enrollment-root",
+	CtrlConfig: "testdata/configs/tls-dialers-root/ctrl-enrollment.yml",
+	EdgeRouter: "testdata/configs/tls-post-quantum-root/edge-router.yml",
+}
+
+// TlsEnrollmentSections is a controller and edge router config set whose controller advertises its API
+// at an address a test can proxy, and whose router has no root tls keys. The router's
+// edge.enrollment.tls section allows only TLS 1.3 with the X25519MLKEM768 key exchange. Used to verify
+// that router enrollment applies its own tls section.
+var TlsEnrollmentSections = ConfigSet{
+	Name:       "tls-enrollment-sections",
+	CtrlConfig: "testdata/configs/tls-dialers-root/ctrl-enrollment.yml",
+	EdgeRouter: "testdata/configs/tls-post-quantum-sections/edge-router.yml",
+}
+
 // DualOidcServers is a controller-only config set with two web server entries, each
 // on a different port and each hosting the edge-oidc API. Used to verify that the OIDC
 // discovery document returns issuer-specific endpoint URLs that reflect the port the

@@ -28,8 +28,10 @@ import (
 	"time"
 
 	"github.com/openziti/foundation/v2/concurrenz"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/foundation/v2/versions"
 	"github.com/openziti/ziti/v2/common/cert"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/controller/config"
 	"github.com/openziti/ziti/v2/controller/event"
 
@@ -311,6 +313,10 @@ type Env interface {
 	// GetNonMemberGrace returns how long a leader allows a TLS-valid but
 	// non-member controller to stay connected before dropping it.
 	GetNonMemberGrace() time.Duration
+
+	// GetPeerDialerTlsConfig returns the TLS settings of the cluster.dialer.tls section, applied to every
+	// dial to a peer controller. Nil when the section is absent.
+	GetPeerDialerTlsConfig() *tlz.Config
 }
 
 // Mesh provides the networking layer to raft
@@ -626,9 +632,9 @@ func (self *impl) DialPeer(address string, timeout time.Duration, stripSigningCe
 		Identity: self.nodeId,
 		Endpoint: addr,
 		Headers:  headers,
-		TransportConfig: transport.Configuration{
+		TransportConfig: commonconfig.WithTlsOverride(transport.Configuration{
 			transport.KeyProtocol: "ziti-ctrl",
-		},
+		}, self.env.GetPeerDialerTlsConfig()),
 	})
 	dialOptions := channel.DefaultOptions()
 	dialOptions.ConnectOptions.ConnectTimeout = timeout
@@ -814,9 +820,9 @@ func (self *impl) ProbePeer(address string, timeout time.Duration) (raft.ServerI
 		Identity: self.nodeId,
 		Endpoint: addr,
 		Headers:  headers,
-		TransportConfig: transport.Configuration{
+		TransportConfig: commonconfig.WithTlsOverride(transport.Configuration{
 			transport.KeyProtocol: "ziti-ctrl",
-		},
+		}, self.env.GetPeerDialerTlsConfig()),
 	})
 	dialOptions := channel.DefaultOptions()
 	dialOptions.ConnectOptions.ConnectTimeout = timeout

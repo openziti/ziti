@@ -22,6 +22,7 @@ import (
 	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/transport/v2"
+	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/router/env"
 	"github.com/openziti/ziti/v2/router/xgress_router"
 	"github.com/pkg/errors"
@@ -44,7 +45,11 @@ func (factory *factory) CreateListener(optionsData xgress.OptionsData) (xgress_r
 	} else {
 		return nil, fmt.Errorf("missing 'service' configuration option")
 	}
-	return newListener(factory.id, factory.ctrl, options, factory.tcfg, service), nil
+	tlsOverride, err := config.LoadOptionsTlsOverride("listeners[]", optionsData)
+	if err != nil {
+		return nil, err
+	}
+	return newListener(factory.id, factory.ctrl, options, config.WithTlsOverride(factory.tcfg, tlsOverride), service), nil
 }
 
 func (factory *factory) CreateDialer(optionsData xgress.OptionsData) (xgress_router.Dialer, error) {

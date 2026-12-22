@@ -24,6 +24,7 @@ import (
 
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/ziti/v2/common/config/routerlink"
 )
 
@@ -194,6 +195,11 @@ func yamlChannelOptions(m map[interface{}]interface{}, key string) (*ChannelOpti
 	}
 	if out.WriteTimeout, err = yamlString(sub, "writeTimeout"); err != nil {
 		return nil, err
+	}
+	if section, found := sub["tls"]; found {
+		if out.Tls, err = tlz.ParseConfigSection(section); err != nil {
+			return nil, fmt.Errorf("field %q: %w", "tls", err)
+		}
 	}
 	return out, nil
 }

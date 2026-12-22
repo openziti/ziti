@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-hclog"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/transport/v2"
 	"github.com/openziti/ziti/v2/controller/command"
 )
@@ -54,4 +55,7 @@ type PeerDialerConfig struct {
 	// QueueCheckInterval is how often the dialer pops expired entries from its
 	// retry heap. Effectively the resolution of MinRetryInterval.
 	QueueCheckInterval time.Duration
+	// Tls holds the TLS settings of the cluster.dialer.tls section, applied to every dial to a peer
+	// controller. Nil when the section is absent.
+	Tls *tlz.Config
 }

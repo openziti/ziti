@@ -808,7 +808,7 @@ func (self *Router) registerComponents() error {
 		return fmt.Errorf("error registering edge in framework (%w)", err)
 	}
 
-	xgressEdgeTransportFactory := xgress_edge_transport.NewFactory()
+	xgressEdgeTransportFactory := xgress_edge_transport.NewFactory(self.config.Id)
 	self.xgRegistry.Register(xgress_edge_transport.BindingName, xgressEdgeTransportFactory)
 
 	xgressEdgeTunnelFactory := xgress_edge_tunnel.NewFactory(self, self.stateManager)
@@ -1044,7 +1044,7 @@ func (self *Router) startCtrlListeners() error {
 
 		listenerConfig := channel.ListenerConfig{
 			ConnectOptions:   listenerCfg.Options.ConnectOptions,
-			TransportConfig:  transport.Configuration{"protocol": "ziti-ctrl"},
+			TransportConfig:  config.WithTlsOverride(transport.Configuration{"protocol": "ziti-ctrl"}, listenerCfg.Tls),
 			PoolConfigurator: servermetrics.GoroutinesPoolMetricsConfigF(self.metricsRegistry, "pool.listener.ctrl"),
 			HeadersF:         self.ctrlHelloHeaders,
 		}

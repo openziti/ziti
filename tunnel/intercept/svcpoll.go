@@ -30,6 +30,7 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/foundation/v2/stringz"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/ziti/v2/tunnel"
 	"github.com/openziti/ziti/v2/tunnel/dns"
@@ -94,10 +95,16 @@ func (self *ServiceListenerGroup) WaitForShutdown() {
 }
 
 func NewServiceListener(interceptor Interceptor, resolver dns.Resolver) *ServiceListener {
+	return NewServiceListenerWithTlsConfig(interceptor, resolver, nil)
+}
+
+// NewServiceListenerWithTlsConfig returns a ServiceListener whose http health checks use the process-wide
+// TLS settings, then the set values of tlsOverride.
+func NewServiceListenerWithTlsConfig(interceptor Interceptor, resolver dns.Resolver, tlsOverride *tlz.Config) *ServiceListener {
 	return &ServiceListener{
 		interceptor:    interceptor,
 		resolver:       resolver,
-		healthCheckMgr: health.NewManager(),
+		healthCheckMgr: health.NewManagerWithTlsConfig(tlsOverride),
 		addrTracker:    addrTracker{},
 		services:       map[string]*entities.Service{},
 		Mutex:          &sync.Mutex{},

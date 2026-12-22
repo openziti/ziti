@@ -126,7 +126,7 @@ func (self *tunneler) Start() error {
 		return errors.Errorf("unsupported tunnel mode '%v'", self.listenOptions.mode)
 	}
 
-	self.serviceListener = intercept.NewServiceListener(self.interceptor, resolver)
+	self.serviceListener = intercept.NewServiceListenerWithTlsConfig(self.interceptor, resolver, self.listenOptions.tlsOverride)
 	self.serviceListener.HandleProviderReady(self.fabricProvider)
 
 	return self.env.WithRouterDataModel(func(model *common.RouterDataModel) error {

@@ -25,11 +25,13 @@ import (
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/foundation/v2/concurrenz"
 	"github.com/openziti/foundation/v2/stringz"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/foundation/v2/versions"
 	"github.com/openziti/metrics"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/transport/v2"
+	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/inspect"
 	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
@@ -204,6 +206,8 @@ type Options struct {
 	channelOptions          *channel.Options
 	lookupApiSessionTimeout time.Duration
 	lookupSessionTimeout    time.Duration
+	// tlsOverride holds the TLS settings of the options.tls section. Nil when the section is absent.
+	tlsOverride *tlz.Config
 }
 
 func (options *Options) ToLoggableString() string {
@@ -249,6 +253,10 @@ func (options *Options) load(data xgress.OptionsData) error {
 	options.Options = *o
 	options.lookupSessionTimeout = 5 * time.Second
 	options.lookupApiSessionTimeout = 5 * time.Second
+
+	if options.tlsOverride, err = config.LoadOptionsTlsOverride("listeners[]", data); err != nil {
+		return err
+	}
 
 	if value, found := data["options"]; found {
 		data = value.(map[interface{}]interface{})

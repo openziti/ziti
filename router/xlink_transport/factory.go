@@ -23,6 +23,7 @@ import (
 	"github.com/openziti/foundation/v2/goroutines"
 	"github.com/openziti/identity"
 	"github.com/openziti/transport/v2"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/servermetrics"
 	"github.com/openziti/ziti/v2/router/env"
 	"github.com/openziti/ziti/v2/router/xlink"
@@ -98,6 +99,11 @@ func (self *factory) CreateListener(id *identity.TokenId, configData transport.C
 		return nil, fmt.Errorf("error loading listener configuration (%w)", err)
 	}
 
+	tlsOverride, err := commonconfig.LoadOptionsTlsOverride("link.listeners[]", configData)
+	if err != nil {
+		return nil, err
+	}
+
 	if config.options == nil {
 		config.options = channel.DefaultOptions()
 	}
@@ -111,7 +117,7 @@ func (self *factory) CreateListener(id *identity.TokenId, configData transport.C
 		config:             config,
 		accepter:           self.acceptor,
 		bindHandlerFactory: self.bindHandlerFactory,
-		tcfg:               self.transportConfig,
+		tcfg:               commonconfig.WithTlsOverride(self.transportConfig, tlsOverride),
 		pendingLinks:       map[string]*pendingLink{},
 		xlinkRegistery:     self.env.GetXLinkRegistry(),
 		env:                self.env,
@@ -123,6 +129,11 @@ func (self *factory) CreateDialer(id *identity.TokenId, configData transport.Con
 	config, err := loadDialerConfig(configData)
 	if err != nil {
 		return nil, fmt.Errorf("error loading dialer configuration (%w)", err)
+	}
+
+	tlsOverride, err := commonconfig.LoadOptionsTlsOverride("link.dialers[]", configData)
+	if err != nil {
+		return nil, err
 	}
 
 	if config.options == nil {
@@ -138,7 +149,7 @@ func (self *factory) CreateDialer(id *identity.TokenId, configData transport.Con
 		config:             config,
 		acceptor:           self.acceptor,
 		bindHandlerFactory: self.bindHandlerFactory,
-		transportConfig:    self.transportConfig,
+		transportConfig:    commonconfig.WithTlsOverride(self.transportConfig, tlsOverride),
 		env:                self.env,
 	}, nil
 }

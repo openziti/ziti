@@ -37,6 +37,7 @@ import (
 	"github.com/openziti/transport/v2"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/cert"
+	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/common/ctrlchan"
 	"github.com/openziti/ziti/v2/common/inspect"
@@ -365,7 +366,7 @@ func (listener *listener) Listen(address string, bindHandler xgress.BindHandler)
 
 	listenerConfig := channel.ListenerConfig{
 		ConnectOptions:   listener.options.channelOptions.ConnectOptions,
-		TransportConfig:  listener.factory.edgeRouterConfig.Tcfg,
+		TransportConfig:  config.WithTlsOverride(listener.factory.edgeRouterConfig.Tcfg, listener.options.tlsOverride),
 		Headers:          listener.headers,
 		PoolConfigurator: servermetrics.GoroutinesPoolMetricsConfigF(listener.factory.metricsRegistry, "pool.listener.xgress_edge"),
 	}

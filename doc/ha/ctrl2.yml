@@ -31,8 +31,9 @@ web:
       - interface: 127.0.0.1:1380
         address: 127.0.0.1:1380
     options:
-      minTLSVersion: TLS1.2
-      maxTLSVersion: TLS1.3
+      tls:
+        minTLSVersion: TLS1.2
+        maxTLSVersion: TLS1.3
     apis:
       - binding: health-checks
       - binding: fabric

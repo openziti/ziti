@@ -29,6 +29,7 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/foundation/v2/concurrenz"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/transport/v2"
@@ -156,6 +157,9 @@ type Config struct {
 		StartupTimeout        time.Duration
 		RateLimit             command.AdaptiveRateLimitTrackerConfig
 		Listeners             []*CtrlListenerConfig
+		// Tls holds the TLS settings of the ctrl.options.tls section, applied to every dial to a
+		// controller. Nil when the section is absent.
+		Tls *tlz.Config
 	}
 	Link struct {
 		// Configured reports that the config file has a link section at all. The
@@ -404,6 +408,14 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 		panic("config version mismatch: no configuration version specified")
 	}
 
+	if err = config.LoadRootTlsConfig(cfgmap); err != nil {
+		return nil, err
+	}
+
+	if err = config.ValidateTransportSection(cfgmap); err != nil {
+		return nil, err
+	}
+
 	cfg := &Config{Src: cfgmap}
 
 	identityConfig, err := LoadIdentityConfigFromMap(cfgmap)
@@ -539,6 +551,15 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 					if err := cfg.Ctrl.Options.Validate(); err != nil {
 						return nil, fmt.Errorf("error loading channel options for [ctrl/options] (%v)", err)
 					}
+
+					var endpoints []string
+					for _, endpoint := range cfg.Ctrl.InitialEndpoints {
+						endpoints = append(endpoints, endpoint.String())
+					}
+					if cfg.Ctrl.Tls, err = config.LoadTlsOverride("ctrl.options", optionsMap, endpoints...); err != nil {
+						return nil, err
+					}
+					config.LogTlsWarnings("ctrl.options.tls", cfg.Ctrl.Tls)
 				}
 			}
 
@@ -577,12 +598,17 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 			}
 			if value, found := submap["listeners"]; found {
 				if listeners, ok := value.([]interface{}); ok {
-					for _, listenerData := range listeners {
+					for idx, listenerData := range listeners {
 						if listenerMap, ok := listenerData.(map[interface{}]interface{}); ok {
 							listenerCfg, err := loadCtrlListenerConfig(listenerMap)
 							if err != nil {
 								return nil, fmt.Errorf("error loading ctrl listener config: %w", err)
 							}
+							sectionName := fmt.Sprintf("ctrl.listeners[%d]", idx)
+							if listenerCfg.Tls, err = config.LoadOptionsTlsOverride(sectionName, listenerMap, listenerCfg.Bind.String()); err != nil {
+								return nil, err
+							}
+							config.LogTlsWarnings(sectionName+".options.tls", listenerCfg.Tls)
 							cfg.Ctrl.Listeners = append(cfg.Ctrl.Listeners, listenerCfg)
 						} else {
 							return nil, fmt.Errorf("[ctrl/listeners] entry must be a map")
@@ -606,10 +632,13 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 		if submap, ok := value.(map[interface{}]interface{}); ok {
 			if value, found := submap["listeners"]; found {
 				if subarr, ok := value.([]interface{}); ok {
-					for _, value := range subarr {
+					for idx, value := range subarr {
 						if lmap, ok := value.(map[interface{}]interface{}); ok {
 							if value, found := lmap["binding"]; found {
 								if _, ok := value.(string); ok {
+									if err = validateOptionsTls(fmt.Sprintf("link.listeners[%d]", idx), lmap, "bind"); err != nil {
+										return nil, err
+									}
 									cfg.Link.Listeners = append(cfg.Link.Listeners, lmap)
 								} else {
 									return nil, fmt.Errorf("[link/listeners] must provide string [binding] (%v)", lmap)
@@ -627,10 +656,13 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 			}
 			if value, found := submap["dialers"]; found {
 				if subarr, ok := value.([]interface{}); ok {
-					for _, value := range subarr {
+					for idx, value := range subarr {
 						if lmap, ok := value.(map[interface{}]interface{}); ok {
 							if value, found := lmap["binding"]; found {
 								if _, ok := value.(string); ok {
+									if err = validateOptionsTls(fmt.Sprintf("link.dialers[%d]", idx), lmap); err != nil {
+										return nil, err
+									}
 									cfg.Link.Dialers = append(cfg.Link.Dialers, lmap)
 								} else {
 									return nil, fmt.Errorf("[link/dialers] must provide string [binding] (%v)", lmap)
@@ -696,10 +728,13 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 
 	if value, found := cfgmap["dialers"]; found {
 		if subarr, ok := value.([]interface{}); ok {
-			for _, value := range subarr {
+			for idx, value := range subarr {
 				if submap, ok := value.(map[interface{}]interface{}); ok {
 					if value, found := submap["binding"]; found {
 						binding := value.(string)
+						if err = validateOptionsTls(fmt.Sprintf("dialers[%d]", idx), submap); err != nil {
+							return nil, err
+						}
 						if cfg.Dialers == nil {
 							cfg.Dialers = make(map[string]xgress.OptionsData)
 						}
@@ -714,11 +749,14 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 
 	if value, found := cfgmap["listeners"]; found {
 		if subarr, ok := value.([]interface{}); ok {
-			for _, value := range subarr {
+			for idx, value := range subarr {
 				if submap, ok := value.(map[interface{}]interface{}); ok {
 					binding, found := submap["binding"].(string)
 					if !found {
 						return nil, fmt.Errorf("[listener] must provide [binding] (%v)", submap)
+					}
+					if err = validateOptionsTls(fmt.Sprintf("listeners[%d]", idx), submap, "address"); err != nil {
+						return nil, err
 					}
 					cfg.Listeners = append(cfg.Listeners, ListenerBinding{Name: binding, Options: submap})
 				}
@@ -890,6 +928,8 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 					return nil, errors.Wrapf(err, "failed to parse tls.handshakeTimeout value '%v", value)
 				}
 			}
+		} else if value != nil {
+			return nil, errors.Errorf("invalid tls configuration section, should be map not %T", value)
 		}
 	}
 
@@ -1171,6 +1211,27 @@ type CtrlListenerConfig struct {
 	BindInterface string
 	Groups        []string
 	Options       *channel.Options
+	// Tls holds the TLS settings of the listener's options.tls section. Nil when the section is absent.
+	Tls *tlz.Config
+}
+
+// validateOptionsTls checks the options.tls section of entry, a listener or dialer entry named sectionName,
+// and logs its warnings. addressKeys name the entry keys that hold the entry's addresses.
+func validateOptionsTls(sectionName string, entry map[interface{}]interface{}, addressKeys ...string) error {
+	var addresses []string
+	for _, key := range addressKeys {
+		if address, ok := entry[key].(string); ok {
+			addresses = append(addresses, address)
+		}
+	}
+
+	override, err := config.LoadOptionsTlsOverride(sectionName, entry, addresses...)
+	if err != nil {
+		return err
+	}
+	config.LogTlsWarnings(sectionName+".options.tls", override)
+
+	return nil
 }
 
 func loadCtrlListenerConfig(data map[interface{}]interface{}) (*CtrlListenerConfig, error) {

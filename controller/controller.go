@@ -44,6 +44,7 @@ import (
 	"github.com/openziti/ziti/v2/common/bindpoints"
 	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/common/concurrency"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/diagnostics"
 	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
 	"github.com/openziti/ziti/v2/common/profiler"
@@ -550,7 +551,7 @@ func (c *Controller) Run() error {
 		ConnectOptions:   c.config.Ctrl.Options.ConnectOptions,
 		PoolConfigurator: servermetrics.GoroutinesPoolMetricsConfigF(c.network.GetMetricsRegistry(), "pool.listener.ctrl"),
 		Headers:          headers,
-		TransportConfig:  transport.Configuration{"protocol": "ziti-ctrl"},
+		TransportConfig:  commonconfig.WithTlsOverride(transport.Configuration{"protocol": "ziti-ctrl"}, c.config.Ctrl.Options.Tls),
 	}
 
 	if c.raftController != nil {

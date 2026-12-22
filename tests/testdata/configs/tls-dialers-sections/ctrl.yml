@@ -1,0 +1,97 @@
+v: 3
+
+db: ${ZITI_TEST_DB}
+
+identity:
+  cert: testdata/pki/ctrl1/certs/client.chain.pem
+  server_cert: testdata/pki/ctrl1/certs/server.chain.pem
+  key: testdata/pki/ctrl1/keys/client.key
+  server_key: testdata/pki/ctrl1/keys/server.key
+  ca: testdata/pki/root/certs/root.cert
+
+trustDomain: ziti.test
+
+ctrl:
+  listener: tls:127.0.0.1:6262
+  dialer:
+    enabled: true
+    dialDelay: 1s
+    tls:
+      minTLSVersion: TLS1.3
+      maxTLSVersion: TLS1.3
+      curvePreferences:
+        - X25519MLKEM768
+
+mgmt:
+  listener: tls:127.0.0.1:10000
+
+terminator:
+  validators:
+    edge: edge
+
+events:
+  amqpLogger:
+    subscriptions:
+      - type: apiSession
+    handler:
+      type: amqp
+      format: json
+      url: "amqps://127.0.0.1:5682"
+      queue: ziti
+      tls:
+        minTLSVersion: TLS1.3
+        maxTLSVersion: TLS1.3
+        curvePreferences:
+          - X25519MLKEM768
+  serviceBusLogger:
+    subscriptions:
+      - type: apiSession
+    handler:
+      type: servicebus
+      format: json
+      connectionString: "Endpoint=sb://127.0.0.1:5684/;SharedAccessKeyName=test;SharedAccessKey=dGVzdA=="
+      topic: ziti-events
+      tls:
+        minTLSVersion: TLS1.3
+        maxTLSVersion: TLS1.3
+        curvePreferences:
+          - X25519MLKEM768
+
+edge:
+  api:
+    sessionTimeout: 30m
+    address: 127.0.0.1:1281
+  enrollment:
+    signingCert:
+      cert: testdata/pki/ctrl1/certs/ctrl1.chain.pem
+      key: testdata/pki/ctrl1/keys/ctrl1.key
+      ca: testdata/pki/root/certs/root.cert
+    edgeIdentity:
+      duration: 20m
+    edgeRouter:
+      duration: 60m
+  externalJwtSigners:
+    jwksFetch:
+      tls:
+        minTLSVersion: TLS1.3
+        maxTLSVersion: TLS1.3
+        curvePreferences:
+          - X25519MLKEM768
+
+
+web:
+  - name: primary-server
+    bindPoints:
+      - interface: 127.0.0.1:1281
+        address: 127.0.0.1:1281
+    options: {}
+    apis:
+      - binding: health-checks
+      - binding: fabric
+      - binding: edge-management
+      - binding: edge-client
+      - binding: edge-oidc
+        options:
+          redirectURIs:
+            - "http://localhost:*/auth/callback"
+            - "http://127.0.0.1:*/auth/callback"

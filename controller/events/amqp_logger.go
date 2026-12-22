@@ -18,10 +18,16 @@ package events
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
+	"github.com/openziti/foundation/v2/tlz"
+	commonconfig "github.com/openziti/ziti/v2/common/config"
 	"github.com/pkg/errors"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/sirupsen/logrus"
@@ -125,7 +131,12 @@ func (wc *amqpWriteCloser) connect() {
 			return backoff.Permanent(nil)
 		default:
 		}
-		conn, err := amqp.Dial(wc.config.url)
+		tlsConfig, err := newAmqpTlsConfig(wc.config.url, wc.config.tls)
+		if err != nil {
+			logrus.Errorf("unable to build the amqp tls configuration: %v", err)
+			return err
+		}
+		conn, err := amqp.DialTLS(wc.config.url, tlsConfig)
 		if err != nil {
 			logrus.Errorf("unable to dial amqp server at %s: %v", wc.config.url, err)
 			return err
@@ -174,6 +185,43 @@ type amqpConfig struct {
 	exclusive  bool
 	noWait     bool
 	bufferSize int
+	// tls holds the TLS settings of the handler's tls section. Nil when the section is absent.
+	tls *tlz.Config
+}
+
+// amqpsUrlPrefix starts every amqp url that uses TLS.
+const amqpsUrlPrefix = "amqps://"
+
+// newAmqpTlsConfig returns the tls.Config of a dial to rawUrl: the process-wide TLS settings, then
+// override, then the certificate files and server name that rawUrl names.
+func newAmqpTlsConfig(rawUrl string, override *tlz.Config) (*tls.Config, error) {
+	uri, err := amqp.ParseURI(rawUrl)
+	if err != nil {
+		return nil, err
+	}
+
+	tlsConfig := tlz.NewTlsConfig()
+	override.Apply(tlsConfig)
+	tlsConfig.ServerName = uri.ServerName
+
+	if uri.CACertFile != "" {
+		pem, err := os.ReadFile(uri.CACertFile)
+		if err != nil {
+			return nil, fmt.Errorf("read CA certificate: %w", err)
+		}
+		tlsConfig.RootCAs = x509.NewCertPool()
+		tlsConfig.RootCAs.AppendCertsFromPEM(pem)
+	}
+
+	if uri.CertFile != "" && uri.KeyFile != "" {
+		certificate, err := tls.LoadX509KeyPair(uri.CertFile, uri.KeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("load client certificate: %w", err)
+		}
+		tlsConfig.Certificates = []tls.Certificate{certificate}
+	}
+
+	return tlsConfig, nil
 }
 
 func parseAMQPConfig(config map[interface{}]interface{}) (*amqpConfig, error) {
@@ -226,6 +274,15 @@ func parseAMQPConfig(config map[interface{}]interface{}) (*amqpConfig, error) {
 			ret.bufferSize = u
 		}
 	}
+
+	var err error
+	if ret.tls, err = commonconfig.LoadTlsOverride("handler", config); err != nil {
+		return nil, err
+	}
+	if ret.tls != nil && !strings.HasPrefix(ret.url, amqpsUrlPrefix) {
+		return nil, errors.New("handler.tls: a tls section requires an amqps url")
+	}
+	commonconfig.LogTlsWarnings("handler.tls", ret.tls)
 
 	return ret, nil
 }
