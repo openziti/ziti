@@ -71,7 +71,7 @@ require (
 	github.com/openziti/jwks v1.0.6
 	github.com/openziti/metrics v1.4.5
 	github.com/openziti/runzmd v1.0.98
-	github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261222202509-e8c3f9701452
+	github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261222205319-1cf920fd1ddb
 	github.com/openziti/secretstream v0.1.53
 	github.com/openziti/transport/v2 v2.0.229
 	github.com/openziti/x509-claims v1.0.3

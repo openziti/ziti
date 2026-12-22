@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/openziti/foundation/v2/stringz"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/ziti/v2/controller/event"
@@ -81,7 +82,10 @@ func Test_LegacyEvents(t *testing.T) {
 	mgmtClient := ctx.NewEdgeManagementApi(nil)
 	_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
 	ctx.Req.NoError(err)
-	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{"tls13"}),
+	customMode := "mode-" + uuid.NewString()[:8]
+	_, err = mgmtClient.CreateE2EEMode(customMode)
+	ctx.Req.NoError(err)
+	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{customMode}),
 		"the usage this test expects is the bytes of Legacy E2EE, which the SDK runs when the network allows no mode it implements")
 
 	ec := &eventsCollector{
@@ -215,7 +219,10 @@ func Test_OidcEvents(t *testing.T) {
 	mgmtClient := ctx.NewEdgeManagementApi(nil)
 	_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
 	ctx.Req.NoError(err)
-	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{"tls13"}),
+	customMode := "mode-" + uuid.NewString()[:8]
+	_, err = mgmtClient.CreateE2EEMode(customMode)
+	ctx.Req.NoError(err)
+	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{customMode}),
 		"the usage this test expects is the bytes of Legacy E2EE, which the SDK runs when the network allows no mode it implements")
 
 	ec := &eventsCollector{

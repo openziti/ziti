@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
@@ -55,9 +56,12 @@ func Test_E2EE_LegacyNotAllowed(t *testing.T) {
 
 	router := ctx.CreateEnrollAndStartEdgeRouter()
 
-	onlyTls13 := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{"tls13"}}
-	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{"tls13"}))
-	ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, onlyTls13, netsettings.SourceStored, 10*time.Second),
+	customMode := "mode-" + uuid.NewString()[:8]
+	_, err = mgmtClient.CreateE2EEMode(customMode)
+	ctx.Req.NoError(err)
+	onlyCustom := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{customMode}}
+	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{customMode}))
+	ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, onlyCustom, netsettings.SourceStored, 10*time.Second),
 		"the router should hold an e2ee.allowedModes with no mode the SDK implements, so the SDK sends no E2EE Supported Modes")
 
 	_, hostCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)

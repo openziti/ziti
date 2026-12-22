@@ -73,6 +73,11 @@ func Test_E2EE_Libsodium(t *testing.T) {
 
 	router := ctx.CreateEnrollAndStartEdgeRouter()
 
+	onlyLibsodium := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{"libsodium"}}
+	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{"libsodium"}))
+	ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, onlyLibsodium, netsettings.SourceStored, 10*time.Second),
+		"the router should hold an e2ee.allowedModes of libsodium alone, so no circuit runs tls13")
+
 	t.Run("a dial and a bind that both offer libsodium", func(t *testing.T) {
 		ctx.NextTest(t)
 		serviceName := eid.New()
