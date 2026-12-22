@@ -41,9 +41,6 @@ const (
 	// e2eeReservedHeaderLimit is the most bytes one header below E2EEPeerDataHeaderMin can hold.
 	e2eeReservedHeaderLimit = 256 * 1024
 
-	// e2eeFirstMessagesLimit is the most bytes the E2EE First Messages header can hold.
-	e2eeFirstMessagesLimit = 64 * 1024
-
 	// e2eePeerDataLimit is the most bytes the peer data headers can hold together.
 	e2eePeerDataLimit = 256 * 1024
 )
@@ -53,7 +50,6 @@ var e2eeHeaderNames = map[int32]string{
 	sdkedge.E2EEDeterminedModeHeader: "E2EE Determined Mode",
 	sdkedge.E2EECircuitJWTHeader:     "E2EE Circuit JWT",
 	sdkedge.E2EEDialNonceHeader:      "E2EE Dial Nonce",
-	sdkedge.E2EEFirstMessagesHeader:  "E2EE First Messages",
 }
 
 // isE2EEHeader reports whether id is in the E2EE header range.
@@ -68,14 +64,13 @@ func isE2EEPeerDataHeader(id int32) bool {
 }
 
 // isE2EEHeaderRelayedFromSdk reports whether a router relays the E2EE header id when an SDK
-// sends it. Only the controller writes the E2EE Determined Mode and the E2EE Circuit JWT. The
-// router that receives the E2EE First Messages keeps them.
+// sends it. Only the controller writes the E2EE Determined Mode and the E2EE Circuit JWT.
 func isE2EEHeaderRelayedFromSdk(id int32) bool {
 	if !isE2EEHeader(id) {
 		return false
 	}
 	switch id {
-	case sdkedge.E2EEDeterminedModeHeader, sdkedge.E2EECircuitJWTHeader, sdkedge.E2EEFirstMessagesHeader:
+	case sdkedge.E2EEDeterminedModeHeader, sdkedge.E2EECircuitJWTHeader:
 		return false
 	}
 	return true
@@ -255,17 +250,12 @@ func checkE2EEHeaderSizes(headers channel.Headers) *EdgeError {
 			continue
 		}
 
-		limit := e2eeReservedHeaderLimit
-		if id == sdkedge.E2EEFirstMessagesHeader {
-			limit = e2eeFirstMessagesLimit
-		}
-
-		if size > limit {
+		if size > e2eeReservedHeaderLimit {
 			name := fmt.Sprintf("header %d", id)
 			if headerName, found := e2eeHeaderNames[id]; found {
 				name = fmt.Sprintf("header %d (%s)", id, headerName)
 			}
-			return NewE2eeHeaderTooLargeError(fmt.Sprintf("%s holds %d bytes, the limit is %d bytes", name, size, limit))
+			return NewE2eeHeaderTooLargeError(fmt.Sprintf("%s holds %d bytes, the limit is %d bytes", name, size, e2eeReservedHeaderLimit))
 		}
 	}
 
@@ -288,14 +278,14 @@ func addE2EEPeerDataFromSdk(peerData map[uint32][]byte, headers channel.Headers)
 }
 
 // addE2EEHeadersForSdk copies the E2EE entries of a circuit's peer data into the headers of a
-// message to an SDK. The E2EE First Messages are never sent to an SDK.
+// message to an SDK.
 func addE2EEHeadersForSdk(headers channel.Headers, peerData map[uint32][]byte) {
 	for id, value := range peerData {
 		if id > uint32(e2eeHeaderMax) {
 			continue
 		}
 		headerId := int32(id)
-		if isE2EEHeader(headerId) && headerId != sdkedge.E2EEFirstMessagesHeader {
+		if isE2EEHeader(headerId) {
 			headers[headerId] = value
 		}
 	}

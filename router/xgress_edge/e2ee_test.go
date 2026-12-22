@@ -44,7 +44,6 @@ func Test_CheckE2EEHeaderSizes(t *testing.T) {
 		headers := channel.Headers{
 			sdkedge.E2EESupportedModesHeader: make([]byte, e2eeReservedHeaderLimit),
 			sdkedge.E2EEDialNonceHeader:      make([]byte, e2eeReservedHeaderLimit),
-			sdkedge.E2EEFirstMessagesHeader:  make([]byte, e2eeFirstMessagesLimit),
 			3099:                             make([]byte, e2eeReservedHeaderLimit),
 			sdkedge.E2EEPeerDataHeaderMin:    make([]byte, e2eePeerDataLimit/2),
 			sdkedge.E2EEPeerDataHeaderMax:    make([]byte, e2eePeerDataLimit/2),
@@ -78,18 +77,6 @@ func Test_CheckE2EEHeaderSizes(t *testing.T) {
 		require.NotNil(t, err)
 		require.Equal(t, sdkedge.ErrorCodeE2eeHeaderTooLarge, err.Code)
 		require.Equal(t, "header 3099 holds 262145 bytes, the limit is 262144 bytes", err.Message)
-	})
-
-	t.Run("the first messages header has its own limit", func(t *testing.T) {
-		headers := channel.Headers{
-			sdkedge.E2EEFirstMessagesHeader: make([]byte, e2eeFirstMessagesLimit+1),
-		}
-
-		err := checkE2EEHeaderSizes(headers)
-
-		require.NotNil(t, err)
-		require.Equal(t, sdkedge.ErrorCodeE2eeHeaderTooLarge, err.Code)
-		require.Equal(t, "header 3004 (E2EE First Messages) holds 65537 bytes, the limit is 65536 bytes", err.Message)
 	})
 
 	t.Run("a header the router strips is still limited", func(t *testing.T) {
@@ -386,17 +373,6 @@ func Test_AddE2EEPeerDataFromSdk(t *testing.T) {
 		require.Empty(t, peerData, "an SDK must not be able to set the determined mode or the Circuit JWT")
 	})
 
-	t.Run("does not relay the first messages", func(t *testing.T) {
-		headers := channel.Headers{
-			sdkedge.E2EEFirstMessagesHeader: []byte("first messages"),
-		}
-		peerData := map[uint32][]byte{}
-
-		addE2EEPeerDataFromSdk(peerData, headers)
-
-		require.Empty(t, peerData, "the first messages stay on the router that received them")
-	})
-
 	t.Run("leaves headers outside the E2EE range alone", func(t *testing.T) {
 		headers := channel.Headers{
 			sdkedge.PublicKeyHeader: []byte("key"),
@@ -435,11 +411,10 @@ func Test_AddE2EEHeadersForSdk(t *testing.T) {
 		}, headers)
 	})
 
-	t.Run("does not copy the first messages or other peer data", func(t *testing.T) {
+	t.Run("does not copy peer data outside the E2EE range", func(t *testing.T) {
 		peerData := map[uint32][]byte{
 			uint32(sdkedge.PublicKeyHeader): []byte("key"),
 			2999:                            []byte("below"),
-			3004:                            []byte("first messages"),
 			4000:                            []byte("above"),
 			4294967295:                      []byte("largest"),
 		}
