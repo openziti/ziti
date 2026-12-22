@@ -50,6 +50,7 @@ const (
 	CustomClaimCertAllowExpired = "z_cae"
 	CustomClaimImproperCert     = "z_iccc"
 	CustomClaimIsLegacy         = "z_leg"
+	CustomClaimScopes           = "scopes"
 
 	DefaultAccessTokenDuration  = 30 * time.Minute
 	DefaultIdTokenDuration      = 30 * time.Minute

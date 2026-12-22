@@ -21,6 +21,7 @@
 * [Logging Now Uses slog with an Async Handler](#logging-now-uses-slog-with-an-async-handler) - Logging moves to Go's `log/slog` behind an asynchronous sink; output is unchanged by default, with new flags to tune buffering
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
+* [Token Exchange Changes](#token-exchange-changes) - Go SDK applications keep their identity name and id across token renewals, an access token can no longer be exchanged for a refresh token, an id token is never an exchange subject, and invalid exchange requests answer 400
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
@@ -830,6 +831,28 @@ routers out into their own policy without posture checks. `ziti edge list servic
 Identity Roles and Posture Check Roles of each policy; `#all` in Identity Roles includes every router
 identity.
 
+## Token Exchange Changes
+
+The OIDC token endpoint's token exchange grant ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)) is
+stricter about what it exchanges, and keeps a session's scopes when it renews tokens:
+
+* An access token can no longer be exchanged for a refresh token
+  ([#4803](https://github.com/openziti/ziti/issues/4803)). Exchanging one without `requested_token_type`
+  returns an access token, and asking for a refresh token answers 400. A refresh token can still be
+  exchanged for any of the three types.
+* An id token is never accepted as an exchange subject, including when it is sent as an access token.
+* An exchange that names no scopes keeps the subject token's scopes, falling back to `openid`. Go SDK
+  applications renew this way, and their exchanged id tokens had no `sub` or `name`, so after their
+  first renewal the SDK reported an empty identity id and name: dials carried an empty caller id, and
+  listeners added with `BindUsingEdgeIdentity` bound without the identity. Sessions renewed by an
+  earlier controller recover at their next renewal; listeners they already bound without the identity
+  get it back when they're re-established.
+* Invalid exchange requests answer 400 with `invalid_request`, `invalid_target` or `invalid_scope`
+  instead of a 500 `server_error`.
+
+No SDK change is needed. The Go and C SDKs never exchange an access token for a refresh token, so the
+first change doesn't affect them.
+
 ## EC Keys by Default for ziti pki and Enrollment
 
 `ziti pki create ca`, `intermediate`, `server`, `client` and `key` now generate EC P-384 private keys
@@ -923,7 +946,11 @@ Thanks to the community members who contributed to this release.
   [#4184](https://github.com/openziti/ziti/issues/4184) and validated the fix against a
   production workload.
 * [@dmuensterer](https://github.com/dmuensterer) reported and fixed router server certs taking their
-  common name from the CSR ([#4776](https://github.com/openziti/ziti/issues/4776)).
+  common name from the CSR ([#4776](https://github.com/openziti/ziti/issues/4776)), CA auto-enrollment
+  spinning forever on a crafted identity name ([#4779](https://github.com/openziti/ziti/issues/4779)),
+  the controller accepting circuit and link faults from routers they don't involve
+  ([#4796](https://github.com/openziti/ziti/issues/4796)), and token exchange turning an access token
+  into a refresh token ([#4803](https://github.com/openziti/ziti/issues/4803)).
 
 ## Component Updates and Bug Fixes
 
@@ -1014,6 +1041,9 @@ Thanks to the community members who contributed to this release.
 
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
+    * [Issue #4943](https://github.com/openziti/ziti/issues/4943) - Token exchange accepts an id_token as an access token, drops scopes when none are requested, and answers 500 for invalid requests
+    * [Issue #4803](https://github.com/openziti/ziti/issues/4803) - Token exchange issues a refresh token for an access token
+    * [Issue #4779](https://github.com/openziti/ziti/issues/4779) - CA enrollment can spin forever on a crafted identity name
     * [Issue #4776](https://github.com/openziti/ziti/issues/4776) - Router enrollment signs SPIFFE ids and a free common name taken from the CSR
     * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator
