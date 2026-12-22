@@ -78,6 +78,12 @@ func Test_LegacyEvents(t *testing.T) {
 	ctx.RequireAdminManagementApiLogin()
 	ctx.RequireAdminClientApiLogin()
 
+	mgmtClient := ctx.NewEdgeManagementApi(nil)
+	_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
+	ctx.Req.NoError(err)
+	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{"tls13"}),
+		"the usage this test expects is the bytes of Legacy E2EE, which the SDK runs when the network allows no mode it implements")
+
 	ec := &eventsCollector{
 		events: make(chan interface{}, 50),
 	}
@@ -205,6 +211,12 @@ func Test_OidcEvents(t *testing.T) {
 
 	ctx.RequireAdminManagementApiLogin()
 	ctx.RequireAdminClientApiLogin()
+
+	mgmtClient := ctx.NewEdgeManagementApi(nil)
+	_, err := mgmtClient.Authenticate(ctx.NewAdminCredentials(), nil)
+	ctx.Req.NoError(err)
+	ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{"tls13"}),
+		"the usage this test expects is the bytes of Legacy E2EE, which the SDK runs when the network allows no mode it implements")
 
 	ec := &eventsCollector{
 		events: make(chan interface{}, 50),
