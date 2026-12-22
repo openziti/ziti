@@ -289,6 +289,18 @@ func (helper *ManagementHelperClient) CreateTerminator(serviceId, routerId, bind
 	return resp.Payload.Data, nil
 }
 
+// ListEnumeratedCapabilities returns every controller capability the enumerated-capabilities
+// endpoint lists.
+func (helper *ManagementHelperClient) ListEnumeratedCapabilities() ([]rest_model.Capabilities, error) {
+	resp, err := helper.API.Informational.ListEnumeratedCapabilities(managementInformational.NewListEnumeratedCapabilitiesParams())
+
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data, nil
+}
+
 // ListEnumeratedRouterCapabilities returns every router capability the controller advertises via
 // the enumerated-router-capabilities endpoint.
 func (helper *ManagementHelperClient) ListEnumeratedRouterCapabilities() ([]rest_model.RouterCapabilities, error) {

@@ -62,6 +62,10 @@ const (
 	// ControllerRouterCertSpiffeId indicates the controller issues router client and server certs
 	// with the router's SPIFFE ID
 	ControllerRouterCertSpiffeId ControllerCapability = 8
+
+	// ControllerE2EE indicates the controller picks an E2EE mode for each circuit and issues
+	// the Circuit JWT
+	ControllerE2EE ControllerCapability = 9
 )
 
 // RouterCapability is the type for capabilities a router advertises. Router
@@ -114,6 +118,10 @@ const (
 	// RouterBindSuccess indicates the router sends bind-success notifications. Also
 	// advertised to older SDKs via the deprecated SupportsBindSuccess edge header.
 	RouterBindSuccess RouterCapability = RouterCapability(edge_client_pb.RouterCapability_BindSuccess)
+
+	// RouterE2EE indicates the router relays the E2EE header range, enforces its size limits,
+	// and checks the Circuit JWT
+	RouterE2EE RouterCapability = RouterCapability(edge_client_pb.RouterCapability_E2EE)
 )
 
 // Control-plane-only router capabilities: negative, defined only in this repo,
@@ -154,6 +162,7 @@ func GetRouterCapabilitiesMask() *RouterCapabilityMask {
 		RouterServiceSubscriptions,
 		RouterPostureChecks,
 		RouterBindSuccess,
+		RouterE2EE,
 
 		RouterDataModel,
 		RouterStaleLinkCheck,
@@ -172,5 +181,6 @@ func GetControllerCapabilitiesMask() *ControllerCapabilityMask {
 		ControllerSupportsJWTLegacySessions,
 		ControllerAsyncTerminatorRemove,
 		ControllerRouterCertSpiffeId,
+		ControllerE2EE,
 	)
 }

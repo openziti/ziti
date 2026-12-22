@@ -72,6 +72,7 @@ func Test_EdgeRouterCapabilities(t *testing.T) {
 	// deliberately absent from the rendered capability strings.
 	ctx.Req.NotContains(edgeRouter.Capabilities, "RDM_SUPPORTED")
 	ctx.Req.Contains(edgeRouter.Capabilities, string(rest_model.RouterCapabilitiesBINDSUCCESS))
+	ctx.Req.Contains(edgeRouter.Capabilities, string(rest_model.RouterCapabilitiesE2EE))
 	ctx.Req.Equal("v0.0.0", edgeRouter.Version, "router-reported test version should be persisted")
 
 	// The management detail exposes the raw capabilities bitmask alongside the decoded strings.
@@ -92,6 +93,7 @@ func Test_EdgeRouterCapabilities(t *testing.T) {
 			rest_model.RouterCapabilitiesSERVICESUBSCRIPTIONS,
 			rest_model.RouterCapabilitiesPOSTURECHECKS,
 			rest_model.RouterCapabilitiesBINDSUCCESS,
+			rest_model.RouterCapabilitiesE2EE,
 		}, enumerated)
 	})
 

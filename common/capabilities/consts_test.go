@@ -45,5 +45,14 @@ func TestGetRouterCapabilitiesMask(t *testing.T) {
 	req.True(mask.IsSet(RouterBindSuccess))
 	req.True(mask.IsSet(RouterServiceSubscriptions))
 	req.True(mask.IsSet(RouterDataModel))
+	req.True(mask.IsSet(RouterE2EE))
 	req.False(mask.IsSet(0))
+}
+
+func TestE2EECapabilityBitNumbering(t *testing.T) {
+	req := require.New(t)
+
+	req.Equal(RouterCapability(7), RouterE2EE)
+	req.Equal(ControllerCapability(9), ControllerE2EE)
+	req.True(GetControllerCapabilitiesMask().IsSet(ControllerE2EE))
 }

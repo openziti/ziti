@@ -65,13 +65,13 @@ require (
 	github.com/natefinch/lumberjack v2.0.0+incompatible
 	github.com/openziti/channel/v5 v5.0.40
 	github.com/openziti/cobra-to-md v1.0.1
-	github.com/openziti/edge-api v0.37.1-0.20261221170004-8b15e86649e0
+	github.com/openziti/edge-api v0.37.1-0.20261222153111-d343fb260551
 	github.com/openziti/foundation/v2 v2.0.106
 	github.com/openziti/identity v1.0.145
 	github.com/openziti/jwks v1.0.6
 	github.com/openziti/metrics v1.4.5
 	github.com/openziti/runzmd v1.0.98
-	github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261221213338-7411102752fb
+	github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261222151042-8cbbc29ca4bf
 	github.com/openziti/secretstream v0.1.53
 	github.com/openziti/transport/v2 v2.0.229
 	github.com/openziti/x509-claims v1.0.3

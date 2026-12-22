@@ -192,6 +192,8 @@ func (ir *VersionRouter) buildVersions(ae *env.AppEnv) *rest_model.Version {
 		v.Capabilities = append(v.Capabilities, string(rest_model.CapabilitiesHACONTROLLER))
 	}
 
+	v.Capabilities = append(v.Capabilities, string(rest_model.CapabilitiesE2EE))
+
 	return v
 }
 
@@ -204,6 +206,7 @@ func (ir *VersionRouter) ListCapabilities(_ *env.AppEnv, rc *response.RequestCon
 		rest_model.CapabilitiesOIDCAUTH,
 		rest_model.CapabilitiesHACONTROLLER,
 		rest_model.CapabilitiesOIDCAUTHWITHCSR,
+		rest_model.CapabilitiesE2EE,
 	}
 
 	rc.RespondWithOk(capabilities, &rest_model.Meta{})

@@ -206,6 +206,7 @@ var routerCapabilityBitNames = map[capabilities.RouterCapability]rest_model.Rout
 	capabilities.RouterServiceSubscriptions: rest_model.RouterCapabilitiesSERVICESUBSCRIPTIONS,
 	capabilities.RouterPostureChecks:        rest_model.RouterCapabilitiesPOSTURECHECKS,
 	capabilities.RouterBindSuccess:          rest_model.RouterCapabilitiesBINDSUCCESS,
+	capabilities.RouterE2EE:                 rest_model.RouterCapabilitiesE2EE,
 }
 
 // renderRouterCapabilities expands a router capabilities bitmask into the edge-api string list.
