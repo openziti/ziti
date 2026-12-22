@@ -617,7 +617,12 @@ type RouterDataModel struct {
 	// underlying datastore
 	timelineId string
 
-	lock  sync.Mutex
+	// deferredChecks holds the subscriber checks requested while a change set applies.
+	deferredChecks deferredSubscriberChecks
+
+	// lock is write-held while a change set applies and read-held while a subscriber check reads
+	// the index and builds an identity's state.
+	lock  sync.RWMutex
 	index uint64
 }
 
@@ -856,7 +861,8 @@ func (rdm *RouterDataModel) GetTimelineId() string {
 	return rdm.timelineId
 }
 
-// ApplyChangeSet applies the given event to the router data model.
+// ApplyChangeSet applies every event of the change set to the router data model, then queues one
+// subscriber check per affected identity.
 func (rdm *RouterDataModel) ApplyChangeSet(change *edge_ctrl_pb.DataState_ChangeSet) error {
 	logger := pfxlog.Logger().
 		WithField("index", change.Index).
@@ -864,6 +870,9 @@ func (rdm *RouterDataModel) ApplyChangeSet(change *edge_ctrl_pb.DataState_Change
 		WithField("entries", len(change.Changes))
 
 	err := rdm.Store(change, func(index uint64, change *edge_ctrl_pb.DataState_ChangeSet) {
+		rdm.deferSubscriberChecks()
+		defer rdm.queueDeferredSubscriberChecks()
+
 		for idx, event := range change.Changes {
 			logger.
 				WithField("entry", idx).
@@ -2028,8 +2037,14 @@ func (rdm *RouterDataModel) SubscribeToIdentityChanges(identityId string, subscr
 		return result
 	})
 
+	var state *IdentityState
+	rdm.lock.RLock()
 	if identity != nil {
-		state, _ := subscription.initialize(rdm, identity)
+		state, _ = subscription.initialize(rdm, identity)
+	}
+	rdm.lock.RUnlock()
+
+	if state != nil {
 		subscriber.NotifyIdentityEvent(state, IdentityFullState)
 	}
 
@@ -2278,29 +2293,58 @@ func (rdm *RouterDataModel) GetTerminatorIdCache() cmap.ConcurrentMap[string, st
 }
 
 func (rdm *RouterDataModel) queueSyncCheck(identityId string) {
-	if rdm.subscriptions.Has(identityId) {
-		rdm.markIdentityForCheck(identityId, IdentityUpdated)
-		if !rdm.tryQueueEvent(checkForIdentityChangesEvent{identityId: identityId}) {
-			rdm.requestScan()
-		}
-	}
+	rdm.queueSubscriberCheck(identityId, IdentityUpdated)
 }
 
 func (rdm *RouterDataModel) queueNewIdentitySubCheck(identityId string) {
-	if rdm.subscriptions.Has(identityId) {
-		rdm.markIdentityForCheck(identityId, IdentityAdded)
-		if !rdm.tryQueueEvent(identityCreatedEvent{identityId: identityId}) {
-			rdm.requestScan()
-		}
-	}
+	rdm.queueSubscriberCheck(identityId, IdentityAdded)
 }
 
 func (rdm *RouterDataModel) queueIdentityDeletedSubCheck(identityId string) {
-	if rdm.subscriptions.Has(identityId) {
-		rdm.markIdentityForCheck(identityId, IdentityDeleted)
-		if !rdm.tryQueueEvent(identityDeletedEvent{identityId: identityId}) {
-			rdm.requestScan()
-		}
+	rdm.queueSubscriberCheck(identityId, IdentityDeleted)
+}
+
+// queueSubscriberCheck queues a check of the identity's subscription, or holds it until the
+// change set being applied has applied its last event.
+func (rdm *RouterDataModel) queueSubscriberCheck(identityId string, checkType byte) {
+	if !rdm.subscriptions.Has(identityId) {
+		return
+	}
+
+	check := deferredSubscriberCheck{identityId: identityId, checkType: checkType}
+	if rdm.deferredChecks.add(check) {
+		return
+	}
+	rdm.queueSubscriberCheckEvent(check)
+}
+
+func (rdm *RouterDataModel) queueSubscriberCheckEvent(check deferredSubscriberCheck) {
+	rdm.markIdentityForCheck(check.identityId, check.checkType)
+
+	var event subscriberEvent
+	switch check.checkType {
+	case IdentityAdded:
+		event = identityCreatedEvent{identityId: check.identityId}
+	case IdentityDeleted:
+		event = identityDeletedEvent{identityId: check.identityId}
+	default:
+		event = checkForIdentityChangesEvent{identityId: check.identityId}
+	}
+
+	if !rdm.tryQueueEvent(event) {
+		rdm.requestScan()
+	}
+}
+
+// deferSubscriberChecks starts holding subscriber checks. The caller holds rdm.lock.
+func (rdm *RouterDataModel) deferSubscriberChecks() {
+	rdm.deferredChecks.start()
+}
+
+// queueDeferredSubscriberChecks queues each held subscriber check once, in the order first requested.
+func (rdm *RouterDataModel) queueDeferredSubscriberChecks() {
+	for _, check := range rdm.deferredChecks.stop() {
+		rdm.queueSubscriberCheckEvent(check)
 	}
 }
 
@@ -2330,12 +2374,15 @@ func (rdm *RouterDataModel) checkSubsForNewIdentity(identityId string, clearUpda
 
 	if sub, found := rdm.subscriptions.Get(identityId); found {
 		if requiresSync {
+			rdm.lock.RLock()
 			identity, _ := rdm.Identities.Get(identityId)
 			if identity == nil {
+				rdm.lock.RUnlock()
 				pfxlog.Logger().WithField("identityId", identityId).Warn("identity not found while checking for subscription initialization")
 				return
 			}
 			state, wasInitialized := sub.initialize(rdm, identity)
+			rdm.lock.RUnlock()
 			if wasInitialized {
 				sub.checkForChanges(rdm)
 			} else {
