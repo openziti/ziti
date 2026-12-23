@@ -9,6 +9,7 @@ import (
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
+	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -212,5 +213,34 @@ func Test_TokenIssuerExtJwt_VerifyToken_EnforcesIssuerAndAudience(t *testing.T) 
 
 		result := signerRec.VerifyToken(signed)
 		req.False(result.IsValid(), "token without an audience claim must be rejected")
+	})
+}
+
+func Test_TokenIssuerCache_UpdateForDeletedEntity(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+
+	cache := &TokenIssuerCache{
+		env:               ctx,
+		externalIssuers:   cmap.New[common.TokenIssuer](),
+		controllerIssuers: cmap.New[common.TokenIssuer](),
+	}
+
+	t.Run("an update for a controller that no longer exists adds no issuer", func(t *testing.T) {
+		req := require.New(t)
+		deleted := &db.Controller{BaseExtEntity: boltz.BaseExtEntity{Id: "deleted-controller"}}
+
+		req.NotPanics(func() { cache.onControllerUpdate(deleted) })
+
+		req.Zero(cache.controllerIssuers.Count())
+	})
+
+	t.Run("an update for an external jwt signer that no longer exists adds no issuer", func(t *testing.T) {
+		req := require.New(t)
+		deleted := &db.ExternalJwtSigner{BaseExtEntity: boltz.BaseExtEntity{Id: "deleted-signer"}}
+
+		req.NotPanics(func() { cache.onExtJwtUpdate(deleted) })
+
+		req.Zero(cache.externalIssuers.Count())
 	})
 }
