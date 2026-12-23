@@ -65,15 +65,16 @@ type RouterDataModelSender struct {
 	EventCache
 	listeners map[chan *edge_ctrl_pb.DataState_ChangeSet]struct{}
 
-	ConfigTypes      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_ConfigType]   `json:"configTypes"`
-	Configs          cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Config]       `json:"configs"`
-	Identities       cmap.ConcurrentMap[string, *SenderIdentity]                      `json:"identities"`
-	Services         cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Service]      `json:"services"`
-	Routers          cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Router]       `json:"routers"`
-	ServicePolicies  cmap.ConcurrentMap[string, *SenderServicePolicy]                 `json:"servicePolicies"`
-	PostureChecks    cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PostureCheck] `json:"postureChecks"`
-	PublicKeys       cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PublicKey]    `json:"publicKeys"`
-	Revocations      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Revocation]   `json:"revocations"`
+	ConfigTypes      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_ConfigType]     `json:"configTypes"`
+	Configs          cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Config]         `json:"configs"`
+	Identities       cmap.ConcurrentMap[string, *SenderIdentity]                        `json:"identities"`
+	Services         cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Service]        `json:"services"`
+	Routers          cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Router]         `json:"routers"`
+	ServicePolicies  cmap.ConcurrentMap[string, *SenderServicePolicy]                   `json:"servicePolicies"`
+	PostureChecks    cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PostureCheck]   `json:"postureChecks"`
+	PublicKeys       cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PublicKey]      `json:"publicKeys"`
+	Revocations      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Revocation]     `json:"revocations"`
+	NetworkSettings  cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_NetworkSetting] `json:"networkSettings"`
 	cachedPublicKeys concurrenz.AtomicValue[map[string]crypto.PublicKey]
 
 	listenerBufferSize uint
@@ -97,6 +98,7 @@ func NewRouterDataModelSender(timelineSrc TimelineIdSource, logSize uint64, list
 		PostureChecks:      cmap.New[*edge_ctrl_pb.DataState_PostureCheck](),
 		PublicKeys:         cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:        cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		NetworkSettings:    cmap.New[*edge_ctrl_pb.DataState_NetworkSetting](),
 		listenerBufferSize: listenerBufferSize,
 		timelineSource:     timelineSrc,
 	}
@@ -182,7 +184,15 @@ func (rdm *RouterDataModelSender) Handle(event *edge_ctrl_pb.DataState_Event) {
 		rdm.HandleServicePolicyChange(typedModel.ServicePolicyChange)
 	case *edge_ctrl_pb.DataState_Event_Router:
 		rdm.HandleRouterEvent(event, typedModel)
+	case *edge_ctrl_pb.DataState_Event_NetworkSetting:
+		rdm.HandleNetworkSettingEvent(typedModel)
 	}
+}
+
+// HandleNetworkSettingEvent applies the given Network Setting event to the router data model.
+// Every event carries the value in effect, so the action is not consulted.
+func (rdm *RouterDataModelSender) HandleNetworkSettingEvent(model *edge_ctrl_pb.DataState_Event_NetworkSetting) {
+	rdm.NetworkSettings.Set(model.NetworkSetting.Path, model.NetworkSetting)
 }
 
 // HandleIdentityEvent will apply the delta event to the router data model. It is not restricted by index calculations.
@@ -680,6 +690,16 @@ func (rdm *RouterDataModelSender) getDataStateAlreadyLocked(index uint64) *edge_
 		events = append(events, newEvent)
 	})
 
+	rdm.NetworkSettings.IterCb(func(key string, v *edge_ctrl_pb.DataState_NetworkSetting) {
+		newEvent := &edge_ctrl_pb.DataState_Event{
+			Action: edge_ctrl_pb.DataState_Create,
+			Model: &edge_ctrl_pb.DataState_Event_NetworkSetting{
+				NetworkSetting: v,
+			},
+		}
+		events = append(events, newEvent)
+	})
+
 	identityToPolicyCount := 0
 	for _, change := range servicePolicyIdentities {
 		identityToPolicyCount += len(change.RelatedEntityIds)
@@ -712,6 +732,7 @@ func (rdm *RouterDataModelSender) GetEntityCounts() map[string]uint32 {
 		"posture-checks":     uint32(rdm.PostureChecks.Count()),
 		"public-keys":        uint32(rdm.PublicKeys.Count()),
 		"revocations":        uint32(rdm.Revocations.Count()),
+		"network-settings":   uint32(rdm.NetworkSettings.Count()),
 		"cached-public-keys": uint32(rdm.getPublicKeysAsCmap().Count()),
 	}
 	return result
@@ -754,6 +775,7 @@ func (rdm *RouterDataModelSender) Diff(o *RouterDataModelSender, sink DiffSink) 
 		edge_ctrl_pb.DataState_PostureCheck_ProcessMulti_{}, edge_ctrl_pb.DataState_PostureCheck_ProcessMulti{})
 	diffType("public-keys", rdm.PublicKeys, o.PublicKeys, sink, edge_ctrl_pb.DataState_PublicKey{})
 	diffType("revocations", rdm.Revocations, o.Revocations, sink, edge_ctrl_pb.DataState_Revocation{}, timestamppb.Timestamp{})
+	diffMaps("network-settings", rdm.NetworkSettings, o.NetworkSettings, sink, diffNetworkSetting)
 	diffMaps("cached-public-keys", rdm.getPublicKeysAsCmap(), o.getPublicKeysAsCmap(), sink, func(a, b crypto.PublicKey) []string {
 		if a == nil || b == nil {
 			return []string{fmt.Sprintf("cached public key is nil: orig: %v, dest: %v", a, b)}

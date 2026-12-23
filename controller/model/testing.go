@@ -34,6 +34,7 @@ import (
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/cert"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/command"
 	"github.com/openziti/ziti/v2/controller/config"
@@ -52,6 +53,11 @@ type TestContext struct {
 	closeNotify     chan struct{}
 	dispatcher      command.Dispatcher
 	eventDispatcher event.Dispatcher
+	networkSettings netsettings.Values
+}
+
+func (ctx *TestContext) GetNetworkSettings() *netsettings.Values {
+	return &ctx.networkSettings
 }
 
 func (ctx *TestContext) GetTokenIssuerCache() *TokenIssuerCache {

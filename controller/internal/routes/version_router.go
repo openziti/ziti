@@ -27,6 +27,7 @@ import (
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/ziti/v2/common/bindpoints"
 	"github.com/openziti/ziti/v2/common/build"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/permissions"
 	"github.com/openziti/ziti/v2/controller/response"
@@ -87,13 +88,38 @@ func (ir *VersionRouter) Register(ae *env.AppEnv) {
 	})
 }
 
+// List responds with the cached version information plus the Network Settings published to the
+// caller, which are read on every request.
 func (ir *VersionRouter) List(ae *env.AppEnv, rc *response.RequestContext) {
-	if v, ok := ir.versionCache.Load(ae.InstanceId); ok {
-		rc.RespondWithOk(v.(*rest_model.Version), &rest_model.Meta{})
-		return
+	cached, ok := ir.versionCache.Load(ae.InstanceId)
+	if !ok {
+		cached, _ = ir.versionCache.LoadOrStore(ae.InstanceId, ir.buildVersions(ae))
 	}
-	v, _ := ir.versionCache.LoadOrStore(ae.InstanceId, ir.buildVersions(ae))
-	rc.RespondWithOk(v.(*rest_model.Version), &rest_model.Meta{})
+
+	v := *cached.(*rest_model.Version)
+	v.NetworkSettings = publishedNetworkSettings(ae.GetNetworkSettings(), rc.SecurityCtx.IsFullyAuthed())
+	rc.RespondWithOk(&v, &rest_model.Meta{})
+}
+
+// publishedNetworkSettings returns the value in effect in values of every Network Setting
+// published on the version endpoint, keyed by path. Settings published only to authenticated
+// callers are included when authenticated is true.
+func publishedNetworkSettings(values *netsettings.Values, authenticated bool) map[string]any {
+	result := map[string]any{}
+	for _, entry := range netsettings.All() {
+		switch entry.PublishToVersionEndpoint {
+		case netsettings.PublishToAnonymous:
+		case netsettings.PublishToAuthenticated:
+			if !authenticated {
+				continue
+			}
+		default:
+			continue
+		}
+		value, _, _ := values.State(entry)
+		result[entry.Path] = value.ToJSON()
+	}
+	return result
 }
 
 func (ir *VersionRouter) buildVersions(ae *env.AppEnv) *rest_model.Version {

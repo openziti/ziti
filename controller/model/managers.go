@@ -59,6 +59,7 @@ type Managers struct {
 	ExternalJwtSigner       *ExternalJwtSignerManager
 	Identity                *IdentityManager
 	IdentityType            *IdentityTypeManager
+	NetworkSetting          *NetworkSettingManager
 	PolicyAdvisor           *PolicyAdvisor
 	ServiceEdgeRouterPolicy *ServiceEdgeRouterPolicyManager
 	ServicePolicy           *ServicePolicyManager
@@ -108,6 +109,7 @@ func (managers *Managers) Init(env Env) *Managers {
 	managers.ExternalJwtSigner = NewExternalJwtSignerManager(env)
 	managers.Identity = NewIdentityManager(env)
 	managers.IdentityType = NewIdentityTypeManager(env)
+	managers.NetworkSetting = NewNetworkSettingManager(env)
 	managers.PolicyAdvisor = NewPolicyAdvisor(env)
 	managers.Revocation = NewRevocationManager(env)
 	managers.ServiceEdgeRouterPolicy = NewServiceEdgeRouterPolicyManager(env)

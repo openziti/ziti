@@ -54,6 +54,7 @@ import (
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/cert"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/api"
 	"github.com/openziti/ziti/v2/controller/apierror"
@@ -106,6 +107,7 @@ type AppEnv struct {
 	AuthRegistry         model.AuthRegistry
 	EnrollRegistry       model.EnrollmentRegistry
 	Broker               *Broker
+	networkSettings      netsettings.Values
 	HostController       HostController
 	FabricApi            *fabricOperations.ZitiFabricAPI
 	ManagementApi        *managementOperations.ZitiEdgeManagementAPI
@@ -366,6 +368,11 @@ func (ae *AppEnv) GetManagers() *model.Managers {
 // GetEventDispatcher returns the event dispatcher for publishing system events.
 func (ae *AppEnv) GetEventDispatcher() event.Dispatcher {
 	return ae.HostController.GetEventDispatcher()
+}
+
+// GetNetworkSettings returns the values in effect of the Network Settings on this controller.
+func (ae *AppEnv) GetNetworkSettings() *netsettings.Values {
+	return &ae.networkSettings
 }
 
 // GetConfig returns the controller configuration.

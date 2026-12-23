@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/fatih/color"
+	"github.com/openziti/edge-api/rest_management_api_client/network_setting"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/ziti/cmd/api"
 	"github.com/openziti/ziti/v2/ziti/cmd/common"
@@ -91,6 +92,47 @@ func addDeleteCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	cmd.AddCommand(newDeleteCmdForEntityType("transit-router", newOptions()))
 	cmd.AddCommand(newDeleteCmdForEntityType("auth-policy", newOptions()))
 	cmd.AddCommand(newDeleteCmdForEntityType("external-jwt-signer", newOptions(), "ext-jwt-signer", "ext-jwt-signers", "external-jwt-signers"))
+	cmd.AddCommand(newDeleteNetworkSettingCmd(newOptions()))
+}
+
+// newDeleteNetworkSettingCmd creates the delete command for network settings. A delete removes
+// the stored value, which returns the path to its default.
+func newDeleteNetworkSettingCmd(options *deleteOptions) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:               "network-setting <path>",
+		Aliases:           []string{"network-settings", "ns"},
+		Short:             "deletes the stored values of network settings managed by the Ziti Edge Controller",
+		Args:              cobra.MinimumNArgs(1),
+		ValidArgsFunction: completeNetworkSettingPaths,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			options.Cmd = cmd
+			options.Args = args
+			return runDeleteNetworkSettings(options)
+		},
+		SuggestFor: []string{},
+	}
+
+	cmd.Flags().SetInterspersed(true)
+	options.AddCommonFlags(cmd)
+
+	return cmd
+}
+
+func runDeleteNetworkSettings(options *deleteOptions) error {
+	client, err := util.NewEdgeManagementClient(options.Options)
+	if err != nil {
+		return err
+	}
+
+	for _, path := range options.Args {
+		params := network_setting.NewDeleteNetworkSettingParams()
+		params.Path = path
+
+		if _, err = client.NetworkSetting.DeleteNetworkSetting(params, nil); err != nil {
+			return util.WrapIfApiError(err)
+		}
+	}
+	return nil
 }
 
 // newDeleteCmdForEntityType creates the delete command for the given entity type

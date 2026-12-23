@@ -100,7 +100,7 @@ func (module *EnrollModuleRouterOtt) Process(context EnrollmentContext) (*Enroll
 		DNSNames:       serverCsr.DNSNames,
 		EmailAddresses: serverCsr.EmailAddresses,
 		IPAddresses:    serverCsr.IPAddresses,
-		URIs:           serverUris,
+		URIs:           append(serverUris, routerSpiffeId(module.env, txRouter.Id)),
 	}
 
 	srvCert, err := module.env.GetApiServerCsrSigner().SignCsr(serverCsr, signingOpts)
@@ -133,7 +133,7 @@ func (module *EnrollModuleRouterOtt) Process(context EnrollmentContext) (*Enroll
 		DNSNames:       clientCsr.DNSNames,
 		EmailAddresses: clientCsr.EmailAddresses,
 		IPAddresses:    clientCsr.IPAddresses,
-		URIs:           clientUris,
+		URIs:           append(clientUris, routerSpiffeId(module.env, txRouter.Id)),
 	}
 
 	clientCsr.Subject.CommonName = txRouter.Id

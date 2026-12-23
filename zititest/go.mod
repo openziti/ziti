@@ -19,13 +19,13 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/michaelquigley/pfxlog v1.0.0
 	github.com/openziti/channel/v5 v5.0.40
-	github.com/openziti/edge-api v0.36.1
+	github.com/openziti/edge-api v0.37.1-0.20261221144151-4698713aba69
 	github.com/openziti/fablab v0.6.32
 	github.com/openziti/foundation/v2 v2.0.106
 	github.com/openziti/identity v1.0.145
 	github.com/openziti/metrics v1.4.5
 	github.com/openziti/sdk-golang/acquire v0.3.0
-	github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261221201841-1feaab434687
+	github.com/openziti/sdk-golang/v2 v2.0.0-pre7
 	github.com/openziti/transport/v2 v2.0.229
 	github.com/openziti/ziti/v2 v2.0.8
 	github.com/orcaman/concurrent-map/v2 v2.0.1

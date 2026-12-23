@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/go-openapi/strfmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/openziti/edge-api/rest_management_api_client/external_jwt_signer"
 	managementIdentity "github.com/openziti/edge-api/rest_management_api_client/identity"
 	managementInformational "github.com/openziti/edge-api/rest_management_api_client/informational"
+	managementNetworkSetting "github.com/openziti/edge-api/rest_management_api_client/network_setting"
 	managementPostureChecks "github.com/openziti/edge-api/rest_management_api_client/posture_checks"
 	managementRevocation "github.com/openziti/edge-api/rest_management_api_client/revocation"
 	managementService "github.com/openziti/edge-api/rest_management_api_client/service"
@@ -1018,6 +1020,57 @@ func (helper *ManagementHelperClient) GetRevocation(id string) (*rest_model.Revo
 	}
 
 	return resp.Payload.Data, nil
+}
+
+// GetNetworkSetting returns the detail of the Network Setting at path.
+func (helper *ManagementHelperClient) GetNetworkSetting(path string) (*rest_model.NetworkSettingDetail, error) {
+	params := managementNetworkSetting.NewDetailNetworkSettingParams()
+	params.Path = path
+
+	resp, err := helper.API.NetworkSetting.DetailNetworkSetting(params, nil)
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data, nil
+}
+
+// UpdateNetworkSetting stores value, a typed JSON value, for the Network Setting at path.
+func (helper *ManagementHelperClient) UpdateNetworkSetting(path string, value any) error {
+	params := managementNetworkSetting.NewUpdateNetworkSettingParams()
+	params.Path = path
+	params.NetworkSetting = &rest_model.NetworkSettingUpdate{Value: value}
+
+	_, err := helper.API.NetworkSetting.UpdateNetworkSetting(params, nil)
+	return rest_util.WrapErr(err)
+}
+
+// WaitForNetworkSetting polls until the Network Setting at path reports value, a decoded JSON
+// value, with the given source, or timeout elapses. It returns the matching detail.
+func (helper *ManagementHelperClient) WaitForNetworkSetting(path string, value any, source rest_model.NetworkSettingSourceEnum, timeout time.Duration) (*rest_model.NetworkSettingDetail, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		detail, err := helper.GetNetworkSetting(path)
+		if err == nil && detail.Source != nil && *detail.Source == source && reflect.DeepEqual(detail.Value, value) {
+			return detail, nil
+		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				return nil, fmt.Errorf("network setting %s did not report the expected value within %s: %w", path, timeout, err)
+			}
+			return nil, fmt.Errorf("network setting %s reported %v from %v after %s", path, detail.Value, *detail.Source, timeout)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// DeleteNetworkSetting removes the stored value of the Network Setting at path.
+func (helper *ManagementHelperClient) DeleteNetworkSetting(path string) error {
+	params := managementNetworkSetting.NewDeleteNetworkSettingParams()
+	params.Path = path
+
+	_, err := helper.API.NetworkSetting.DeleteNetworkSetting(params, nil)
+	return rest_util.WrapErr(err)
 }
 
 // GetOidcAccessToken extracts the access token and its parsed claims from the

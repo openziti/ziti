@@ -240,6 +240,8 @@ func (strategy *InstantStrategy) Initialize(logSize uint64, bufferSize uint) err
 	}
 	strategy.ae.GetStores().Revocation.AddEntityConstraint(revocationHandler)
 
+	strategy.ae.GetStores().NetworkSetting.AddEntityConstraint(&networkSettingToIndexedEvents{strategy: strategy})
+
 	controllerHandler := &constraintToIndexedEvents[*db.Controller]{
 		indexProvider: strategy.indexProvider,
 		createHandler: strategy.ControllerCreate,
@@ -1128,6 +1130,10 @@ func (strategy *InstantStrategy) BuildAll(rdm *common.RouterDataModelSender) err
 			return err
 		}
 
+		if err := strategy.BuildNetworkSettings(tx, rdm); err != nil {
+			return err
+		}
+
 		rdm.SetCurrentIndex(index)
 		pfxlog.Logger().WithField("index", index).Info("initialized router data model from db")
 		return nil
@@ -1608,6 +1614,10 @@ func (strategy *InstantStrategy) ValidateAll(rdm *common.RouterDataModelSender) 
 		}
 
 		if errs := strategy.ValidateRevocations(tx, rdm); len(errs) != 0 {
+			result = append(result, errs...)
+		}
+
+		if errs := strategy.ValidatePublishedNetworkSettings(tx, rdm); len(errs) != 0 {
 			result = append(result, errs...)
 		}
 

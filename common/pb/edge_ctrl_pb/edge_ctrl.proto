@@ -229,6 +229,47 @@ message DataState {
     google.protobuf.Timestamp issuedBefore = 4;
   }
 
+  message NetworkSettingValue {
+    message StringList {
+      repeated string values = 1;
+    }
+
+    message IntList {
+      repeated int64 values = 1;
+    }
+
+    message BoolList {
+      repeated bool values = 1;
+    }
+
+    message DurationList {
+      repeated int64 values = 1;
+    }
+
+    oneof value {
+      string stringValue = 1;
+      int64 intValue = 2;
+      bool boolValue = 3;
+      int64 durationValue = 4;
+      StringList stringListValue = 5;
+      IntList intListValue = 6;
+      BoolList boolListValue = 7;
+      DurationList durationListValue = 8;
+    }
+  }
+
+  enum NetworkSettingSource {
+    NetworkSettingStored = 0;
+    NetworkSettingDefault = 1;
+  }
+
+  message NetworkSetting {
+    string path = 1;
+    NetworkSettingValue value = 2;
+    NetworkSettingSource source = 3;
+    google.protobuf.Timestamp changedAt = 4;
+  }
+
   message ServicePolicyChange {
     string policyId = 1;
     repeated string relatedEntityIds = 2;
@@ -260,6 +301,7 @@ message DataState {
       ConfigType configType = 17;
       Config config = 18;
       Router router = 19;
+      NetworkSetting networkSetting = 20;
     }
   }
 

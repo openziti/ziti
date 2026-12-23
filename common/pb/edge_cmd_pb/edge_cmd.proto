@@ -18,6 +18,7 @@ enum CommandType {
   DeleteRevocationsBatchType = 1008;
   CreateRevocationsBatchType = 1009;
   RemoveMfaForIdentityType = 1010;
+  UpdateNetworkSettingsBatchType = 1011;
 }
 
 message ChangeContext {
@@ -462,6 +463,48 @@ message DeleteRevocationsBatchCommand {
 
 message CreateRevocationsBatchCommand {
   repeated Revocation revocations = 1;
+  ChangeContext ctx = 2;
+}
+
+// Network Settings
+message NetworkSettingValue {
+  message StringList {
+    repeated string values = 1;
+  }
+
+  message IntList {
+    repeated int64 values = 1;
+  }
+
+  message BoolList {
+    repeated bool values = 1;
+  }
+
+  message DurationList {
+    repeated int64 values = 1;
+  }
+
+  oneof value {
+    string stringValue = 1;
+    int64 intValue = 2;
+    bool boolValue = 3;
+    int64 durationValue = 4;
+    StringList stringListValue = 5;
+    IntList intListValue = 6;
+    BoolList boolListValue = 7;
+    DurationList durationListValue = 8;
+  }
+}
+
+message NetworkSetting {
+  string id = 1;
+  NetworkSettingValue value = 2;
+  google.protobuf.Timestamp changedAt = 3;
+  map<string, TagValue> tags = 4;
+}
+
+message UpdateNetworkSettingsBatchCommand {
+  repeated NetworkSetting settings = 1;
   ChangeContext ctx = 2;
 }
 

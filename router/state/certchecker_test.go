@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"math/big"
 	"net"
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,7 +18,9 @@ import (
 	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/foundation/v2/versions"
 	"github.com/openziti/identity"
+	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
 	"github.com/openziti/ziti/v2/router/env"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
@@ -345,6 +348,92 @@ func Test_CertExpirationChecker(t *testing.T) {
 			closeF()
 		})
 
+		t.Run("extends once when the server cert does not have the router's SPIFFE ID", func(t *testing.T) {
+			req := require.New(t)
+			certChecker, closeF := newCertChecker()
+			defer closeF()
+			certChecker.timeoutDuration = 10 * time.Millisecond
+			extender := &stubExtender{}
+			certChecker.extender = extender
+			certChecker.id.ServerCert()[0].Leaf.URIs = nil
+
+			go func() {
+				_ = certChecker.Run()
+			}()
+			time.Sleep(200 * time.Millisecond)
+
+			req.Equal(int32(1), extender.extendCount.Load(), "a server cert that does not have the router's SPIFFE ID should be extended once per start")
+		})
+
+		t.Run("extends once when the client cert does not have the router's SPIFFE ID", func(t *testing.T) {
+			req := require.New(t)
+			certChecker, closeF := newCertChecker()
+			defer closeF()
+			certChecker.timeoutDuration = 10 * time.Millisecond
+			extender := &stubExtender{}
+			certChecker.extender = extender
+			certChecker.id.Cert().Leaf.URIs = nil
+
+			go func() {
+				_ = certChecker.Run()
+			}()
+			time.Sleep(200 * time.Millisecond)
+
+			req.Equal(int32(1), extender.extendCount.Load(), "a client cert that does not have the router's SPIFFE ID should be extended once per start")
+		})
+
+		t.Run("extends once when the client cert has another router's SPIFFE ID", func(t *testing.T) {
+			req := require.New(t)
+			certChecker, closeF := newCertChecker()
+			defer closeF()
+			certChecker.timeoutDuration = 10 * time.Millisecond
+			extender := &stubExtender{}
+			certChecker.extender = extender
+			certChecker.id.Cert().Leaf.URIs = []*url.URL{{Scheme: "spiffe", Host: "test.trust.domain", Path: "/router/" + eid.New()}}
+
+			go func() {
+				_ = certChecker.Run()
+			}()
+			time.Sleep(200 * time.Millisecond)
+
+			req.Equal(int32(1), extender.extendCount.Load(), "a client cert with another router's SPIFFE ID should be extended once per start")
+		})
+
+		t.Run("does not extend when the controller does not advertise ControllerRouterCertSpiffeId", func(t *testing.T) {
+			req := require.New(t)
+			certChecker, closeF := newCertChecker()
+			defer closeF()
+			certChecker.timeoutDuration = 10 * time.Millisecond
+			extender := &stubExtender{}
+			certChecker.extender = extender
+			certChecker.ctrls = &env.MockNetworkControllers{Channel: &simpleTestChannel{}}
+			certChecker.id.Cert().Leaf.URIs = nil
+			certChecker.id.ServerCert()[0].Leaf.URIs = nil
+
+			go func() {
+				_ = certChecker.Run()
+			}()
+			time.Sleep(200 * time.Millisecond)
+
+			req.Equal(int32(0), extender.extendCount.Load(), "certs that do not have the router's SPIFFE ID should not be extended by a controller that does not issue it")
+		})
+
+		t.Run("does not extend when the client cert and the server cert have the router's SPIFFE ID", func(t *testing.T) {
+			req := require.New(t)
+			certChecker, closeF := newCertChecker()
+			defer closeF()
+			certChecker.timeoutDuration = 10 * time.Millisecond
+			extender := &stubExtender{}
+			certChecker.extender = extender
+
+			go func() {
+				_ = certChecker.Run()
+			}()
+			time.Sleep(200 * time.Millisecond)
+
+			req.Equal(int32(0), extender.extendCount.Load(), "certs that have the router's SPIFFE ID should not be extended before they near expiration")
+		})
+
 		t.Run("client cert expired returns error", func(t *testing.T) {
 			req := require.New(t)
 			certChecker, _ := newCertChecker()
@@ -475,6 +564,7 @@ func (s *SimpleTestIdentity) GetConfig() *identity.Config {
 
 func newCertChecker() (*CertExpirationChecker, func()) {
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	routerId := eid.New()
 	var template = &x509.Certificate{
 		NotBefore:    time.Now(),
 		NotAfter:     time.Now().AddDate(1, 0, 0),
@@ -486,6 +576,7 @@ func newCertChecker() (*CertExpirationChecker, func()) {
 		},
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		URIs:                  []*url.URL{{Scheme: "spiffe", Host: "test.trust.domain", Path: "/router/" + routerId}},
 		BasicConstraintsValid: true,
 	}
 
@@ -537,12 +628,12 @@ func newCertChecker() (*CertExpirationChecker, func()) {
 		setServerCertCalled: false,
 	}
 
-	testChannel := &simpleTestChannel{}
+	testChannel := &simpleTestChannel{capabilities: capabilities.GetControllerCapabilitiesMask()}
 	closeNotify := make(chan struct{})
 
 	id := &identity.TokenId{
 		Identity: testIdentity,
-		Token:    eid.New(),
+		Token:    routerId,
 		Data:     nil,
 	}
 
@@ -586,7 +677,9 @@ func (self *testCertEnv) GetConfig() *env.Config {
 	return self.config
 }
 
-type simpleTestUnderlay struct{}
+type simpleTestUnderlay struct {
+	capabilities *capabilities.ControllerCapabilityMask
+}
 
 func (s simpleTestUnderlay) Rx() (*channel.Message, error) {
 	panic("implement me")
@@ -639,9 +732,13 @@ func (s simpleTestUnderlay) Headers() map[int32][]byte {
 	if err != nil {
 		panic(err)
 	}
-	return map[int32][]byte{
+	headers := map[int32][]byte{
 		channel.HelloVersionHeader: v,
 	}
+	if s.capabilities != nil {
+		headers[int32(ctrl_pb.ControlHeaders_CapabilitiesHeader)] = s.capabilities.Bytes()
+	}
+	return headers
 }
 
 func (s simpleTestUnderlay) SetWriteTimeout(time.Duration) error {
@@ -661,7 +758,8 @@ func (s simpleTestUnderlay) GetRemoteAddr() net.Addr {
 }
 
 type simpleTestChannel struct {
-	isClosed bool
+	isClosed     bool
+	capabilities *capabilities.ControllerCapabilityMask
 }
 
 func (ch *simpleTestChannel) CloseNotify() <-chan struct{} {
@@ -738,7 +836,7 @@ func (ch *simpleTestChannel) Send(channel.Sendable) error {
 }
 
 func (ch *simpleTestChannel) Underlay() channel.Underlay {
-	return simpleTestUnderlay{}
+	return simpleTestUnderlay{capabilities: ch.capabilities}
 }
 
 func (ch *simpleTestChannel) StartRx() {
@@ -782,6 +880,7 @@ func (ch *simpleTestChannel) GetTimeSinceLastRead() time.Duration {
 
 type stubExtender struct {
 	isRequesting atomic.Bool
+	extendCount  atomic.Int32
 	done         func() error
 }
 
@@ -795,6 +894,7 @@ func (s *stubExtender) SetIsRequesting(value bool) {
 
 func (s *stubExtender) ExtendEnrollment() error {
 	s.SetIsRequesting(true)
+	s.extendCount.Add(1)
 
 	if s.done != nil {
 		return s.done()
