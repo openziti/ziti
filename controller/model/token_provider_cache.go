@@ -111,16 +111,26 @@ func (a *TokenIssuerCache) onControllerCreate(controller *db.Controller) {
 	a.controllerIssuers.Set(controller.Id, controllerTokenIssuer)
 }
 
+// onControllerUpdate re-reads the controller and refreshes its cached issuer. It skips a controller
+// deleted since the update, whose delete event removes the issuer. A read error is logged and leaves
+// the cache unchanged.
 func (a *TokenIssuerCache) onControllerUpdate(controller *db.Controller) {
+	id := controller.Id
+	var found bool
+
 	//read on update because patches can pass partial data
 	err := a.env.GetDb().View(func(tx *bbolt.Tx) error {
 		var err error
-		controller, _, err = a.env.GetStores().Controller.FindById(tx, controller.Id)
+		controller, found, err = a.env.GetStores().Controller.FindById(tx, id)
 		return err
 	})
 
 	if err != nil {
-		pfxlog.Logger().WithError(err).Error("error on controller update, could not update controller token issuer")
+		pfxlog.Logger().WithError(err).WithField("id", id).Error("error on controller update, could not update controller token issuer")
+		return
+	}
+
+	if !found {
 		return
 	}
 
@@ -189,18 +199,27 @@ func (a *TokenIssuerCache) onExtJwtCreate(signer *db.ExternalJwtSigner) {
 
 }
 
-// onExtJwtUpdate handles updates to existing external JWT signers.
-// Reloads the signer from database and refreshes the cache entry.
+// onExtJwtUpdate re-reads the external JWT signer and refreshes its cached issuer. It skips a signer
+// deleted since the update, whose delete event removes the issuer. A read error is logged and leaves
+// the cache unchanged.
 func (a *TokenIssuerCache) onExtJwtUpdate(signer *db.ExternalJwtSigner) {
+	id := signer.Id
+	var found bool
+
 	//read on update because patches can pass partial data
 	err := a.env.GetDb().View(func(tx *bbolt.Tx) error {
 		var err error
-		signer, _, err = a.env.GetStores().ExternalJwtSigner.FindById(tx, signer.Id)
+		signer, found, err = a.env.GetStores().ExternalJwtSigner.FindById(tx, id)
 		return err
 	})
 
 	if err != nil {
-		pfxlog.Logger().WithError(err).Error("error on external signature update, could not update ext jwt token issuer")
+		pfxlog.Logger().WithError(err).WithField("id", id).Error("error on external signature update, could not update ext jwt token issuer")
+		return
+	}
+
+	if !found {
+		return
 	}
 
 	a.onExtJwtCreate(signer)
