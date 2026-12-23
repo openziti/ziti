@@ -25,7 +25,9 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
 	"github.com/openziti/identity"
+	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
+	"github.com/openziti/ziti/v2/common/spiffehlp"
 	controllerEnv "github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/router/enroll"
 	routerEnv "github.com/openziti/ziti/v2/router/env"
@@ -109,6 +111,8 @@ func (self *CertExpirationChecker) Run() error {
 		return errors.New("already running")
 	}
 
+	checkSpiffeId := true
+
 	for {
 		//if we are already requesting then wait for the request to finish (certsUpdated), we give up based on
 		//timeoutDuration, or we are told to shut down
@@ -134,7 +138,23 @@ func (self *CertExpirationChecker) Run() error {
 			if err != nil {
 				return fmt.Errorf("could not determine enrollent extension wait time: %v", err)
 			}
+
+			if checkSpiffeId && !self.certsHaveSpiffeId() {
+				issues, closeNotified := self.controllerIssuesSpiffeId()
+
+				if closeNotified {
+					self.isRunning.Store(false)
+					return nil
+				}
+
+				if issues {
+					pfxlog.Logger().Info("client or server certificate does not have the router's SPIFFE ID, extending enrollment")
+					durationToWait = 0
+				}
+			}
 		}
+
+		checkSpiffeId = false
 
 		pfxlog.Logger().Infof("waiting %s to renew certificates", durationToWait)
 
@@ -237,6 +257,39 @@ func (self *CertExpirationChecker) ExtendEnrollment() error {
 	}
 
 	return nil
+}
+
+// certsHaveSpiffeId reports whether the router's client cert and server cert both have the SPIFFE ID
+// spiffe://<trust domain>/router/<router id>.
+func (self *CertExpirationChecker) certsHaveSpiffeId() bool {
+	return self.certHasSpiffeId(self.id.Cert().Leaf) && self.certHasSpiffeId(self.id.ServerCert()[0].Leaf)
+}
+
+// certHasSpiffeId reports whether cert has the SPIFFE ID spiffe://<trust domain>/router/<router id>.
+func (self *CertExpirationChecker) certHasSpiffeId(cert *x509.Certificate) bool {
+	spiffeId, err := spiffehlp.GetSpiffeIdFromCert(cert)
+
+	if err != nil || spiffeId == nil {
+		return false
+	}
+
+	return spiffeId.Path == "/router/"+self.id.Token
+}
+
+// controllerIssuesSpiffeId waits for a control channel and reports whether its controller advertises
+// ControllerRouterCertSpiffeId. closeNotified is true if the router shut down first.
+func (self *CertExpirationChecker) controllerIssuesSpiffeId() (issues bool, closeNotified bool) {
+	var ctrlCh channel.Channel
+
+	for ctrlCh == nil {
+		ctrlCh, closeNotified = self.AnyCtrlChannelWithTimeout(10 * time.Second)
+
+		if closeNotified {
+			return false, true
+		}
+	}
+
+	return capabilities.IsCapable(ctrlCh.Underlay().Headers(), capabilities.ControllerRouterCertSpiffeId), false
 }
 
 func (self *CertExpirationChecker) getWaitTime() (time.Duration, error) {

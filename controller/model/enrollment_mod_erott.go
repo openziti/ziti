@@ -155,8 +155,8 @@ func (module *EnrollModuleEr) Process(context EnrollmentContext) (*EnrollmentRes
 	}, nil
 }
 
-// ProcessServerCsrPem signs a router's server cert CSR with the API server signer, copying the CSR's SANs.
-// It returns an error if the CSR requests a SPIFFE ID.
+// ProcessServerCsrPem signs a router's server cert CSR with the API server signer, copying the CSR's SANs
+// and adding the router's SPIFFE ID. It returns an error if the CSR requests a SPIFFE ID.
 func (module *EnrollModuleEr) ProcessServerCsrPem(serverCertCsrPem []byte, routerId string) ([]byte, error) {
 	if len(serverCertCsrPem) == 0 {
 		return nil, errors.New("empty server cert csr")
@@ -184,7 +184,7 @@ func (module *EnrollModuleEr) ProcessServerCsrPem(serverCertCsrPem []byte, route
 		DNSNames:       serverCsr.DNSNames,
 		EmailAddresses: serverCsr.EmailAddresses,
 		IPAddresses:    serverCsr.IPAddresses,
-		URIs:           uris,
+		URIs:           append(uris, routerSpiffeId(module.env, routerId)),
 	}
 
 	serverCert, err := module.env.GetApiServerCsrSigner().SignCsr(serverCsr, so)
@@ -197,7 +197,8 @@ func (module *EnrollModuleEr) ProcessServerCsrPem(serverCertCsrPem []byte, route
 }
 
 // ProcessClientCsrPem signs a router's client cert CSR with the control client signer, copying the CSR's
-// SANs. It returns an error if the CSR's common name isn't edgeRouterId or the CSR requests a SPIFFE ID.
+// SANs and adding the router's SPIFFE ID. It returns an error if the CSR's common name isn't edgeRouterId
+// or the CSR requests a SPIFFE ID.
 func (module *EnrollModuleEr) ProcessClientCsrPem(clientCertCsrPem []byte, edgeRouterId string) ([]byte, error) {
 	if len(clientCertCsrPem) == 0 {
 		return nil, errors.New("empty client cert csr")
@@ -218,7 +219,7 @@ func (module *EnrollModuleEr) ProcessClientCsrPem(clientCertCsrPem []byte, edgeR
 		DNSNames:       clientCsr.DNSNames,
 		EmailAddresses: clientCsr.EmailAddresses,
 		IPAddresses:    clientCsr.IPAddresses,
-		URIs:           uris,
+		URIs:           append(uris, routerSpiffeId(module.env, edgeRouterId)),
 	}
 
 	if clientCsr.Subject.CommonName != edgeRouterId {
@@ -238,6 +239,16 @@ func (module *EnrollModuleEr) ProcessClientCsrPem(clientCertCsrPem []byte, edgeR
 	}
 
 	return cltCert, nil
+}
+
+// routerSpiffeId returns the SPIFFE ID of a router's client and server certs:
+// spiffe://<trust domain>/router/<router id>.
+func routerSpiffeId(env Env, routerId string) *url.URL {
+	return &url.URL{
+		Scheme: "spiffe",
+		Host:   env.GetConfig().SpiffeIdTrustDomain.Hostname(),
+		Path:   fmt.Sprintf("router/%s", routerId),
+	}
 }
 
 // routerCsrUris returns the URI SANs to copy from a router CSR into its signed cert. If the CSR requests a

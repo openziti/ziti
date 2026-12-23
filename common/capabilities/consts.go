@@ -58,6 +58,10 @@ const (
 	// and answers it asynchronously with a RemoveTerminatorsV2Response, letting routers remove
 	// terminators without holding a request slot open waiting for a synchronous reply
 	ControllerAsyncTerminatorRemove ControllerCapability = 7
+
+	// ControllerRouterCertSpiffeId indicates the controller issues router client and server certs
+	// with the router's SPIFFE ID
+	ControllerRouterCertSpiffeId ControllerCapability = 8
 )
 
 // RouterCapability is the type for capabilities a router advertises. Router
@@ -167,5 +171,6 @@ func GetControllerCapabilitiesMask() *ControllerCapabilityMask {
 		ControllerGroupedCtrlChan,
 		ControllerSupportsJWTLegacySessions,
 		ControllerAsyncTerminatorRemove,
+		ControllerRouterCertSpiffeId,
 	)
 }

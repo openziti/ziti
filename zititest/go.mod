@@ -25,7 +25,7 @@ require (
 	github.com/openziti/identity v1.0.145
 	github.com/openziti/metrics v1.4.5
 	github.com/openziti/sdk-golang/acquire v0.3.0
-	github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261221201841-1feaab434687
+	github.com/openziti/sdk-golang/v2 v2.0.0-pre7
 	github.com/openziti/transport/v2 v2.0.229
 	github.com/openziti/ziti/v2 v2.0.8
 	github.com/orcaman/concurrent-map/v2 v2.0.1

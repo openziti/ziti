@@ -582,8 +582,8 @@ github.com/openziti/runzmd v1.0.98 h1:1PswX11N2VGrsC5FI2faJTLbjl4SSdTvLyCmxt/k1q
 github.com/openziti/runzmd v1.0.98/go.mod h1:0TUu34yfpk+578a1ZEg3pRF8LZNDjD3Yq8nctFcTbHE=
 github.com/openziti/sdk-golang/acquire v0.3.0 h1:wNi3JaXUoSGxissurb9SUObLOtkanNQNJiZXro6Wup0=
 github.com/openziti/sdk-golang/acquire v0.3.0/go.mod h1:fM5a2tGvDdeUxiq3NT2vU4qCSmWniIItSEQV4O6vJuo=
-github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261221201841-1feaab434687 h1:VQstVeNbyt6FoVjcXUj/o5n9Oj5Gf8M5++0P4HAegsw=
-github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261221201841-1feaab434687/go.mod h1:SIUM4MXIK/QVtpd1ZnERSWN/L1tRox+O1vl20YHcpW8=
+github.com/openziti/sdk-golang/v2 v2.0.0-pre7 h1:YOvrRXzuY4uGS39+F1N1kj2T/oZ2Y8RAHEdQAwGeamA=
+github.com/openziti/sdk-golang/v2 v2.0.0-pre7/go.mod h1:SIUM4MXIK/QVtpd1ZnERSWN/L1tRox+O1vl20YHcpW8=
 github.com/openziti/secretstream v0.1.53 h1:UHkuk71U24vdzTC0wXq+DTwPOQnFApfRvOA9mat0L4c=
 github.com/openziti/secretstream v0.1.53/go.mod h1:gk8JnDEKR/YNwWfHaQXsUSdSn3w7+mmw9O/Cgqox1II=
 github.com/openziti/transport/v2 v2.0.229 h1:NYe1NpUgv2zHPsY6/BB3dABNtA+UKpeIXfeMP3bqpfQ=
