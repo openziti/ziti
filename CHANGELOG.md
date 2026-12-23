@@ -22,6 +22,7 @@ shows which applied migrations are rollback-safe.
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
+    * [Issue #4980](https://github.com/openziti/ziti/issues/4980) - [Backport-2.0] Token issuer cache panics on an update event for a deleted controller or external JWT signer
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
 
 
