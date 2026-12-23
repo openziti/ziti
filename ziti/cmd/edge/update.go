@@ -59,6 +59,7 @@ func addUpdateCommandsInternal(cmd *cobra.Command, out io.Writer, errOut io.Writ
 	cmd.AddCommand(newUpdateEdgeRouterPolicyCmd(out, errOut))
 	cmd.AddCommand(newUpdateIdentityCmd(out, errOut))
 	cmd.AddCommand(newUpdateIdentityConfigsCmd(out, errOut))
+	cmd.AddCommand(newUpdateNetworkSettingCmd(out, errOut))
 	cmd.AddCommand(newUpdateServiceCmd(out, errOut))
 	cmd.AddCommand(newUpdateServicePolicyCmd(out, errOut))
 	cmd.AddCommand(newUpdateServiceEdgeRouterPolicyCmd(out, errOut))

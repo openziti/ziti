@@ -55,6 +55,7 @@ import (
 	"github.com/openziti/ziti/v2/common/config"
 	"github.com/openziti/ziti/v2/common/ctrlchan"
 	"github.com/openziti/ziti/v2/common/health"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
 	"github.com/openziti/ziti/v2/common/profiler"
 	"github.com/openziti/ziti/v2/common/servermetrics"
@@ -232,6 +233,11 @@ func (self *Router) GetStateManager() state.Manager {
 
 func (self *Router) GetRouterDataModel() *common.RouterDataModel {
 	return self.stateManager.RouterDataModel()
+}
+
+// GetNetworkSettings returns the values in effect of the Network Settings on this router.
+func (self *Router) GetNetworkSettings() *netsettings.Values {
+	return self.stateManager.GetNetworkSettings()
 }
 
 // GetRouterConfigRegistry returns the controller-managed config registry.

@@ -586,15 +586,16 @@ func (self *ServicePolicy) IsBind() bool {
 // for the first time/after disconnects. Receive mode does not maintain an event cache and does not support replays.
 // It instead is used as a reference data structure for authorization computations.
 type RouterDataModel struct {
-	ConfigTypes      cmap.ConcurrentMap[string, *ConfigType]                        `json:"configTypes"`
-	Configs          cmap.ConcurrentMap[string, *Config]                            `json:"configs"`
-	Identities       cmap.ConcurrentMap[string, *Identity]                          `json:"identities"`
-	Services         cmap.ConcurrentMap[string, *Service]                           `json:"services"`
-	Routers          cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Router]     `json:"routers"`
-	ServicePolicies  cmap.ConcurrentMap[string, *ServicePolicy]                     `json:"servicePolicies"`
-	PostureChecks    cmap.ConcurrentMap[string, *PostureCheck]                      `json:"postureChecks"`
-	PublicKeys       cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PublicKey]  `json:"publicKeys"`
-	Revocations      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Revocation] `json:"revocations"`
+	ConfigTypes      cmap.ConcurrentMap[string, *ConfigType]                            `json:"configTypes"`
+	Configs          cmap.ConcurrentMap[string, *Config]                                `json:"configs"`
+	Identities       cmap.ConcurrentMap[string, *Identity]                              `json:"identities"`
+	Services         cmap.ConcurrentMap[string, *Service]                               `json:"services"`
+	Routers          cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Router]         `json:"routers"`
+	ServicePolicies  cmap.ConcurrentMap[string, *ServicePolicy]                         `json:"servicePolicies"`
+	PostureChecks    cmap.ConcurrentMap[string, *PostureCheck]                          `json:"postureChecks"`
+	PublicKeys       cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_PublicKey]      `json:"publicKeys"`
+	Revocations      cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_Revocation]     `json:"revocations"`
+	NetworkSettings  cmap.ConcurrentMap[string, *edge_ctrl_pb.DataState_NetworkSetting] `json:"networkSettings"`
 	cachedPublicKeys concurrenz.AtomicValue[map[string]crypto.PublicKey]
 
 	// serviceNameIndex maps service name -> service id, kept in sync with Services.
@@ -635,6 +636,10 @@ type RouterDataModel struct {
 	// construction; a nil-pointer Load means no dispatch.
 	routerConfigSubscriber atomic.Pointer[RouterConfigEventSubscriber]
 
+	// networkSettingSink receives every Network Setting event after it is applied to
+	// NetworkSettings. Set via SetNetworkSettingSink; a nil-pointer Load means no dispatch.
+	networkSettingSink atomic.Pointer[NetworkSettingSink]
+
 	lock  sync.Mutex
 	index uint64
 }
@@ -660,6 +665,7 @@ func NewBareRouterDataModel(routerId string) *RouterDataModel {
 		PostureChecks:     cmap.New[*PostureCheck](),
 		PublicKeys:        cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:       cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		NetworkSettings:   cmap.New[*edge_ctrl_pb.DataState_NetworkSetting](),
 		terminatorIdCache: cmap.New[string](),
 		subscriptions:     cmap.New[*IdentitySubscription](),
 		selfRouterId:      routerId,
@@ -681,6 +687,7 @@ func NewReceiverRouterDataModel(routerId string, closeNotify <-chan struct{}) *R
 		PostureChecks:            cmap.New[*PostureCheck](),
 		PublicKeys:               cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:              cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		NetworkSettings:          cmap.New[*edge_ctrl_pb.DataState_NetworkSetting](),
 		subscriptions:            cmap.New[*IdentitySubscription](),
 		updatedIdentities:        cmap.New[byte](),
 		subscriptionUpdateNotify: make(chan struct{}, 1),
@@ -709,6 +716,7 @@ func NewReceiverRouterDataModelFromDataState(routerId string, dataState *edge_ct
 		PostureChecks:            cmap.New[*PostureCheck](),
 		PublicKeys:               cmap.New[*edge_ctrl_pb.DataState_PublicKey](),
 		Revocations:              cmap.New[*edge_ctrl_pb.DataState_Revocation](),
+		NetworkSettings:          cmap.New[*edge_ctrl_pb.DataState_NetworkSetting](),
 		subscriptions:            cmap.New[*IdentitySubscription](),
 		updatedIdentities:        cmap.New[byte](),
 		subscriptionUpdateNotify: make(chan struct{}, 1),
@@ -754,6 +762,7 @@ func NewReceiverRouterDataModelFromExisting(routerId string, existing *RouterDat
 		PublicKeys:               existing.PublicKeys,
 		cachedPublicKeys:         existing.cachedPublicKeys,
 		Revocations:              existing.Revocations,
+		NetworkSettings:          existing.NetworkSettings,
 		subscriptions:            cmap.New[*IdentitySubscription](),
 		updatedIdentities:        cmap.New[byte](),
 		subscriptionUpdateNotify: make(chan struct{}, 1),
@@ -1001,6 +1010,32 @@ func (rdm *RouterDataModel) Handle(index uint64, event *edge_ctrl_pb.DataState_E
 		rdm.HandleServicePolicyChange(index, typedModel.ServicePolicyChange)
 	case *edge_ctrl_pb.DataState_Event_Router:
 		rdm.HandleRouterEvent(event, typedModel)
+	case *edge_ctrl_pb.DataState_Event_NetworkSetting:
+		rdm.HandleNetworkSettingEvent(typedModel)
+	}
+}
+
+// NetworkSettingSink receives a Network Setting applied to a router data model, along with the
+// model it was applied to.
+type NetworkSettingSink func(from *RouterDataModel, setting *edge_ctrl_pb.DataState_NetworkSetting)
+
+// SetNetworkSettingSink registers the sink that receives Network Setting events, or clears it
+// when sink is nil.
+func (rdm *RouterDataModel) SetNetworkSettingSink(sink NetworkSettingSink) {
+	if sink == nil {
+		rdm.networkSettingSink.Store(nil)
+		return
+	}
+	rdm.networkSettingSink.Store(&sink)
+}
+
+// HandleNetworkSettingEvent applies the given Network Setting event to the router data model,
+// then hands the setting to the sink. The controller sends the value in effect on every change,
+// so the action is not consulted.
+func (rdm *RouterDataModel) HandleNetworkSettingEvent(model *edge_ctrl_pb.DataState_Event_NetworkSetting) {
+	rdm.NetworkSettings.Set(model.NetworkSetting.Path, model.NetworkSetting)
+	if sink := rdm.networkSettingSink.Load(); sink != nil {
+		(*sink)(rdm, model.NetworkSetting)
 	}
 }
 
@@ -2023,6 +2058,16 @@ func (rdm *RouterDataModel) getDataStateAlreadyLocked(index uint64) *edge_ctrl_p
 		events = append(events, newEvent)
 	})
 
+	rdm.NetworkSettings.IterCb(func(key string, v *edge_ctrl_pb.DataState_NetworkSetting) {
+		newEvent := &edge_ctrl_pb.DataState_Event{
+			Action: edge_ctrl_pb.DataState_Create,
+			Model: &edge_ctrl_pb.DataState_Event_NetworkSetting{
+				NetworkSetting: v,
+			},
+		}
+		events = append(events, newEvent)
+	})
+
 	var caches map[string]*edge_ctrl_pb.Cache
 
 	if !rdm.terminatorIdCache.IsEmpty() {
@@ -2490,6 +2535,7 @@ func (rdm *RouterDataModel) GetEntityCounts() map[string]uint32 {
 		"posture-checks":     uint32(rdm.PostureChecks.Count()),
 		"public-keys":        uint32(rdm.PublicKeys.Count()),
 		"revocations":        uint32(rdm.Revocations.Count()),
+		"network-settings":   uint32(rdm.NetworkSettings.Count()),
 		"cached-public-keys": uint32(rdm.getPublicKeysAsCmap().Count()),
 	}
 	return result
@@ -2762,12 +2808,28 @@ func (rdm *RouterDataModel) Diff(o *RouterDataModel, sink DiffSink) {
 		edge_ctrl_pb.DataState_PostureCheck_ProcessMulti_{}, edge_ctrl_pb.DataState_PostureCheck_ProcessMulti{})
 	diffType("public-keys", rdm.PublicKeys, o.PublicKeys, sink, edge_ctrl_pb.DataState_PublicKey{})
 	diffType("revocations", rdm.Revocations, o.Revocations, sink, edge_ctrl_pb.DataState_Revocation{}, timestamppb.Timestamp{})
+	diffMaps("network-settings", rdm.NetworkSettings, o.NetworkSettings, sink, diffNetworkSetting)
 	diffMaps("cached-public-keys", rdm.getPublicKeysAsCmap(), o.getPublicKeysAsCmap(), sink, func(a, b crypto.PublicKey) []string {
 		if a == nil || b == nil {
 			return []string{fmt.Sprintf("cached public key is nil: orig: %v, dest: %v", a, b)}
 		}
 		return nil
 	})
+}
+
+// diffNetworkSetting compares the value and source of two published Network Settings. It does
+// not compare changedAt, which each controller stamps on its own for a path at its default.
+func diffNetworkSetting(a, b *edge_ctrl_pb.DataState_NetworkSetting) []string {
+	var result []string
+	aValue, _ := edge_ctrl_pb.DecodeNetworkSettingValue(a.GetValue())
+	bValue, _ := edge_ctrl_pb.DecodeNetworkSettingValue(b.GetValue())
+	if !aValue.Equal(bValue) {
+		result = append(result, fmt.Sprintf("value differs: orig: %v, dest: %v", aValue.ToJSON(), bValue.ToJSON()))
+	}
+	if a.GetSource() != b.GetSource() {
+		result = append(result, fmt.Sprintf("source differs: orig: %v, dest: %v", a.GetSource(), b.GetSource()))
+	}
+	return result
 }
 
 type diffF[T any] func(a, b T) []string

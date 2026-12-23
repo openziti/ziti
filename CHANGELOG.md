@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [Network Settings](#network-settings) - Settings that apply to the whole network are now stored by the controller, shared by every controller in a cluster, and changed from the CLI or the Edge Management API without a restart
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -858,6 +859,45 @@ certificates can be added to an existing PKI without replacing it. Anything that
 quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
+
+## Network Settings
+
+Controllers now store Network Settings, values that apply to the whole network instead of one
+controller process. A Network Setting is named by a dotted path (`e2ee.allowLegacy`) and has a type,
+a default, and a description. Prior to this release, every setting lived in each controller's YAML
+file. Each controller in a cluster had to be edited by hand and restarted to pick up a change. A
+change to a Network Setting is replicated to every controller in the cluster and takes effect
+without a restart. See [#4947](https://github.com/openziti/ziti/issues/4947).
+
+```
+ziti list ns
+ziti get ns e2ee.allowLegacy
+ziti edge show ns e2ee.allowLegacy
+ziti update ns e2ee.allowLegacy false
+ziti update ns e2ee.allowedModes tls13,libsodium
+ziti update ns --set e2ee.allowLegacy=false --set e2ee.allowedModes=tls13
+ziti update ns --file settings.json
+ziti delete ns e2ee.allowLegacy
+```
+
+`ns` is short for `network-settings`. A value is plain text. A list is comma-separated. `--set` and
+`--file` change several Network Settings in one step. If any value is rejected, none are stored.
+`ziti delete ns` removes the stored value. The Network Setting then uses its default. Shell
+completion offers the paths. It also offers the values of a bool or an enum.
+
+The Edge Management API serves the same operations at `/network-settings` and
+`/network-settings/{path}`, for admin identities only. The list returns every path, including those
+still at their default, with its type, default, description, the value in effect, and whether that
+value is `stored` or `default`.
+
+A Network Setting can be published to routers through the Router Data Model, and to API clients in a
+new `networkSettings` field on `/version`. The first two Network Settings are published both ways:
+
+* `e2ee.allowedModes`: the end-to-end encryption modes the network allows, in order of precedence.
+  Defaults to `tls13,libsodium`
+* `e2ee.allowLegacy`: whether the network accepts Legacy E2EE. Defaults to `true`
+
+This release stores and publishes the two `e2ee` values. Routers and SDKs do not act on them yet.
 
 ## Current Beta Features
 

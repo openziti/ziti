@@ -26,9 +26,12 @@ import (
 	hashiraft "github.com/hashicorp/raft"
 	"github.com/michaelquigley/pfxlog"
 	edgeApis "github.com/openziti/sdk-golang/v2/edge-apis"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/cmd_pb"
+	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller"
 	"github.com/openziti/ziti/v2/controller/config"
+	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/raft"
 	"github.com/openziti/ziti/v2/controller/server"
 )
@@ -68,6 +71,63 @@ func (ctx *TestContext) NewEdgeClientApiForHost(apiHost string, totpProvider fun
 	return &ClientHelperClient{
 		ClientApiClient: client,
 		testCtx:         ctx,
+	}
+}
+
+// NewEdgeManagementApiForHost returns a ManagementHelperClient targeting the given API host
+// instead of the primary controller's. The CA pool is shared cluster-wide.
+func (ctx *TestContext) NewEdgeManagementApiForHost(apiHost string, totpProvider func(chan string)) *ManagementHelperClient {
+	if totpProvider == nil {
+		totpProvider = func(chan string) {}
+	}
+	apiUrl, err := url.Parse("https://" + apiHost + EdgeManagementApiPath)
+	ctx.Req.NoError(err)
+
+	client := edgeApis.NewManagementApiClient([]*url.URL{apiUrl}, ctx.ControllerCaPool(), totpProvider)
+
+	return &ManagementHelperClient{
+		ManagementApiClient: client,
+		testCtx:             ctx,
+	}
+}
+
+// PeerControllerAppEnvs returns the AppEnv of each peer controller, in PeerCtrlConfigs order.
+func (ctx *TestContext) PeerControllerAppEnvs() []*env.AppEnv {
+	var result []*env.AppEnv
+	for _, peer := range ctx.peerControllers {
+		result = append(result, peer.EdgeController.AppEnv)
+	}
+	return result
+}
+
+// waitForNetworkSettingInEffect polls until the controller that owns appEnv holds value with the
+// given source for the Network Setting at path, in both its Network Setting values and its
+// router data model.
+func waitForNetworkSettingInEffect(appEnv *env.AppEnv, path string, value netsettings.Value, source netsettings.Source, timeout time.Duration) error {
+	entry := netsettings.Lookup(path)
+	if entry == nil {
+		return fmt.Errorf("%s is not a registered network setting", path)
+	}
+
+	deadline := time.Now().Add(timeout)
+	for {
+		inEffect, inEffectSource, _ := appEnv.GetNetworkSettings().State(entry)
+		valuesMatch := inEffect.Equal(value) && inEffectSource == source
+
+		modelMatches := false
+		if setting, found := appEnv.Broker.GetRouterDataModel().NetworkSettings.Get(path); found {
+			published, _ := edge_ctrl_pb.DecodeNetworkSettingValue(setting.Value)
+			modelMatches = published.Equal(value) && edge_ctrl_pb.DecodeNetworkSettingSource(setting.Source) == source
+		}
+
+		if valuesMatch && modelMatches {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("controller %s did not hold the expected value of %s within %s (values match: %v, router data model matches: %v)",
+				appEnv.GetId(), path, timeout, valuesMatch, modelMatches)
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 }
 
