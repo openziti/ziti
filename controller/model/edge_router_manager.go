@@ -99,11 +99,8 @@ func (self *EdgeRouterManager) Create(edgeRouter *EdgeRouter, ctx *change.Contex
 		edgeRouter.Id = eid.New()
 	}
 
-	enrollment := &Enrollment{
-		BaseEntity:   models.BaseEntity{Id: eid.New()},
-		Method:       MethodEnrollEdgeRouterOtt,
-		EdgeRouterId: &edgeRouter.Id,
-	}
+	enrollment := newRouterEnrollment(self.env, MethodEnrollEdgeRouterOtt)
+	enrollment.EdgeRouterId = &edgeRouter.Id
 
 	cmd := &CreateEdgeRouterCmd{
 		manager:    self,
@@ -346,10 +343,14 @@ func (self *EdgeRouterManager) collectEnrollmentsInTx(tx *bbolt.Tx, id string, c
 // with a JWT, a new JWT is created. If the edge router was already enrolled, all record of the enrollment is
 // reset and the edge router is disconnected forcing the edge router to complete enrollment before connecting.
 func (self *EdgeRouterManager) ReEnroll(router *EdgeRouter, ctx *change.Context) error {
+	enrollment := newRouterEnrollment(self.env, MethodEnrollEdgeRouterOtt)
+	enrollment.EdgeRouterId = &router.Id
+
 	cmd := &ReEnrollEdgeRouterCmd{
 		ctx:          ctx,
 		manager:      self.env.GetManagers().Enrollment,
 		edgeRouterId: router.Id,
+		enrollment:   enrollment,
 	}
 	return self.Dispatch(cmd)
 }

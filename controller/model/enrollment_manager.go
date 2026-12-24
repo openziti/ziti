@@ -27,7 +27,6 @@ import (
 	"github.com/openziti/identity"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/openziti/ziti/v2/common/cert"
-	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/common/pb/cmd_pb"
 	"github.com/openziti/ziti/v2/common/pb/edge_cmd_pb"
 	"github.com/openziti/ziti/v2/controller/apierror"
@@ -62,6 +61,10 @@ func NewEnrollmentManager(env Env) *EnrollmentManager {
 }
 
 func (self *EnrollmentManager) Create(entity *Enrollment, ctx *change.Context) error {
+	// set before dispatching, otherwise every controller which applies the command generates its own token
+	if entity.Token == "" {
+		entity.Token = uuid.NewString()
+	}
 	return DispatchCreate[*Enrollment](self, entity, ctx)
 }
 
@@ -391,12 +394,22 @@ type ReEnrollEdgeRouterCmd struct {
 	ctx          *change.Context
 	manager      *EnrollmentManager
 	edgeRouterId string
+	enrollment   *Enrollment
 }
 
 func (d *ReEnrollEdgeRouterCmd) Decode(env Env, msg *edge_cmd_pb.ReEnrollEdgeRouterCmd) error {
 	d.edgeRouterId = msg.EdgeRouterId
 	d.ctx = ProtobufToContext(msg.Ctx)
 	d.manager = env.GetManagers().Enrollment
+
+	// commands in a raft log which was written by an older version don't have an enrollment
+	if msg.Enrollment != nil {
+		enrollment, err := d.manager.ProtobufToEnrollment(msg.Enrollment)
+		if err != nil {
+			return err
+		}
+		d.enrollment = enrollment
+	}
 
 	return nil
 }
@@ -410,8 +423,15 @@ func (d *ReEnrollEdgeRouterCmd) GetChangeContext() *change.Context {
 }
 
 func (d *ReEnrollEdgeRouterCmd) Encode() ([]byte, error) {
+	enrollment, err := d.manager.EnrollmentToProtobuf(d.enrollment)
+	if err != nil {
+		return nil, err
+	}
+
 	msg := &edge_cmd_pb.ReEnrollEdgeRouterCmd{
 		EdgeRouterId: d.edgeRouterId,
+		Ctx:          ContextToProtobuf(d.ctx),
+		Enrollment:   enrollment,
 	}
 
 	return cmd_pb.EncodeProtobuf(msg)
@@ -447,12 +467,10 @@ func (self *EnrollmentManager) ApplyReEnrollEdgeRouter(cmd *ReEnrollEdgeRouterCm
 			}
 		}
 
-		enrollment := &Enrollment{
-			BaseEntity: models.BaseEntity{
-				Id: eid.New(),
-			},
-			Method:       MethodEnrollEdgeRouterOtt,
-			EdgeRouterId: &cmd.edgeRouterId,
+		enrollment := cmd.enrollment
+		if enrollment == nil {
+			enrollment = newRouterEnrollment(self.env, MethodEnrollEdgeRouterOtt)
+			enrollment.EdgeRouterId = &cmd.edgeRouterId
 		}
 
 		if err := enrollment.FillJwtInfoForRouter(self.env, cmd.edgeRouterId); err != nil {

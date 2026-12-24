@@ -72,11 +72,8 @@ func (self *TransitRouterManager) Create(txRouter *TransitRouter, ctx *change.Co
 		txRouter.Id = eid.New()
 	}
 
-	enrollment := &Enrollment{
-		BaseEntity:      models.BaseEntity{Id: eid.New()},
-		Method:          MethodEnrollTransitRouterOtt,
-		TransitRouterId: &txRouter.Id,
-	}
+	enrollment := newRouterEnrollment(self.env, MethodEnrollTransitRouterOtt)
+	enrollment.TransitRouterId = &txRouter.Id
 
 	cmd := &CreateTransitRouterCmd{
 		manager:    self,

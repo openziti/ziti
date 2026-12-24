@@ -240,6 +240,7 @@ message EdgeRouter {
 message ReEnrollEdgeRouterCmd {
   string edgeRouterId = 1;
   ChangeContext ctx = 2;
+  Enrollment enrollment = 3;
 }
 
 message CreateEdgeRouterCmd {

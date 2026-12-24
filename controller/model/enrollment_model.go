@@ -25,6 +25,7 @@ import (
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
+	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/models"
 	"go.etcd.io/bbolt"
@@ -44,11 +45,31 @@ type Enrollment struct {
 	Username        *string
 }
 
+// newRouterEnrollment returns an enrollment with its id, token and expiration already set. It must be called before
+// the command that carries the enrollment is dispatched. Commands are applied on every controller in a cluster, so
+// anything generated while applying one ends up different on each controller.
+func newRouterEnrollment(env Env, method string) *Enrollment {
+	expiresAt := routerEnrollmentExpiration(env)
+	return &Enrollment{
+		BaseEntity: models.BaseEntity{Id: eid.New()},
+		Method:     method,
+		Token:      uuid.NewString(),
+		ExpiresAt:  &expiresAt,
+	}
+}
+
+func routerEnrollmentExpiration(env Env) time.Time {
+	return time.Now().Add(env.GetConfig().Edge.Enrollment.EdgeRouter.Duration).UTC()
+}
+
 // FillJwtInfoForRouter populates the JWT information for router enrollment.
-// It sets the expiration time based on the EdgeRouter enrollment duration configuration
-// and delegates to FillJwtInfoWithExpiresAt for actual JWT generation.
+// It keeps the expiration time if one is already set. Otherwise, it sets the expiration time based on the
+// EdgeRouter enrollment duration configuration. It delegates to FillJwtInfoWithExpiresAt for actual JWT generation.
 func (entity *Enrollment) FillJwtInfoForRouter(env Env, subject string) error {
-	expiresAt := time.Now().Add(env.GetConfig().Edge.Enrollment.EdgeRouter.Duration).UTC()
+	expiresAt := routerEnrollmentExpiration(env)
+	if entity.ExpiresAt != nil {
+		expiresAt = *entity.ExpiresAt
+	}
 	return entity.FillJwtInfoWithExpiresAt(env, subject, expiresAt)
 }
 
