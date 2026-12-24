@@ -204,6 +204,8 @@ func (self *baseTunnelRequestContext) ensureApiSessionLocking(configTypes []stri
 	return false
 }
 
+// loadServiceForId loads a service by id for a circuit or terminator create, refusing a disabled
+// service with InvalidServiceError. Update and remove paths must not use it.
 func (self *baseTunnelRequestContext) loadServiceForId(id string) {
 	if self.err == nil {
 		var err error
@@ -223,10 +225,23 @@ func (self *baseTunnelRequestContext) loadServiceForId(id string) {
 				WithField("serviceId", id).
 				WithError(self.err).
 				Error("service not found")
+			return
+		}
+
+		if self.service.Disabled {
+			self.err = InvalidServiceError{}
+			logrus.
+				WithField("apiSessionId", self.getApiSessionId()).
+				WithField("operation", self.handler.Label()).
+				WithField("router", self.sourceRouter.Name).
+				WithField("serviceId", id).
+				Warn("service is disabled")
 		}
 	}
 }
 
+// loadServiceForName loads a service by name for a circuit or terminator create, refusing a
+// disabled service with InvalidServiceError. Update and remove paths must not use it.
 func (self *baseTunnelRequestContext) loadServiceForName(name string) {
 	if self.err == nil {
 		var err error
@@ -246,6 +261,18 @@ func (self *baseTunnelRequestContext) loadServiceForName(name string) {
 				WithField("serviceName", name).
 				WithError(self.err).
 				Error("service not found")
+			return
+		}
+
+		if self.service.Disabled {
+			self.err = InvalidServiceError{}
+			logrus.
+				WithField("apiSessionId", self.getApiSessionId()).
+				WithField("operation", self.handler.Label()).
+				WithField("router", self.sourceRouter.Name).
+				WithField("serviceId", self.service.Id).
+				WithField("serviceName", name).
+				Warn("service is disabled")
 		}
 	}
 }

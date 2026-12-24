@@ -524,6 +524,8 @@ func (self *baseSessionRequestContext) verifyEdgeRouterAccess(identityId string,
 	}
 }
 
+// loadService loads the session's service for a circuit or terminator create, refusing a disabled
+// service with InvalidServiceError. Update and remove paths must not use it.
 func (self *baseSessionRequestContext) loadService() {
 	if self.err == nil {
 		var err error
@@ -541,6 +543,16 @@ func (self *baseSessionRequestContext) loadService() {
 				WithField("serviceId", self.session.ServiceId).
 				WithError(self.err).
 				Error("service not found")
+			return
+		}
+
+		if self.service.Disabled {
+			self.err = InvalidServiceError{}
+			logrus.
+				WithField("sessionId", self.session.Id).
+				WithField("operation", self.handler.Label()).
+				WithField("serviceId", self.session.ServiceId).
+				Warn("service is disabled")
 		}
 	}
 }

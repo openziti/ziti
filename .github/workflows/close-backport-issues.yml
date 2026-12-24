@@ -1,8 +1,8 @@
 name: Close Backport Issues
 
 # GitHub only acts on closing keywords in pull requests to the default branch, so this closes the
-# [Backport-x.y] issues that a pull request merged to a release branch references. It has to be present
-# on each release branch, since pull_request_target runs the workflow from the base branch.
+# [Backport-x.y] issues that a pull request merged to a release branch references. GitHub runs
+# pull_request_target workflows from the default branch, so release branches don't need a copy.
 on:
   pull_request_target:
     types: [ closed ]

@@ -360,11 +360,9 @@ type ConnectionTracker interface {
 	GetChannelsByIdentityId(identityId string) []channel.Channel
 }
 
-// ErrServiceNotFound indicates a dial referenced a service id that is not in the router's data
-// model — the service does not exist or is not in the identity's view. Wrapped by
-// GetServiceSessionToken's id-lookup branch so denial classification can distinguish an unknown
-// service from an invalid session token.
-var ErrServiceNotFound = errors.New("service not found")
+// ErrServiceNotFound is common.ErrServiceNotFound. GetServiceSessionToken's id-lookup branch wraps it,
+// so denial classification can tell an unknown service from an invalid session token.
+var ErrServiceNotFound = common.ErrServiceNotFound
 
 var _ Manager = (*ManagerImpl)(nil)
 

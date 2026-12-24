@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/controller/change"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/stretchr/testify/require"
@@ -358,4 +360,61 @@ type dbOverrideEnv struct {
 
 func (self *dbOverrideEnv) GetDb() boltz.Db {
 	return self.db
+}
+
+// A wake or unlock reports only the enabled services the responding identity reaches through a
+// policy carrying a qualifying MFA check, not those of other identities' policies.
+func TestPostureResponseManager_GetEndpointStateChangeAffectedServices(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+	req := require.New(t)
+
+	wakeCheck := &PostureCheck{
+		Name:    eid.New(),
+		TypeId:  db.PostureCheckTypeMFA,
+		SubType: &PostureCheckMfa{TimeoutSeconds: -1, PromptOnWake: true},
+	}
+	req.NoError(ctx.managers.PostureCheck.Create(wakeCheck, change.New()))
+
+	identity := ctx.requireNewIdentity(false)
+	service := ctx.requireNewService()
+	disabledService := &EdgeService{Name: eid.New(), Disabled: true}
+	req.NoError(ctx.managers.EdgeService.Create(disabledService, change.New()))
+
+	otherIdentity := ctx.requireNewIdentity(false)
+	otherService := ctx.requireNewService()
+
+	for _, policy := range []*ServicePolicy{
+		{IdentityRoles: ss("@" + identity.Id), ServiceRoles: ss("@"+service.Id, "@"+disabledService.Id)},
+		{IdentityRoles: ss("@" + otherIdentity.Id), ServiceRoles: ss("@" + otherService.Id)},
+	} {
+		policy.Name = eid.New()
+		policy.Semantic = db.SemanticAnyOf
+		policy.PolicyType = db.PolicyTypeDialName
+		policy.PostureCheckRoles = ss("@" + wakeCheck.Id)
+		req.NoError(ctx.managers.ServicePolicy.Create(policy, change.New()))
+	}
+
+	t.Run("an identity gets its own enabled services", func(t *testing.T) {
+		affected := ctx.managers.PostureResponse.GetEndpointStateChangeAffectedServices(identity.Id, time.Minute, 5*time.Minute, true, false)
+
+		req := require.New(t)
+		req.Len(affected, 1)
+		req.Equal(service.Id, affected[0].Service.Id)
+		req.Equal(int64(-1), affected[0].Timeout)
+	})
+
+	t.Run("another identity on another policy gets only its own", func(t *testing.T) {
+		affected := ctx.managers.PostureResponse.GetEndpointStateChangeAffectedServices(otherIdentity.Id, time.Minute, 5*time.Minute, true, false)
+
+		req := require.New(t)
+		req.Len(affected, 1)
+		req.Equal(otherService.Id, affected[0].Service.Id)
+	})
+
+	t.Run("an unlock affects nothing when the check only prompts on wake", func(t *testing.T) {
+		affected := ctx.managers.PostureResponse.GetEndpointStateChangeAffectedServices(identity.Id, time.Minute, 5*time.Minute, false, true)
+
+		require.Empty(t, affected)
+	})
 }

@@ -9,6 +9,10 @@ import (
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 )
 
+// HasAccess returns the policy granting identityId policyType access to serviceId, evaluating posture
+// checks against data. Denials are checked in order: NoPoliciesError when no policy of that type grants
+// access, ErrServiceDisabled when one does but the service is disabled, and PolicyAccessErrors when every
+// granting policy fails its posture checks. Any other error means the identity or service isn't in the model.
 func HasAccess(rdm *common.RouterDataModel, identityId string, serviceId string, data *InstanceData, policyType edge_ctrl_pb.PolicyType) (*common.ServicePolicy, error) {
 	log := pfxlog.Logger().WithField("instance", eid.New()).WithField("identityId", identityId).WithField("serviceId", serviceId)
 
@@ -21,6 +25,11 @@ func HasAccess(rdm *common.RouterDataModel, identityId string, serviceId string,
 
 	if accessPolicies == nil || len(accessPolicies.Policies) == 0 {
 		return nil, &NoPoliciesError{}
+	}
+
+	if accessPolicies.Service.Disabled {
+		log.Debug("policies provide access but the service is disabled")
+		return nil, ErrServiceDisabled
 	}
 
 	grantingPolicy, errs := IsPassing(accessPolicies, data)

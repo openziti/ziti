@@ -200,6 +200,7 @@ message DataState {
     string name = 2;
     bool encryptionRequired = 3;
     repeated string configs = 4;
+    bool disabled = 5;
   }
 
   message Router {

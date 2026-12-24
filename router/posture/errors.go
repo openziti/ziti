@@ -19,6 +19,9 @@ func (p *CheckError) Error() string {
 	return fmt.Sprintf("posture check %s [%s] failed due to error(s): %s", p.Name, p.Id, p.Cause.Error())
 }
 
+// ErrServiceDisabled is returned by HasAccess when a policy grants access to a service that is disabled.
+var ErrServiceDisabled = errors.New("service is disabled")
+
 type NoPoliciesError struct {
 }
 

@@ -100,6 +100,24 @@ func (helper *ManagementHelperClient) CreateAndEnrollOttIdentityWithPermissions(
 	return identityDetail, ottCreds, nil
 }
 
+// CreateAndAuthenticateClient creates and enrolls a non-admin identity with the given role
+// attributes, and returns it with a client API client authenticated as it over OIDC.
+func (helper *ManagementHelperClient) CreateAndAuthenticateClient(roleAttributes ...string) (*rest_model.IdentityDetail, *ClientHelperClient, error) {
+	identityDetail, certCreds, err := helper.CreateAndEnrollOttIdentity(false, roleAttributes...)
+	if err != nil {
+		return nil, nil, err
+	}
+	certCreds.CaPool = helper.testCtx.ControllerCaPool()
+
+	client := helper.testCtx.NewEdgeClientApi(nil)
+	client.SetUseOidc(true)
+	if _, err = client.Authenticate(certCreds, nil); err != nil {
+		return nil, nil, fmt.Errorf("failed to authenticate identity %s: %w", *identityDetail.ID, err)
+	}
+
+	return identityDetail, client, nil
+}
+
 func (helper *ManagementHelperClient) CreateIdentity(name string, isAdmin bool, roleAttributes ...string) (*rest_model.CreateLocation, error) {
 	return helper.CreateIdentityWithPermissions(name, isAdmin, nil, roleAttributes...)
 }
@@ -278,6 +296,18 @@ func (helper *ManagementHelperClient) CreateTerminator(serviceId, routerId, bind
 	}
 
 	resp, err := helper.API.Terminator.CreateTerminator(params, nil)
+
+	if err != nil {
+		return nil, rest_util.WrapErr(err)
+	}
+
+	return resp.Payload.Data, nil
+}
+
+// ListTerminators returns the terminators matching filter, at most one page of the API's default
+// page size.
+func (helper *ManagementHelperClient) ListTerminators(filter string) ([]*rest_model.TerminatorDetail, error) {
+	resp, err := helper.API.Terminator.ListTerminators(&managementTerminator.ListTerminatorsParams{Filter: &filter}, nil)
 
 	if err != nil {
 		return nil, rest_util.WrapErr(err)

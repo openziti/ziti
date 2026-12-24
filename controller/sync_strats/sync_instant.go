@@ -1214,6 +1214,7 @@ func (strategy *InstantStrategy) ValidateServices(tx *bbolt.Tx, rdm *common.Rout
 		var result []error
 		result = diffVals("service", t.Id, "name", t.Name, v.Name, result)
 		result = diffVals("service", t.Id, "encryption required", t.EncryptionRequired, v.EncryptionRequired, result)
+		result = diffVals("service", t.Id, "disabled", t.Disabled, v.Disabled, result)
 		result = diffJson("service", t.Id, "configs", t.Configs, v.Configs, result)
 		return result
 		// TEMPORARY(fabric-edge-collapse): the skip predicate keeps fabric-only services out of RDM
@@ -1742,6 +1743,7 @@ func newService(storeModel *db.Service) *edge_ctrl_pb.DataState_Service {
 		Name:               storeModel.Name,
 		EncryptionRequired: storeModel.EncryptionRequired,
 		Configs:            storeModel.Configs,
+		Disabled:           storeModel.Disabled,
 	}
 }
 
