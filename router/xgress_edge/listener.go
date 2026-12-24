@@ -1680,7 +1680,7 @@ func (self *edgeClientConn) processUpdateBind(req *channel.Message, ch channel.C
 			SessionToken:    serviceSessionToken.Token(),
 			Fingerprints:    self.fingerprints.Prints(),
 			TerminatorId:    terminator.terminatorId,
-			ApiSessionToken: serviceSessionToken.ApiSessionToken.GetToken(),
+			ApiSessionToken: serviceSessionToken.ApiSessionToken.Token(),
 		}
 
 		if cost != nil {
@@ -1748,7 +1748,7 @@ func (self *edgeClientConn) processHealthEvent(req *channel.Message, ch channel.
 
 	request := &edge_ctrl_pb.HealthEventRequest{
 		SessionToken:    serviceSessionToken.Token(),
-		ApiSessionToken: serviceSessionToken.ApiSessionToken.GetToken(),
+		ApiSessionToken: serviceSessionToken.ApiSessionToken.Token(),
 		Fingerprints:    self.fingerprints.Prints(),
 		TerminatorId:    terminator.terminatorId,
 		CheckPassed:     checkPassed,

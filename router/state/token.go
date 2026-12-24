@@ -139,6 +139,9 @@ func (a *ApiSessionToken) UpdateToken(new *ApiSessionToken) {
 	a.JwtToken = new.JwtToken
 	a.Claims = new.Claims
 	a.Hash = new.Hash
+	if a.ApiSession != nil {
+		a.ApiSession.Token = new.Token()
+	}
 }
 
 // SelectCtrlCh implements controller affinity for legacy sessions while allowing
