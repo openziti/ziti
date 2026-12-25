@@ -1679,14 +1679,25 @@ func (rdm *RouterDataModel) IsApiSessionRevoked(apiSessionId string) bool {
 // only sessions that predate it are revoked; a session re-authenticated after
 // the cutoff survives the still-lingering revocation. A revocation with no
 // cutoff is treated as revoking all of the identity's sessions.
+//
+// issuedAt is a JWT iat, which has whole-second precision, so the cutoff is compared at
+// second precision too: a session issued in the cutoff's second is revoked, matching the
+// controller's check.
 func (rdm *RouterDataModel) IsIdentityRevoked(identityId string, issuedAt time.Time) bool {
 	if revocation, found := rdm.Revocations.Get(identityId); found && revocation.Type == RevocationTypeIdentity {
 		if revocation.IssuedBefore == nil {
 			return true
 		}
-		return issuedAt.Before(revocation.IssuedBefore.AsTime())
+		return !revocation.IssuedBefore.AsTime().Truncate(time.Second).Before(issuedAt)
 	}
 	return false
+}
+
+// IsIdentityDisabled reports whether the model holds the identity and it is disabled. An identity
+// the model doesn't hold is not reported as disabled, since a router may not have synced it yet.
+func (rdm *RouterDataModel) IsIdentityDisabled(identityId string) bool {
+	identity, found := rdm.Identities.Get(identityId)
+	return found && identity != nil && identity.Disabled
 }
 
 func (rdm *RouterDataModel) HandleServicePolicyChange(index uint64, model *edge_ctrl_pb.DataState_ServicePolicyChange) {
