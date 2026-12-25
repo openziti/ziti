@@ -342,6 +342,28 @@ func (ctx *SecurityCtx) resolveZtSession(securityToken *common.SecurityToken) {
 		return
 	}
 
+	isAuthCertRevoked, err := ctx.env.GetManagers().ApiSession.IsAuthCertRevoked(apiSession)
+	if err != nil {
+		ctx.setApiSessionError(errorz.NewUnauthorizedZtSessionInvalid())
+		return
+	}
+	if isAuthCertRevoked {
+		pfxlog.Logger().WithField("apiSessionId", apiSession.Id).Warn("zt-session rejected: the certificate that authenticated the API session is revoked")
+		ctx.setApiSessionError(errorz.NewUnauthorizedZtSessionInvalid())
+		return
+	}
+
+	isClientCertRevoked, err := ctx.isClientCertRevoked(securityToken)
+	if err != nil {
+		ctx.setApiSessionError(errorz.NewUnauthorizedZtSessionInvalid())
+		return
+	}
+	if isClientCertRevoked {
+		pfxlog.Logger().WithField("apiSessionId", apiSession.Id).Warn("zt-session rejected: the client certificate presented is revoked")
+		ctx.setApiSessionError(errorz.NewUnauthorizedZtSessionInvalid())
+		return
+	}
+
 	ctx.env.GetManagers().ApiSession.MarkLastActivityById(apiSession.Id)
 
 	identity, err := ctx.env.GetManagers().Identity.Read(apiSession.IdentityId)
@@ -432,6 +454,30 @@ func (ctx *SecurityCtx) resolveOidcSession(securityToken *common.SecurityToken) 
 		return
 	}
 
+	if claims.AuthCertFingerprint != "" {
+		isAuthCertRevoked, err := ctx.env.GetManagers().Revocation.IsCertRevoked(claims.AuthCertFingerprint)
+		if err != nil {
+			ctx.setApiSessionError(errorz.NewUnauthorizedOidcInvalid())
+			return
+		}
+		if isAuthCertRevoked {
+			pfxlog.Logger().WithField("fingerprint", claims.AuthCertFingerprint).Warn("OIDC token rejected: the certificate that authenticated the API session is revoked")
+			ctx.setApiSessionError(errorz.NewUnauthorizedOidcInvalid())
+			return
+		}
+	}
+
+	isClientCertRevoked, err := ctx.isClientCertRevoked(securityToken)
+	if err != nil {
+		ctx.setApiSessionError(errorz.NewUnauthorizedOidcInvalid())
+		return
+	}
+	if isClientCertRevoked {
+		pfxlog.Logger().WithField("apiSessionId", claims.ApiSessionId).Warn("OIDC token rejected: the client certificate presented is revoked")
+		ctx.setApiSessionError(errorz.NewUnauthorizedOidcInvalid())
+		return
+	}
+
 	// Enforce certificate proof-of-possession when the token was issued with cert bindings.
 	if len(claims.CertFingerprints) > 0 {
 		if !ctx.verifyCertProofOfPossession(securityToken, claims) {
@@ -471,6 +517,18 @@ func (ctx *SecurityCtx) resolveOidcSession(securityToken *common.SecurityToken) 
 		IsCertKeyRollRequested:  claims.IsCertKeyRollRequested,
 		ImproperClientCertChain: claims.ImproperClientCertChain,
 	}
+}
+
+// isClientCertRevoked reports whether the TLS client certificate presented on this request is revoked.
+// A request with no client certificate is not revoked.
+func (ctx *SecurityCtx) isClientCertRevoked(securityToken *common.SecurityToken) (bool, error) {
+	if securityToken.Request == nil || securityToken.Request.TLS == nil || len(securityToken.Request.TLS.PeerCertificates) == 0 {
+		return false, nil
+	}
+
+	fingerprint := ctx.env.GetFingerprintGenerator().FromCert(securityToken.Request.TLS.PeerCertificates[0])
+
+	return ctx.env.GetManagers().Revocation.IsCertRevoked(fingerprint)
 }
 
 // verifyCertProofOfPossession validates that the TLS client certificate presented on this request

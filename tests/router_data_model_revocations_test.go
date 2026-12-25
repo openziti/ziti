@@ -105,6 +105,24 @@ func Test_RouterDataModelRevocations(t *testing.T) {
 		ctx.Req.WithinDuration(stored.IssuedBefore, rev.IssuedBefore.AsTime(), 0)
 	})
 
+	t.Run("a model built from the store holds a CERTFP revocation", func(t *testing.T) {
+		ctx.NextTest(t)
+		fingerprint := "0123456789abcdef0123456789abcdef01234567"
+		expiresAt := time.Now().Add(time.Hour)
+		_, err := mgmtClient.CreateRevocationWithFingerprint(fingerprint, expiresAt)
+		ctx.Req.NoError(err)
+		built := common.NewRouterDataModelSender(appEnv, 16, 1)
+
+		err = strategy.BuildAll(built)
+		ctx.Req.NoError(err)
+
+		rev, found := built.Revocations.Get(fingerprint)
+		ctx.Req.True(found, "a data model built from the store should hold the CERTFP revocation")
+		ctx.Req.Equal(common.RevocationTypeCertFp, rev.Type)
+		ctx.Req.WithinDuration(expiresAt, rev.ExpiresAt.AsTime(), time.Millisecond)
+		ctx.Req.Empty(strategy.ValidateAll(built), "a model holding a CERTFP revocation should validate clean")
+	})
+
 	t.Run("a model built from the store holds an expired revocation", func(t *testing.T) {
 		ctx.NextTest(t)
 		built := common.NewRouterDataModelSender(appEnv, 16, 1)

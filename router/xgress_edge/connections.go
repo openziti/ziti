@@ -632,8 +632,8 @@ func newSessionConnectHandler(stateManager state.Manager, options *Options, metr
 
 // validateApiSession performs security validation of an incoming SDK connection by verifying
 // the API session token and client certificate authenticity. The validation process includes
-// session token verification, certificate chain validation, fingerprint matching, and SPIFFE
-// ID verification when present.
+// session token verification, certificate chain validation, certificate revocation, fingerprint
+// matching, and SPIFFE ID verification when present.
 //
 // Failed validation results in connection termination and security event logging.
 //
@@ -691,6 +691,12 @@ func (handler *sessionConnectionHandler) validateApiSession(binding channel.Bind
 	handler.stateManager.SeedMfaFromApiSession(apiSession)
 
 	leafCert := certificates[0]
+
+	if err := state.VerifyCertsNotRevoked(handler.stateManager.RouterDataModel(), apiSession, leafCert); err != nil {
+		_ = ch.Close()
+		return err
+	}
+
 	now := time.Now()
 	certExpired := now.Before(leafCert.NotBefore) || now.After(leafCert.NotAfter)
 

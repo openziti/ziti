@@ -1922,8 +1922,9 @@ func (sm *ManagerImpl) startConnectionVerification(resolution time.Duration) {
 	}
 }
 
-// CheckConnections iterates over tracked channels and closes connections with expired or invalid API session tokens.
-// This only inspections connections backed by JWTs. It will end connections that have no inspectable API Session.
+// CheckConnections iterates over tracked channels and closes connections with expired or invalid API session tokens,
+// or with a revoked authenticating or client certificate. Expiration is only inspected for connections backed by JWTs.
+// It will end connections that have no inspectable API Session.
 func (sm *ManagerImpl) CheckConnections() {
 	connections := sm.connectionTracker.GetChannels()
 	rdm := sm.routerDataModel.Load()
@@ -1948,6 +1949,17 @@ func (sm *ManagerImpl) CheckConnections() {
 
 				// Revoked api-session (e.g. OIDC end-session): close the channel.
 				if rdm != nil && rdm.IsApiSessionRevoked(apiSession.Id) {
+					_ = ch.Close()
+					continue
+				}
+
+				var leafCert *x509.Certificate
+				if certs := ch.Certificates(); len(certs) > 0 {
+					leafCert = certs[0]
+				}
+
+				if err := VerifyCertsNotRevoked(rdm, apiSession, leafCert); err != nil {
+					pfxlog.Logger().WithError(err).WithFields(apiSession.LoggingFields()).Warn("closing connection")
 					_ = ch.Close()
 					continue
 				}

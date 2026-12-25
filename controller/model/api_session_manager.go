@@ -297,6 +297,52 @@ func (self *ApiSessionManager) VisitFingerprintsForApiSession(tx *bbolt.Tx, iden
 	return nil
 }
 
+// IsAuthCertRevoked reports whether the certificate that authenticated the legacy API session is revoked.
+// API session certificates issued for the session are not considered.
+func (self *ApiSessionManager) IsAuthCertRevoked(apiSession *ApiSession) (bool, error) {
+	var apiSessionCerts []*ApiSessionCertificate
+
+	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+		var err error
+		apiSessionCerts, err = self.env.GetManagers().ApiSessionCertificate.ReadByApiSessionId(tx, apiSession.Id)
+		return err
+	})
+
+	if err != nil {
+		return false, err
+	}
+
+	for _, apiSessionCert := range apiSessionCerts {
+		isRevoked, err := self.env.GetManagers().Revocation.IsCertRevoked(apiSessionCert.Fingerprint)
+		if err != nil {
+			return false, err
+		}
+
+		if isRevoked && !apiSessionCert.isIssuedFor(apiSession.IdentityId, apiSession.Id) {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+// ReadAuthCertFingerprint returns the fingerprint of the certificate that authenticated the legacy
+// API session, or an empty string when the API session was not authenticated with a certificate.
+func (self *ApiSessionManager) ReadAuthCertFingerprint(tx *bbolt.Tx, identityId, apiSessionId string) (string, error) {
+	apiSessionCerts, err := self.env.GetManagers().ApiSessionCertificate.ReadByApiSessionId(tx, apiSessionId)
+	if err != nil {
+		return "", err
+	}
+
+	for _, apiSessionCert := range apiSessionCerts {
+		if !apiSessionCert.isIssuedFor(identityId, apiSessionId) {
+			return apiSessionCert.Fingerprint, nil
+		}
+	}
+
+	return "", nil
+}
+
 func (self *ApiSessionManager) DeleteByIdentityId(identityId string, changeCtx *change.Context) error {
 	return self.GetEnv().GetDb().Update(changeCtx.NewMutateContext(), func(ctx boltz.MutateContext) error {
 		query := fmt.Sprintf(`%s = "%s"`, db.FieldApiSessionIdentity, identityId)

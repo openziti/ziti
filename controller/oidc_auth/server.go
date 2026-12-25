@@ -223,10 +223,14 @@ func (s *server) RefreshToken(ctx context.Context, r *op.ClientRequest[oidc.Refr
 	// client cert the SDK happens to present is incidental and ignored, and a
 	// CSR submitted now is ignored.
 	ts, _ := TokenStateFromContext(ctx)
-	if len(refreshReq.CertFingerprints) > 0 {
-		httpReq, _ := HttpRequestFromContext(ctx)
-		leafCert := tlsLeafCert(httpReq)
+	httpReq, _ := HttpRequestFromContext(ctx)
+	leafCert := tlsLeafCert(httpReq)
 
+	if err := s.Provider().Storage().(*HybridStorage).verifyCertsNotRevoked(refreshReq.AuthCertFingerprint, leafCert); err != nil {
+		return nil, err
+	}
+
+	if len(refreshReq.CertFingerprints) > 0 {
 		if err := verifyCertBinding(leafCert, refreshReq.ApiSessionId, refreshReq.Subject, refreshReq.CertFingerprints); err != nil {
 			return nil, err
 		}
@@ -272,10 +276,19 @@ func (s *server) TokenExchange(ctx context.Context, r *op.ClientRequest[oidc.Tok
 	// client cert the SDK happens to present is incidental and ignored, and a
 	// CSR submitted now is ignored.
 	ts, _ := TokenStateFromContext(ctx)
-	if parseErr == nil && subjectClaims != nil && len(subjectClaims.CertFingerprints) > 0 {
-		httpReq, _ := HttpRequestFromContext(ctx)
-		leafCert := tlsLeafCert(httpReq)
+	httpReq, _ := HttpRequestFromContext(ctx)
+	leafCert := tlsLeafCert(httpReq)
 
+	authCertFingerprint := ""
+	if parseErr == nil && subjectClaims != nil {
+		authCertFingerprint = subjectClaims.AuthCertFingerprint
+	}
+
+	if err := storage.verifyCertsNotRevoked(authCertFingerprint, leafCert); err != nil {
+		return nil, err
+	}
+
+	if parseErr == nil && subjectClaims != nil && len(subjectClaims.CertFingerprints) > 0 {
 		if err := verifyCertBinding(leafCert, subjectClaims.ApiSessionId, subjectClaims.Subject, subjectClaims.CertFingerprints); err != nil {
 			return nil, err
 		}

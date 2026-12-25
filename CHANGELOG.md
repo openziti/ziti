@@ -22,6 +22,7 @@
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
+* [Identity Certificate Revocation by Fingerprint](#identity-certificate-revocation-by-fingerprint) - API & CLI capability to revoke an identity certificate network wide by fingerprint
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -858,6 +859,94 @@ certificates can be added to an existing PKI without replacing it. Anything that
 quickstart scripts, now gets EC keys.
 
 `--curve ''` used to select RSA. It is now an error, as is any curve name not listed above.
+
+## Identity Certificate Revocation by Fingerprint
+
+An identity client certificate may now be revoked via the API or CLI by fingerprint. The certificate may be
+a network issued or a 3rd Party CA certificate. These revocations do not work for routers or controllers.
+They are enforced on identity connections to routers/controllers.
+
+A revocation may be created by:
+- submitting the revoked certificate in PEM format
+- providing the SHA-1 hash of the revoked certificate
+
+Revocations are distributed and enforced across all controllers and routers.
+
+See [#4843](https://github.com/openziti/ziti/issues/4843).
+
+### Revocation Permissions & Restrictions
+
+Revocations cannot be created in the following situations:
+
+- a revocation cannot be created for:
+  - the current session's authenticating certificate
+  - the current request's certificate
+- a revocation cannot be created by any identity that is not an admin
+
+Only administrators can create revocations and there is no "revocation" permission. Allowing non-admins
+to create revocations creates situations where the network cannot verify if a revocation will allow
+a non-admin to revoke access for an admin. A specific example is if an admin identity is configured
+to authenticate through a 3rd Party CA that is using SPIFFE IDs. In that configuration the system does
+not know the certificates that will be valid nor for what lifetime.
+
+### Revocations & Auth Policies
+
+Administrators should take care to understand the state of their authentication policies. Authentication
+policies may allow expired certificates via the `allowExpiredCerts` setting. If true, revocations that
+expire will allow the expired certificates to become active again in the future.
+
+### CLI Revocation
+
+CLI revocations may be performed via the `ziti` CLI authenticated as an administrator.
+
+Arguments:
+  - `pem` - a single PEM certificate file path, `expires-at` is set to the `notAfter` value from the provided certificate, cannot be combined with `fingerprint`
+  - `expires-at` - an alternate future date and time to enforce the revocation for, defaults to the `notAfter` value in the provided `pem`
+  - `fingerprint` - a SHA-1 fingerprint of the certificate to revoke, requires `expires-at` to be provided, cannot be combined with `pem`
+
+#### CLI Revocation Example(s)
+```
+ziti edge create revocation cert --pem client.cert.pem
+ziti edge create revocation cert --pem client.cert.pem --expires-at 2028-01-01T00:00:00Z
+ziti edge create revocation cert --fingerprint 4a1c0b0e2f6f2d0f7b1c6e3a9d8c5b4a3f2e1d0c --expires-at 2027-06-01T00:00:00Z
+```
+
+### API Revocation
+
+The CLI utilizes the following Management API calls to create revocations.
+
+Fields:
+  - `type` - `CERTFP`
+  - `certPem` - a single PEM certificate, cannot be combined with `id`
+  - `id` - a SHA-1 fingerprint of the certificate to revoke, requires `expiresAt`, cannot be combined with `certPem`
+  - `expiresAt` - an RFC 3339 future date and time, defaults to the `notAfter` value of `certPem`
+
+#### API Revocation Example(s)
+
+`POST /edge/management/v1/revocations`
+
+```json
+{
+  "type": "CERTFP",
+  "certPem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+}
+```
+
+```json
+{
+  "type": "CERTFP",
+  "certPem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
+  "expiresAt": "2028-01-01T00:00:00Z"
+}
+```
+
+```json
+{
+  "type": "CERTFP",
+  "id": "4a1c0b0e2f6f2d0f7b1c6e3a9d8c5b4a3f2e1d0c",
+  "expiresAt": "2027-06-01T00:00:00Z"
+}
+```
 
 ## Current Beta Features
 
