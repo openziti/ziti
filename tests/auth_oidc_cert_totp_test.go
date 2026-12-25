@@ -19,7 +19,7 @@ import (
 // Test_Authenticate_OIDC_Cert_Totp_Refresh verifies that refreshing an OIDC access token
 // that was issued after cert+TOTP authentication preserves the original AMR in the new
 // access token. It also confirms that the refreshed token works on authenticated endpoints
-// and maintains session continuity (same API session ID).
+// and maintains session continuity (same API session ID), and that a token exchange keeps TOTP.
 func Test_Authenticate_OIDC_Cert_Totp_Refresh(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Teardown()
@@ -192,6 +192,35 @@ func Test_Authenticate_OIDC_Cert_Totp_Refresh(t *testing.T) {
 			ctx.Req.NoError(err)
 			ctx.Req.Equal(http.StatusOK, resp.StatusCode())
 		})
+
+		for subjectTokenType, subjectToken := range map[oidc.TokenType]string{
+			oidc.RefreshTokenType: newTokens.RefreshToken,
+			oidc.AccessTokenType:  newTokens.AccessToken,
+		} {
+			t.Run("token exchange keeps TOTP for "+string(subjectTokenType), func(t *testing.T) {
+				ctx.NextTest(t)
+
+				exchangedTokens := &oidc.TokenExchangeResponse{}
+				resp, err := ctx.newRequestWithTlsCerts(certCreds.TlsCerts()).
+					SetHeader("content-type", oidc_auth.FormContentType).
+					SetFormData(map[string]string{
+						"grant_type":         string(oidc.GrantTypeTokenExchange),
+						"subject_token":      subjectToken,
+						"subject_token_type": string(subjectTokenType),
+						"client_id":          authedTokens.IDTokenClaims.ClientID,
+					}).
+					SetResult(exchangedTokens).
+					Post("https://" + ctx.ApiHost + "/oidc/oauth/token")
+				ctx.Req.NoError(err)
+				ctx.Req.Equal(http.StatusOK, resp.StatusCode(), "a TOTP-complete session must be exchangeable: %s", resp.String())
+
+				resp, err = ctx.newRequestWithTlsCerts(certCreds.TlsCerts()).
+					SetHeader("Authorization", "Bearer "+exchangedTokens.AccessToken).
+					Get("https://" + ctx.ApiHost + EdgeClientApiPath + "/services")
+				ctx.Req.NoError(err)
+				ctx.Req.Equal(http.StatusOK, resp.StatusCode(), "the API must accept the exchanged token")
+			})
+		}
 	})
 }
 
@@ -199,6 +228,7 @@ func Test_Authenticate_OIDC_Cert_Totp_Refresh(t *testing.T) {
 // that authenticates via OIDC cert auth and is subsequently placed under an auth policy that
 // requires TOTP. It verifies that:
 //   - initial cert-only tokens are invalidated after the TOTP policy is applied
+//   - initial cert-only tokens cannot be refreshed or exchanged after the TOTP policy is applied
 //   - re-authentication with cert triggers a TOTP secondary auth challenge
 //   - completing TOTP yields tokens with the correct AMR for both cert and TOTP
 //   - the new tokens can access authenticated endpoints
@@ -313,6 +343,39 @@ func Test_Authenticate_OIDC_Cert_With_Required_Totp(t *testing.T) {
 			ctx.Req.NoError(err)
 			ctx.Req.Equal(http.StatusUnauthorized, resp.StatusCode())
 		})
+
+		for name, grant := range map[string]map[string]string{
+			"refresh token grant": {
+				"grant_type":    string(oidc.GrantTypeRefreshToken),
+				"refresh_token": initialTokens.RefreshToken,
+			},
+			"token exchange of a refresh token": {
+				"grant_type":         string(oidc.GrantTypeTokenExchange),
+				"subject_token":      initialTokens.RefreshToken,
+				"subject_token_type": string(oidc.RefreshTokenType),
+			},
+			"token exchange of an access token": {
+				"grant_type":         string(oidc.GrantTypeTokenExchange),
+				"subject_token":      initialTokens.AccessToken,
+				"subject_token_type": string(oidc.AccessTokenType),
+			},
+		} {
+			t.Run(name+" is refused without TOTP", func(t *testing.T) {
+				ctx.NextTest(t)
+
+				resp, err := ctx.newRequestWithTlsCerts(certCreds.TlsCerts()).
+					SetHeader("content-type", oidc_auth.FormContentType).
+					SetFormData(grant).
+					SetFormData(map[string]string{"client_id": initialTokens.IDTokenClaims.ClientID}).
+					Post("https://" + ctx.ApiHost + "/oidc/oauth/token")
+				ctx.Req.NoError(err)
+				ctx.Req.Equal(http.StatusBadRequest, resp.StatusCode(), resp.String())
+
+				errResp := parseOidcError(t, resp.Body())
+				ctx.Req.Equal("invalid_grant", errResp.Error)
+				ctx.Req.Equal("secondary authentication required", errResp.ErrorDescription)
+			})
+		}
 	})
 
 	t.Run("re-authenticating with cert challenges for TOTP", func(t *testing.T) {

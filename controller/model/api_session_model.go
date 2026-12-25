@@ -46,6 +46,11 @@ type ApiSession struct {
 	ImproperClientCertChain bool
 }
 
+// NeedsTotp returns true if TOTP is required, by the session or by authPolicy, and has not been completed.
+func (entity *ApiSession) NeedsTotp(authPolicy *AuthPolicy) bool {
+	return (entity.TotpRequired || authPolicy.Secondary.RequireTotp) && !entity.TotpComplete
+}
+
 func (entity *ApiSession) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSession, error) {
 	if !env.GetStores().Identity.IsEntityPresent(tx, entity.IdentityId) {
 		return nil, errorz.NewFieldError("identity not found", "IdentityId", entity.IdentityId)

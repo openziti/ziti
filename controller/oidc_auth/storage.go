@@ -743,7 +743,7 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 		// exchange rather than leaving the mint-time default, which would falsely refresh
 		// authentication-recency semantics (e.g. router-side MFA posture baselines).
 		claims.AuthTime = subjectClaims.AuthTime
-		claims.AccessTokenClaims.AuthenticationMethodsReferences = req.GetAMR()
+		claims.AccessTokenClaims.AuthenticationMethodsReferences = subjectClaims.AuthenticationMethodsReferences
 		claims.ClientID = req.GetClientID()
 
 		if ts, tsErr := TokenStateFromContext(ctx); tsErr == nil && ts.CsrPem != "" {
@@ -764,6 +764,17 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 
 	if identity == nil {
 		return "", nil, fmt.Errorf("identity not found: %s", request.GetSubject())
+	}
+
+	authPolicy, err := s.env.GetManagers().AuthPolicy.Read(identity.AuthPolicyId)
+
+	if err != nil {
+		return "", nil, err
+	}
+
+	// If a required TOTP is missing, the API grants only partial access, so refuse to issue the token.
+	if (&model.ApiSession{TotpComplete: claims.TotpComplete()}).NeedsTotp(authPolicy) {
+		return "", nil, oidc.ErrInvalidGrant().WithDescription("secondary authentication required")
 	}
 
 	claims.CustomClaims.IsAdmin = identity.IsAdmin

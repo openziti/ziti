@@ -231,22 +231,18 @@ func (ctx *SecurityCtx) resolveMfa() {
 			return
 		}
 
-		totpRequired := ctx.resolvedApiSession.TotpRequired || ctx.resolvedAuthPolicy.Secondary.RequireTotp
+		if ctx.resolvedApiSession.NeedsTotp(ctx.resolvedAuthPolicy) {
+			totpAuthQuery := NewAuthQueryZitiTotp()
 
-		if totpRequired {
-			if !ctx.resolvedApiSession.TotpComplete {
-				totpAuthQuery := NewAuthQueryZitiTotp()
+			if ctx.resolvedIdentity != nil {
+				ctx.resolvedTotp, ctx.resolvedTotpError = ctx.env.GetManagers().Mfa.ReadOneByIdentityId(ctx.resolvedIdentity.Id)
 
-				if ctx.resolvedIdentity != nil {
-					ctx.resolvedTotp, ctx.resolvedTotpError = ctx.env.GetManagers().Mfa.ReadOneByIdentityId(ctx.resolvedIdentity.Id)
-
-					if ctx.resolvedTotp != nil && ctx.resolvedTotp.IsVerified {
-						totpAuthQuery.IsTotpEnrolled = true
-					}
+				if ctx.resolvedTotp != nil && ctx.resolvedTotp.IsVerified {
+					totpAuthQuery.IsTotpEnrolled = true
 				}
-
-				ctx.resolvedMfaAuthQueries = append(ctx.resolvedMfaAuthQueries, totpAuthQuery)
 			}
+
+			ctx.resolvedMfaAuthQueries = append(ctx.resolvedMfaAuthQueries, totpAuthQuery)
 		}
 
 		if ctx.resolvedAuthPolicy.Secondary.RequiredExtJwtSigner != nil {
