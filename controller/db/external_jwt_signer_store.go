@@ -45,6 +45,7 @@ const (
 	FieldExternalJwtSignerAudience                      = "audience"
 	FieldExternalJwtSignerClientId                      = "clientId"
 	FieldExternalJwtSignerScopes                        = "scopes"
+	FieldExternalJwtSignerAuthorizeParams               = "authorizeParams"
 	FieldExternalJwtSignerTargetToken                   = "targetToken"
 	FieldExternalJwtSignerEnrollmentToCertEnabled       = "enrollToCertEnabled"
 	FieldExternalJwtSignerEnrollToTokenEnabled          = "enrollToTokenEnabled"
@@ -60,28 +61,29 @@ const (
 
 type ExternalJwtSigner struct {
 	boltz.BaseExtEntity
-	Name                          string     `json:"name"`
-	Fingerprint                   *string    `json:"fingerprint"`
-	Kid                           *string    `json:"kid"`
-	CertPem                       *string    `json:"certPem"`
-	JwksEndpoint                  *string    `json:"jwksEndpoint"`
-	CommonName                    string     `json:"commonName"`
-	NotAfter                      *time.Time `json:"notAfter"`
-	NotBefore                     *time.Time `json:"notBefore"`
-	Enabled                       bool       `json:"enabled"`
-	ExternalAuthUrl               *string    `json:"externalAuthUrl"`
-	IdentityIdClaimsSelector      *string    `json:"identityIdClaimsSelector"`
-	UseExternalId                 bool       `json:"useExternalId"`
-	Issuer                        *string    `json:"issuer"`
-	Audience                      *string    `json:"audience"`
-	ClientId                      *string    `json:"clientId"`
-	Scopes                        []string   `json:"scopes"`
-	TargetToken                   string     `json:"targetToken"`
-	EnrollToCertEnabled           bool       `json:"enrollToCertEnabled"`
-	EnrollToTokenEnabled          bool       `json:"enrollToTokenEnabled"`
-	EnrollAttributeClaimsSelector string     `json:"enrollAttributeClaimsSelector"`
-	EnrollAuthPolicyId            string     `json:"enrollAuthPolicyId"`
-	EnrollNameClaimSelector       string     `json:"enrollNameClaimsSelector"`
+	Name                          string            `json:"name"`
+	Fingerprint                   *string           `json:"fingerprint"`
+	Kid                           *string           `json:"kid"`
+	CertPem                       *string           `json:"certPem"`
+	JwksEndpoint                  *string           `json:"jwksEndpoint"`
+	CommonName                    string            `json:"commonName"`
+	NotAfter                      *time.Time        `json:"notAfter"`
+	NotBefore                     *time.Time        `json:"notBefore"`
+	Enabled                       bool              `json:"enabled"`
+	ExternalAuthUrl               *string           `json:"externalAuthUrl"`
+	IdentityIdClaimsSelector      *string           `json:"identityIdClaimsSelector"`
+	UseExternalId                 bool              `json:"useExternalId"`
+	Issuer                        *string           `json:"issuer"`
+	Audience                      *string           `json:"audience"`
+	ClientId                      *string           `json:"clientId"`
+	Scopes                        []string          `json:"scopes"`
+	AuthorizeParams               map[string]string `json:"authorizeParams"`
+	TargetToken                   string            `json:"targetToken"`
+	EnrollToCertEnabled           bool              `json:"enrollToCertEnabled"`
+	EnrollToTokenEnabled          bool              `json:"enrollToTokenEnabled"`
+	EnrollAttributeClaimsSelector string            `json:"enrollAttributeClaimsSelector"`
+	EnrollAuthPolicyId            string            `json:"enrollAuthPolicyId"`
+	EnrollNameClaimSelector       string            `json:"enrollNameClaimsSelector"`
 }
 
 func (entity *ExternalJwtSigner) GetName() string {
@@ -183,6 +185,15 @@ func (store *externalJwtSignerStoreImpl) FillEntity(entity *ExternalJwtSigner, b
 	entity.Audience = bucket.GetString(FieldExternalJwtSignerAudience)
 	entity.ClientId = bucket.GetString(FieldExternalJwtSignerClientId)
 	entity.Scopes = bucket.GetStringList(FieldExternalJwtSignerScopes)
+
+	entity.AuthorizeParams = nil
+	for k, v := range bucket.GetMap(FieldExternalJwtSignerAuthorizeParams) {
+		if entity.AuthorizeParams == nil {
+			entity.AuthorizeParams = map[string]string{}
+		}
+		entity.AuthorizeParams[k] = fmt.Sprint(v)
+	}
+
 	entity.TargetToken = bucket.GetStringWithDefault(FieldExternalJwtSignerTargetToken, TargetTokenAccess)
 	entity.EnrollToCertEnabled = bucket.GetBoolWithDefault(FieldExternalJwtSignerEnrollmentToCertEnabled, false)
 	entity.EnrollToTokenEnabled = bucket.GetBoolWithDefault(FieldExternalJwtSignerEnrollToTokenEnabled, false)
@@ -210,6 +221,13 @@ func (store *externalJwtSignerStoreImpl) PersistEntity(entity *ExternalJwtSigner
 	ctx.SetBool(FieldExternalJwtSignerUseExternalId, entity.UseExternalId)
 	ctx.SetStringP(FieldExternalJwtSignerClientId, entity.ClientId)
 	ctx.SetStringList(FieldExternalJwtSignerScopes, entity.Scopes)
+
+	authorizeParams := make(map[string]interface{}, len(entity.AuthorizeParams))
+	for k, v := range entity.AuthorizeParams {
+		authorizeParams[k] = v
+	}
+	ctx.SetMap(FieldExternalJwtSignerAuthorizeParams, authorizeParams)
+
 	ctx.SetString(FieldExternalJwtSignerTargetToken, entity.TargetToken)
 	ctx.SetBool(FieldExternalJwtSignerEnrollmentToCertEnabled, entity.EnrollToCertEnabled)
 	ctx.SetBool(FieldExternalJwtSignerEnrollToTokenEnabled, entity.EnrollToTokenEnabled)

@@ -17,7 +17,9 @@
 package model
 
 import (
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/openziti/foundation/v2/errorz"
 	"github.com/openziti/ziti/v2/common/pb/edge_cmd_pb"
@@ -63,6 +65,10 @@ func (self *ExternalJwtSignerManager) Create(entity *ExternalJwtSigner, ctx *cha
 		return err
 	}
 
+	if err := ValidateAuthorizeParams(entity.AuthorizeParams); err != nil {
+		return err
+	}
+
 	return DispatchCreate[*ExternalJwtSigner](self, entity, ctx)
 }
 
@@ -73,6 +79,10 @@ func (self *ExternalJwtSignerManager) ApplyCreate(cmd *command.CreateEntityComma
 
 func (self *ExternalJwtSignerManager) Update(entity *ExternalJwtSigner, checker fields.UpdatedFields, ctx *change.Context) error {
 	if err := self.validateJwksEndpoint(entity); err != nil {
+		return err
+	}
+
+	if err := ValidateAuthorizeParams(entity.AuthorizeParams); err != nil {
 		return err
 	}
 
@@ -90,6 +100,25 @@ func (self *ExternalJwtSignerManager) validateJwksEndpoint(entity *ExternalJwtSi
 
 	if err := self.jwksFetchPolicy.ValidateEndpoint(*entity.JwksEndpoint); err != nil {
 		return apierror.NewBadRequestFieldError(*errorz.NewFieldError(err.Error(), db.FieldExternalJwtSignerJwksEndpoint, *entity.JwksEndpoint))
+	}
+
+	return nil
+}
+
+// allowedAuthorizeParams are the authorize request parameters that authorizeParams may set. Both only
+// control whether the provider issues a refresh token and how it prompts the user.
+var allowedAuthorizeParams = []string{"access_type", "prompt"}
+
+// ValidateAuthorizeParams rejects keys that are not in allowedAuthorizeParams and values with control characters.
+func ValidateAuthorizeParams(params map[string]string) error {
+	for key, value := range params {
+		if !slices.Contains(allowedAuthorizeParams, key) {
+			return apierror.NewBadRequestFieldError(*errorz.NewFieldError("authorizeParams keys must be one of: "+strings.Join(allowedAuthorizeParams, ", "), db.FieldExternalJwtSignerAuthorizeParams, key))
+		}
+
+		if strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			return apierror.NewBadRequestFieldError(*errorz.NewFieldError("authorizeParams values must not contain control characters", db.FieldExternalJwtSignerAuthorizeParams, key))
+		}
 	}
 
 	return nil
@@ -123,6 +152,7 @@ func (self *ExternalJwtSignerManager) Marshall(entity *ExternalJwtSigner) ([]byt
 		NotAfter:                      timestamppb.New(entity.NotAfter),
 		NotBefore:                     timestamppb.New(entity.NotBefore),
 		Scopes:                        entity.Scopes,
+		AuthorizeParams:               entity.AuthorizeParams,
 		ClientId:                      entity.ClientId,
 		TargetToken:                   entity.TargetToken,
 		EnrollNameClaimSelector:       entity.EnrollNameClaimselector,
@@ -166,6 +196,7 @@ func (self *ExternalJwtSignerManager) Unmarshall(bytes []byte) (*ExternalJwtSign
 		NotBefore:                     msg.NotBefore.AsTime(),
 		ClientId:                      msg.ClientId,
 		Scopes:                        msg.Scopes,
+		AuthorizeParams:               msg.AuthorizeParams,
 		TargetToken:                   msg.TargetToken,
 		EnrollNameClaimselector:       msg.EnrollNameClaimSelector,
 		EnrollAttributeClaimsSelector: msg.EnrollAttributeClaimsSelector,

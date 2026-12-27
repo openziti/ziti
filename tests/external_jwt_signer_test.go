@@ -57,6 +57,7 @@ func Test_ExternalJWTSigner(t *testing.T) {
 			Audience:        ToPtr("you-are-the-audience"),
 			ClientID:        ToPtr("you-are-the-client-id"),
 			Scopes:          []string{"scope1", "scope2"},
+			AuthorizeParams: map[string]string{"access_type": "offline"},
 			TargetToken:     ToPtr(rest_model.TargetTokenID),
 		}
 
@@ -110,6 +111,7 @@ func Test_ExternalJWTSigner(t *testing.T) {
 				ctx.Req.Equal(*jwtSigner.ClientID, *jwtSignerListEnv.Data[0].ClientID)
 				ctx.Req.Equal(*jwtSigner.Audience, *jwtSignerListEnv.Data[0].Audience)
 				ctx.Req.Equal(jwtSigner.Scopes, jwtSignerListEnv.Data[0].Scopes)
+				ctx.Req.Equal(jwtSigner.AuthorizeParams, jwtSignerListEnv.Data[0].AuthorizeParams)
 				ctx.Req.Equal(jwtSigner.TargetToken, jwtSignerListEnv.Data[0].TargetToken)
 
 			})
@@ -146,6 +148,7 @@ func Test_ExternalJWTSigner(t *testing.T) {
 				ctx.Req.Equal(*jwtSigner.Audience, *jwtSignerDetail.Audience)
 				ctx.Req.Equal(*jwtSigner.ClientID, *jwtSignerDetail.ClientID)
 				ctx.Req.Equal(jwtSigner.Scopes, jwtSignerDetail.Scopes)
+				ctx.Req.Equal(jwtSigner.AuthorizeParams, jwtSignerDetail.AuthorizeParams)
 				ctx.Req.Equal(string(*jwtSigner.TargetToken), string(rest_model.TargetTokenID))
 			})
 		})
@@ -375,6 +378,42 @@ func Test_ExternalJWTSigner(t *testing.T) {
 			ctx.Req.NoError(err)
 			ctx.Req.Equal(http.StatusBadRequest, resp.StatusCode())
 		})
+	})
+
+	t.Run("create with invalid authorize params returns 400 bad request", func(t *testing.T) {
+		ctx.testContextChanged(t)
+
+		for name, params := range map[string]map[string]string{
+			"redirect_uri":          {"redirect_uri": "https://evil.example.com"},
+			"request_uri":           {"request_uri": "https://evil.example.com"},
+			"resource":              {"resource": "https://other.example.com"},
+			"one key not allowed":   {"access_type": "offline", "claims": "{}"},
+			"mixed case":            {"Access_Type": "offline"},
+			"empty key":             {"": "x"},
+			"control char in value": {"access_type": "offline\r\nX-Injected: 1"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				ctx.testContextChanged(t)
+
+				jwtSignerCert, _ := newSelfSignedCert("soCommon")
+				jwtSignerCertPem := nfpem.EncodeToString(jwtSignerCert)
+
+				jwtSigner := &rest_model.ExternalJWTSignerCreate{
+					CertPem:         &jwtSignerCertPem,
+					Enabled:         ToPtr(true),
+					Name:            ToPtr("Test JWT Signer"),
+					Kid:             ToPtr(uuid.New().String()),
+					Issuer:          ToPtr(uuid.New().String()),
+					Audience:        ToPtr(uuid.New().String()),
+					AuthorizeParams: params,
+				}
+
+				resp, err := ctx.AdminManagementSession.newAuthenticatedRequest().SetBody(jwtSigner).Post("/external-jwt-signers")
+				ctx.Req.NoError(err)
+				ctx.Req.Equal(http.StatusBadRequest, resp.StatusCode(), string(resp.Body()))
+				ctx.Req.Contains(string(resp.Body()), "authorizeParams")
+			})
+		}
 	})
 
 	t.Run("create with an invalid cert pem returns 400 bad request", func(t *testing.T) {
@@ -627,6 +666,43 @@ func Test_ExternalJWTSigner(t *testing.T) {
 
 	t.Run("patch", func(t *testing.T) {
 		ctx.testContextChanged(t)
+
+		t.Run("authorize params only succeeds", func(t *testing.T) {
+			ctx.testContextChanged(t)
+
+			jwtSignerCert, _ := newSelfSignedCert("soCommon patch authorize params")
+			jwtSignerCertPem := nfpem.EncodeToString(jwtSignerCert)
+
+			jwtSigner := &rest_model.ExternalJWTSignerCreate{
+				CertPem:  &jwtSignerCertPem,
+				Enabled:  ToPtr(true),
+				Name:     ToPtr("Test JWT Signer Authorize Params Patch"),
+				Audience: ToPtr(uuid.NewString()),
+				Issuer:   ToPtr(uuid.NewString()),
+				Kid:      ToPtr(uuid.New().String()),
+			}
+
+			createResponseEnv := &rest_model.CreateEnvelope{}
+
+			resp, err := ctx.AdminManagementSession.newAuthenticatedRequest().SetBody(jwtSigner).SetResult(createResponseEnv).Post("/external-jwt-signers")
+			ctx.Req.NoError(err)
+			ctx.Req.Equal(http.StatusCreated, resp.StatusCode(), string(resp.Body()))
+
+			jwtSignerPatch := &rest_model.ExternalJWTSignerPatch{
+				AuthorizeParams: map[string]string{"access_type": "offline"},
+			}
+
+			resp, err = ctx.AdminManagementSession.newAuthenticatedRequest().SetBody(jwtSignerPatch).Patch("/external-jwt-signers/" + createResponseEnv.Data.ID)
+			ctx.Req.NoError(err)
+			ctx.Req.Equal(http.StatusOK, resp.StatusCode(), string(resp.Body()))
+
+			jwtSignerDetailEnv := &rest_model.DetailExternalJWTSignerEnvelope{}
+
+			resp, err = ctx.AdminManagementSession.newAuthenticatedRequest().SetResult(jwtSignerDetailEnv).Get("/external-jwt-signers/" + createResponseEnv.Data.ID)
+			ctx.Req.NoError(err)
+			ctx.Req.Equal(http.StatusOK, resp.StatusCode())
+			ctx.Req.Equal(jwtSignerPatch.AuthorizeParams, jwtSignerDetailEnv.Data.AuthorizeParams)
+		})
 
 		t.Run("name only succeeds", func(t *testing.T) {
 			ctx.testContextChanged(t)

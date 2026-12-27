@@ -117,7 +117,7 @@ func (r *ExternalJwtSignerRouter) PatchForManagement(ae *env.AppEnv, rc *respons
 		}
 
 		externalJwtSigner := MapPatchExternalJwtSignerToModelForManagement(params.ID, params.ExternalJWTSigner)
-		return ae.Managers.ExternalJwtSigner.Update(externalJwtSigner, patchFields.FilterMaps("tags", "data"), rc.NewChangeContext())
+		return ae.Managers.ExternalJwtSigner.Update(externalJwtSigner, patchFields.FilterMaps("tags", "data", db.FieldExternalJwtSignerAuthorizeParams), rc.NewChangeContext())
 	})
 }
 

@@ -56,6 +56,7 @@ func MapExternalJwtSignerToRestModelForClient(externalJwtSigner *model.ExternalJ
 		ExternalAuthURL:      externalJwtSigner.ExternalAuthUrl,
 		Name:                 &externalJwtSigner.Name,
 		Scopes:               externalJwtSigner.Scopes,
+		AuthorizeParams:      externalJwtSigner.AuthorizeParams,
 		TargetToken:          &targetToken,
 	}
 	return ret
@@ -87,6 +88,7 @@ func MapExternalJwtSignerToRestModelForManagement(externalJwtSigner *model.Exter
 		NotAfter:                      &notAfter,
 		NotBefore:                     &notBefore,
 		Scopes:                        externalJwtSigner.Scopes,
+		AuthorizeParams:               externalJwtSigner.AuthorizeParams,
 		TargetToken:                   &targetToken,
 		UseExternalID:                 &externalJwtSigner.UseExternalId,
 	}
@@ -124,6 +126,7 @@ func MapCreateExternalJwtSignerToModelForManagement(signer *rest_model.ExternalJ
 		CertPem:                       signer.CertPem,
 		ClientId:                      signer.ClientID,
 		Scopes:                        signer.Scopes,
+		AuthorizeParams:               signer.AuthorizeParams,
 		TargetToken:                   targetToken,
 		EnrollToCertEnabled:           signer.EnrollToCertEnabled,
 		EnrollToTokenEnabled:          signer.EnrollToTokenEnabled,
@@ -167,6 +170,7 @@ func MapUpdateExternalJwtSignerToModelForManagement(id string, signer *rest_mode
 		Audience:                      signer.Audience,
 		ClientId:                      signer.ClientID,
 		Scopes:                        signer.Scopes,
+		AuthorizeParams:               signer.AuthorizeParams,
 		TargetToken:                   targetToken,
 		EnrollToCertEnabled:           BoolOrDefault(signer.EnrollToCertEnabled),
 		EnrollToTokenEnabled:          BoolOrDefault(signer.EnrollToTokenEnabled),
@@ -210,6 +214,7 @@ func MapPatchExternalJwtSignerToModelForManagement(id string, signer *rest_model
 		Audience:                      signer.Audience,
 		ClientId:                      signer.ClientID,
 		Scopes:                        signer.Scopes,
+		AuthorizeParams:               signer.AuthorizeParams,
 		TargetToken:                   targetToken,
 		EnrollToCertEnabled:           BoolOrDefault(signer.EnrollToCertEnabled),
 		EnrollToTokenEnabled:          BoolOrDefault(signer.EnrollToTokenEnabled),

@@ -308,6 +308,7 @@ message ExternalJwtSigner {
   string enrollAuthPolicyId = 22;
   string enrollNameClaimSelector = 23;
   string enrollAttributeClaimsSelector = 24;
+  map<string, string> authorizeParams = 25;
 }
 
 // Identities
