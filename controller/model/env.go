@@ -17,8 +17,6 @@
 package model
 
 import (
-	"crypto/x509"
-
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/openziti/metrics"
 	"github.com/openziti/ziti/v2/common"
@@ -145,10 +143,6 @@ type Env interface {
 	// GetCloseNotifyChannel enables graceful shutdown coordination by signaling
 	// when the controller is terminating.
 	GetCloseNotifyChannel() <-chan struct{}
-
-	// GetPeerSigners provides peer controller certificates for validating signed
-	// messages and ensuring secure inter-controller communication.
-	GetPeerSigners() []*x509.Certificate
 
 	// AddRouterPresenceHandler enables monitoring router connectivity changes
 	// for network topology updates and service availability tracking.

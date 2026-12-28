@@ -523,11 +523,6 @@ func (ae *AppEnv) GetCloseNotifyChannel() <-chan struct{} {
 	return ae.HostController.GetCloseNotifyChannel()
 }
 
-// GetPeerSigners returns the certificates of peer controllers for signature verification.
-func (ae *AppEnv) GetPeerSigners() []*x509.Certificate {
-	return ae.HostController.GetPeerSigners()
-}
-
 // GetCommandDispatcher returns the command dispatcher for processing control plane commands.
 func (ae *AppEnv) GetCommandDispatcher() command.Dispatcher {
 	return ae.HostController.GetCommandDispatcher()
@@ -563,7 +558,6 @@ type HostController interface {
 	GetStartRaftIndex() uint64
 	GetDb() boltz.Db
 	GetCommandDispatcher() command.Dispatcher
-	GetPeerSigners() []*x509.Certificate
 	GetEventDispatcher() event.Dispatcher
 	GetRaftIndex() uint64
 	GetPeerAddresses() []string
