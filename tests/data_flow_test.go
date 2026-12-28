@@ -21,6 +21,7 @@ package tests
 import (
 	"bytes"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,22 +46,7 @@ func Test_Dataflow(t *testing.T) {
 	ctx.Req.NoError(err)
 	defer listener.Close()
 
-	testServer := newTestServer(listener, func(conn *testServerConn) error {
-		for {
-			name, eof := conn.ReadString(math.MaxUint16*4, 1*time.Minute)
-			if eof {
-				return conn.server.close()
-			}
-
-			if name == "quit" {
-				conn.WriteString("ok", time.Second)
-				return conn.server.close()
-			}
-
-			result := "hello, " + name
-			conn.WriteString(result, time.Second)
-		}
-	})
+	testServer := newTestServer(listener, greetUntilQuit)
 	testServer.start()
 
 	_, clientContext := ctx.AdminManagementSession.RequireCreateSdkContext()
@@ -70,17 +56,45 @@ func Test_Dataflow(t *testing.T) {
 	defer conn.Close()
 
 	name := eid.New()
-	conn.WriteString(name, time.Second)
-	conn.ReadExpected("hello, "+name, time.Second)
+	conn.WriteString(name+"\n", time.Second)
+	conn.ReadFullExpected("hello, "+name, 5*time.Second)
 
 	longStr := &bytes.Buffer{}
 	for longStr.Len() < math.MaxUint16*2 {
 		longStr.WriteString(uuid.NewString())
 	}
-	conn.WriteString(longStr.String(), time.Second)
-	conn.ReadExpected("hello, "+longStr.String(), time.Second)
-	conn.WriteString("quit", time.Second)
-	conn.ReadExpected("ok", time.Second)
+	conn.WriteString(longStr.String()+"\n", time.Second)
+	conn.ReadFullExpected("hello, "+longStr.String(), 5*time.Second)
+	conn.WriteString("quit\n", time.Second)
+	conn.ReadFullExpected("ok", 5*time.Second)
 
 	testServer.waitForDone(ctx, 5*time.Second)
+}
+
+// greetUntilQuit answers each name that conn receives with "hello, " and the name. A name ends
+// with a newline and may arrive over several reads. The name "quit" is answered with "ok" and
+// closes the server.
+func greetUntilQuit(conn *testServerConn) error {
+	received := ""
+	for {
+		chunk, eof := conn.ReadString(math.MaxUint16*4, 1*time.Minute)
+		if eof {
+			return conn.server.close()
+		}
+		received += chunk
+
+		for {
+			name, rest, found := strings.Cut(received, "\n")
+			if !found {
+				break
+			}
+			received = rest
+
+			if name == "quit" {
+				conn.WriteString("ok", time.Second)
+				return conn.server.close()
+			}
+			conn.WriteString("hello, "+name, time.Second)
+		}
+	}
 }

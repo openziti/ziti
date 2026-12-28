@@ -1159,6 +1159,18 @@ func (conn *TestConn) ReadExpected(expected string, timeout time.Duration) {
 	conn.ctx.Req.Equal(expected, val, "read failure on connId=%v", conn.Id())
 }
 
+// ReadFullExpected reads len(expected) bytes, over as many reads as that takes, and requires
+// them to equal expected. It fails when they have not arrived within timeout.
+func (conn *TestConn) ReadFullExpected(expected string, timeout time.Duration) {
+	conn.ctx.Req.NoError(conn.SetReadDeadline(time.Now().Add(timeout)))
+	defer func() { _ = conn.SetReadDeadline(time.Time{}) }()
+
+	buf := make([]byte, len(expected))
+	n, err := io.ReadFull(conn, buf)
+	conn.ctx.Req.NoError(err, "read %d of %d bytes on connId=%v", n, len(expected), conn.Id())
+	conn.ctx.Req.True(expected == string(buf), "the %d bytes read on connId=%v should equal the expected bytes", len(expected), conn.Id())
+}
+
 func (conn *TestConn) RequireClose() {
 	conn.ctx.Req.NoError(conn.Close())
 }
