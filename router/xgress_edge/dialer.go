@@ -137,7 +137,7 @@ func (dialer *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 	})
 	if jwtErr != nil {
 		log.WithError(jwtErr).Error("rejecting dial, circuit JWT check failed")
-		return nil, NewCircuitJwtError(jwtErr)
+		return nil, NewE2eeInvalidCircuitJwtError(jwtErr)
 	}
 
 	if !terminator.assignIds {

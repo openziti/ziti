@@ -329,12 +329,12 @@ func Test_CheckCircuitJwt(t *testing.T) {
 	})
 }
 
-func Test_NewCircuitJwtError(t *testing.T) {
+func Test_NewE2eeInvalidCircuitJwtError(t *testing.T) {
 	cause := errors.New("the circuit JWT is for circuit 'a', expected 'b'")
 
-	edgeErr := NewCircuitJwtError(cause)
+	edgeErr := NewE2eeInvalidCircuitJwtError(cause)
 
-	require.Equal(t, sdkedge.ErrorCodeInternal, edgeErr.Code)
+	require.Equal(t, sdkedge.ErrorCodeE2eeInvalidCircuitJwt, edgeErr.Code)
 	require.Equal(t, "circuit JWT check failed: the circuit JWT is for circuit 'a', expected 'b'", edgeErr.Message)
 	require.ErrorIs(t, edgeErr, cause)
 }

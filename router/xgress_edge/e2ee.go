@@ -131,11 +131,12 @@ func checkE2EESupportedModes(allowed []netsettings.E2EEMode, allowLegacy bool, h
 	return NewE2eeNoSupportedModeError(side, allowed)
 }
 
-// NewCircuitJwtError creates the EdgeError for a circuit whose Circuit JWT failed a router check.
-func NewCircuitJwtError(cause error) *EdgeError {
+// NewE2eeInvalidCircuitJwtError creates an EdgeError with the ErrorCodeE2eeInvalidCircuitJwt code
+// for a circuit whose Circuit JWT failed a router check.
+func NewE2eeInvalidCircuitJwtError(cause error) *EdgeError {
 	return &EdgeError{
 		Message: "circuit JWT check failed: " + cause.Error(),
-		Code:    sdkedge.ErrorCodeInternal,
+		Code:    sdkedge.ErrorCodeE2eeInvalidCircuitJwt,
 		Cause:   cause,
 	}
 }
@@ -212,7 +213,7 @@ func (self *edgeClientConn) checkDialCircuitJwt(response *ctrl_msg.CreateCircuit
 	}
 
 	self.forwarder.ReportCircuitEndpointFault(response.CircuitId, ctrlId, ctrl_pb.FaultSubject_IngressFault)
-	return NewCircuitJwtError(err)
+	return NewE2eeInvalidCircuitJwtError(err)
 }
 
 // checkE2EEHeaders checks the E2EE headers of a connect or a bind: their size limits first, then
