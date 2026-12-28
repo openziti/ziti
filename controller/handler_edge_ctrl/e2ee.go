@@ -29,6 +29,8 @@ import (
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/jwtsigner"
 	"github.com/openziti/ziti/v2/controller/model"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
+	"github.com/openziti/ziti/v2/controller/xt"
 )
 
 const (
@@ -165,11 +167,12 @@ func (self *e2eeDecision) peerData(peerData map[uint32][]byte) map[uint32][]byte
 	return result
 }
 
-// e2eeCircuit holds what a Circuit JWT states about a circuit.
+// e2eeCircuit holds what a Circuit JWT states about a circuit. dialer is the z_ii value and host
+// is the z_ti value: identity/<id> or router/<id>.
 type e2eeCircuit struct {
 	issuer    string
-	dialer    *model.Identity
-	host      *model.Identity
+	dialer    string
+	host      string
 	serviceId string
 	circuitId string
 	dialNonce string
@@ -182,10 +185,10 @@ func newE2EECircuitJWT(signer jwtsigner.Signer, circuit *e2eeCircuit, issuedAt t
 	if circuit.issuer == "" {
 		return "", errors.New("circuit JWT has no issuer")
 	}
-	if circuit.dialer == nil || circuit.dialer.Id == "" {
+	if circuit.dialer == "" {
 		return "", errors.New("circuit JWT has no dialer")
 	}
-	if circuit.host == nil || circuit.host.Id == "" {
+	if circuit.host == "" {
 		return "", errors.New("circuit JWT has no host")
 	}
 	if circuit.serviceId == "" {
@@ -201,18 +204,15 @@ func newE2EECircuitJWT(signer jwtsigner.Signer, circuit *e2eeCircuit, issuedAt t
 		return "", errors.New("circuit JWT has no dial nonce")
 	}
 
-	dialer := e2eeCircuitEndpoint(circuit.dialer)
-	host := e2eeCircuitEndpoint(circuit.host)
-
 	return signer.Generate(common.CircuitClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    circuit.issuer,
-			Audience:  jwt.ClaimStrings{dialer, host},
+			Audience:  jwt.ClaimStrings{circuit.dialer, circuit.host},
 			IssuedAt:  jwt.NewNumericDate(issuedAt),
 			ExpiresAt: jwt.NewNumericDate(issuedAt.Add(common.CircuitJWTDuration)),
 		},
-		InitiatingIdentity:  dialer,
-		TerminatingIdentity: host,
+		InitiatingIdentity:  circuit.dialer,
+		TerminatingIdentity: circuit.host,
 		ServiceId:           circuit.serviceId,
 		CircuitId:           circuit.circuitId,
 		DialNonce:           circuit.dialNonce,
@@ -227,6 +227,40 @@ func e2eeCircuitEndpoint(identity *model.Identity) string {
 		return common.CircuitEndpoint(common.CircuitEndpointKindRouter, identity.Id)
 	}
 	return common.CircuitEndpoint(common.CircuitEndpointKindIdentity, identity.Id)
+}
+
+// e2eeIdentityReader reads an identity by id.
+type e2eeIdentityReader interface {
+	Read(id string) (*model.Identity, error)
+}
+
+// e2eeCircuitHost returns the z_ti value of the Circuit JWT for a circuit to terminator. For an
+// edge or tunnel terminator it names the identity of the terminator's hostId, and returns an
+// empty string when that identity does not exist. Any other terminator is a manually created
+// terminator.
+//
+// A hostId submitted for a manually created terminator is ignored. The fabric Management API
+// still accepts hostId for backwards compatibility. The Router that the terminator is on is
+// always the host named in the Circuit JWT. This ensures that end-to-end encryption has an
+// identifiable host that client SDKs and tunnelers can validate as their peer.
+func e2eeCircuitHost(terminator xt.Terminator, identities e2eeIdentityReader) (string, error) {
+	binding := terminator.GetBinding()
+	if binding != common.EdgeBinding && binding != common.TunnelBinding {
+		return common.CircuitEndpoint(common.CircuitEndpointKindRouter, terminator.GetRouterId()), nil
+	}
+
+	hostId := terminator.GetHostId()
+	if hostId == "" {
+		return "", nil
+	}
+	host, err := identities.Read(hostId)
+	if boltz.IsErrNotFoundErr(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("could not read the hosting identity for the circuit JWT (%w)", err)
+	}
+	return e2eeCircuitEndpoint(host), nil
 }
 
 // validateE2EEDialNonce checks the E2EE Dial Nonce header in the dialer's peer data: 16 to 64

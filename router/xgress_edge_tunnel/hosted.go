@@ -557,6 +557,13 @@ func (self *HostedServiceRegistry) establishTerminator(terminator *tunnelTermina
 
 	log = log.WithField("ctrlId", ctrlCh.Id())
 
+	e2eeOffer, err := terminator.getE2EEOffer(self.env, self.stateManager)
+	if err != nil {
+		return err
+	}
+	request.PeerData = map[uint32][]byte{}
+	applyE2EEOffer(e2eeOffer, request.PeerData)
+
 	log.Info("sending create tunnel terminator v2 request")
 
 	// Sent as an explicit message rather than through protobufs.MarshalTyped so it can be wrapped in a

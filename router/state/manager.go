@@ -358,6 +358,10 @@ type Manager interface {
 	// ParseCircuitJwt verifies the signature of a Circuit JWT against the controller keys in the
 	// router data model, validates its registered claims, and returns its claims.
 	ParseCircuitJwt(jwtStr string) (*common.CircuitClaims, error)
+
+	// PubKeyLookup returns the controller key in the router data model that the kid header of
+	// token names.
+	PubKeyLookup(token *jwt.Token) (any, error)
 }
 
 // ConnectionTracker provides visibility into active channel connections,
@@ -732,7 +736,7 @@ func (self *ManagerImpl) routerId() string {
 
 func (self *ManagerImpl) ParseTotpToken(jwtStr string) (*common.TotpClaims, error) {
 	totpClaims := &common.TotpClaims{}
-	token, err := jwt.ParseWithClaims(jwtStr, totpClaims, self.pubKeyLookup)
+	token, err := jwt.ParseWithClaims(jwtStr, totpClaims, self.PubKeyLookup)
 
 	if err != nil {
 		return nil, err
@@ -757,7 +761,7 @@ func (self *ManagerImpl) ParseTotpToken(jwtStr string) (*common.TotpClaims, erro
 // router data model, validates its registered claims, and returns its claims.
 func (self *ManagerImpl) ParseCircuitJwt(jwtStr string) (*common.CircuitClaims, error) {
 	circuitClaims := &common.CircuitClaims{}
-	token, err := jwt.ParseWithClaims(jwtStr, circuitClaims, self.pubKeyLookup)
+	token, err := jwt.ParseWithClaims(jwtStr, circuitClaims, self.PubKeyLookup)
 
 	if err != nil {
 		return nil, err
@@ -1104,7 +1108,7 @@ func (self *ManagerImpl) VerifyClientCert(cert *x509.Certificate) error {
 // the service session to its parent API session context.
 func (self *ManagerImpl) ParseServiceSessionJwt(jwtStr string, apiSessionToken *ApiSessionToken) (*ServiceSessionToken, error) {
 	serviceAccessClaims := &common.ServiceAccessClaims{}
-	jwtToken, err := jwt.ParseWithClaims(jwtStr, serviceAccessClaims, self.pubKeyLookup)
+	jwtToken, err := jwt.ParseWithClaims(jwtStr, serviceAccessClaims, self.PubKeyLookup)
 
 	if err != nil {
 		return nil, err
@@ -1155,7 +1159,7 @@ func (self *ManagerImpl) GetServiceSessionToken(token string, apiSessionToken *A
 // ensure token authenticity and proper scope for Ziti network access.
 func (self *ManagerImpl) ParseApiSessionJwt(jwtStr string) (*ApiSessionToken, error) {
 	accessClaims := &common.AccessClaims{}
-	jwtToken, err := jwt.ParseWithClaims(jwtStr, accessClaims, self.pubKeyLookup)
+	jwtToken, err := jwt.ParseWithClaims(jwtStr, accessClaims, self.PubKeyLookup)
 
 	if err != nil {
 		return nil, err
@@ -1176,9 +1180,9 @@ func (self *ManagerImpl) ParseApiSessionJwt(jwtStr string) (*ApiSessionToken, er
 	return NewApiSessionTokenFromJwt(jwtToken, accessClaims)
 }
 
-// pubKeyLookup retrieves public keys for JWT signature verification
+// PubKeyLookup retrieves public keys for JWT signature verification
 // from the router data model.
-func (self *ManagerImpl) pubKeyLookup(token *jwt.Token) (any, error) {
+func (self *ManagerImpl) PubKeyLookup(token *jwt.Token) (any, error) {
 	kidVal, ok := token.Header["kid"]
 
 	if !ok {

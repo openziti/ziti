@@ -21,6 +21,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -34,6 +35,7 @@ import (
 	"github.com/openziti/ziti/v2/controller/jwtsigner"
 	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/controller/models"
+	"github.com/openziti/ziti/v2/controller/storage/boltz"
 	"github.com/stretchr/testify/require"
 )
 
@@ -128,16 +130,16 @@ func newTestCircuitJWTSigner(kid string) (jwtsigner.Signer, *ecdsa.PrivateKey, e
 func Test_NewE2EECircuitJWT(t *testing.T) {
 	issuedAt := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	nonce := "aaaaaaaaaaaaaaaa"
-	dialer := &model.Identity{BaseEntity: models.BaseEntity{Id: "d"}}
-	host := &model.Identity{BaseEntity: models.BaseEntity{Id: "h"}}
+	dialer := "identity/d"
+	host := "identity/h"
 
 	t.Run("an identity dials an identity", func(t *testing.T) {
 		signer, key, err := newTestCircuitJWTSigner("kid-1")
 		require.NoError(t, err)
 		circuit := &e2eeCircuit{
 			issuer:    "https://ctrl1.example.com:1280",
-			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
-			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			dialer:    "identity/dialer-id",
+			host:      "identity/host-id",
 			serviceId: "service-id",
 			circuitId: "circuit-id",
 			dialNonce: "0190b3a2-7c1e-7f3a-9d2b-5e6f7a8b9c0d",
@@ -170,8 +172,8 @@ func Test_NewE2EECircuitJWT(t *testing.T) {
 		require.NoError(t, err)
 		circuit := &e2eeCircuit{
 			issuer:    "https://ctrl1.example.com:1280",
-			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
-			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			dialer:    "identity/dialer-id",
+			host:      "identity/host-id",
 			serviceId: "service-id",
 			circuitId: "circuit-id",
 			dialNonce: "aaaaaaaaaaaaaaaa",
@@ -199,13 +201,13 @@ func Test_NewE2EECircuitJWT(t *testing.T) {
 		}`, issuedAt.Unix(), issuedAt.Unix()+180), string(payload))
 	})
 
-	t.Run("a Router-type identity is named as a router", func(t *testing.T) {
+	t.Run("a Router dials a Router", func(t *testing.T) {
 		signer, key, err := newTestCircuitJWTSigner("kid-1")
 		require.NoError(t, err)
 		circuit := &e2eeCircuit{
 			issuer:    "https://ctrl1.example.com:1280",
-			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "router-1"}, IdentityTypeId: db.RouterIdentityType},
-			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "router-2"}, IdentityTypeId: db.RouterIdentityType},
+			dialer:    "router/router-1",
+			host:      "router/router-2",
 			serviceId: "service-id",
 			circuitId: "circuit-id",
 			dialNonce: "aaaaaaaaaaaaaaaa",
@@ -229,8 +231,8 @@ func Test_NewE2EECircuitJWT(t *testing.T) {
 		require.NoError(t, err)
 		circuit := &e2eeCircuit{
 			issuer:    "https://ctrl1.example.com:1280",
-			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
-			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			dialer:    "identity/dialer-id",
+			host:      "identity/host-id",
 			serviceId: "service-id",
 			circuitId: "circuit-id",
 			mode:      netsettings.E2EEModeLegacy,
@@ -250,8 +252,8 @@ func Test_NewE2EECircuitJWT(t *testing.T) {
 		require.NoError(t, err)
 		circuit := &e2eeCircuit{
 			issuer:    "https://ctrl1.example.com:1280",
-			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
-			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			dialer:    "identity/dialer-id",
+			host:      "identity/host-id",
 			serviceId: "service-id",
 			circuitId: "circuit-id",
 			dialNonce: "aaaaaaaaaaaaaaaa",
@@ -273,8 +275,8 @@ func Test_NewE2EECircuitJWT(t *testing.T) {
 		require.NoError(t, err)
 		circuit := &e2eeCircuit{
 			issuer:    "https://ctrl1.example.com:1280",
-			dialer:    &model.Identity{BaseEntity: models.BaseEntity{Id: "dialer-id"}, IdentityTypeId: db.DefaultIdentityType},
-			host:      &model.Identity{BaseEntity: models.BaseEntity{Id: "host-id"}, IdentityTypeId: db.DefaultIdentityType},
+			dialer:    "identity/dialer-id",
+			host:      "identity/host-id",
 			serviceId: "service-id",
 			circuitId: "circuit-id",
 			dialNonce: "aaaaaaaaaaaaaaaa",
@@ -293,8 +295,6 @@ func Test_NewE2EECircuitJWT(t *testing.T) {
 		"no issuer":                    {dialer: dialer, host: host, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
 		"no dialer":                    {issuer: "i", host: host, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
 		"no host":                      {issuer: "i", dialer: dialer, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
-		"no dialer id":                 {issuer: "i", dialer: &model.Identity{}, host: host, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
-		"no host id":                   {issuer: "i", dialer: dialer, host: &model.Identity{}, serviceId: "s", circuitId: "c", dialNonce: nonce, mode: "tls13"},
 		"no service id":                {issuer: "i", dialer: dialer, host: host, circuitId: "c", dialNonce: nonce, mode: "tls13"},
 		"no circuit id":                {issuer: "i", dialer: dialer, host: host, serviceId: "s", dialNonce: nonce, mode: "tls13"},
 		"no mode":                      {issuer: "i", dialer: dialer, host: host, serviceId: "s", circuitId: "c", dialNonce: nonce},
@@ -527,5 +527,100 @@ func Test_ValidateE2EEDialNonce(t *testing.T) {
 
 		require.NotNil(t, err)
 		require.Equal(t, edge.ErrorCodeE2eeInvalidDialNonce, err.ErrorCode())
+	})
+}
+
+func Test_E2EECircuitEndpoint(t *testing.T) {
+	t.Run("a Router-type identity is named as a router", func(t *testing.T) {
+		identity := &model.Identity{BaseEntity: models.BaseEntity{Id: "router-1"}, IdentityTypeId: db.RouterIdentityType}
+
+		endpoint := e2eeCircuitEndpoint(identity)
+
+		require.Equal(t, "router/router-1", endpoint)
+	})
+
+	t.Run("any other identity is named as an identity", func(t *testing.T) {
+		identity := &model.Identity{BaseEntity: models.BaseEntity{Id: "identity-1"}, IdentityTypeId: db.DefaultIdentityType}
+
+		endpoint := e2eeCircuitEndpoint(identity)
+
+		require.Equal(t, "identity/identity-1", endpoint)
+	})
+}
+
+// e2eeTestIdentities is an e2eeIdentityReader over a fixed set of identities. A read fails with
+// err when err is set.
+type e2eeTestIdentities struct {
+	identities map[string]*model.Identity
+	err        error
+}
+
+func (self *e2eeTestIdentities) Read(id string) (*model.Identity, error) {
+	if self.err != nil {
+		return nil, self.err
+	}
+	identity, found := self.identities[id]
+	if !found {
+		return nil, boltz.NewNotFoundError("identity", "id", id)
+	}
+	return identity, nil
+}
+
+func newE2EETestIdentities() *e2eeTestIdentities {
+	return &e2eeTestIdentities{identities: map[string]*model.Identity{
+		"identity-1": {BaseEntity: models.BaseEntity{Id: "identity-1"}, IdentityTypeId: db.DefaultIdentityType},
+		"router-1":   {BaseEntity: models.BaseEntity{Id: "router-1"}, IdentityTypeId: db.RouterIdentityType},
+	}}
+}
+
+func Test_E2EECircuitHost(t *testing.T) {
+	tests := []struct {
+		name     string
+		binding  string
+		hostId   string
+		expected string
+	}{
+		{"names the Router of a transport terminator", "transport", "", "router/router-2"},
+		{"names the Router of an edge_transport terminator", "edge_transport", "", "router/router-2"},
+		{"names the Router of a udp terminator", "udp", "", "router/router-2"},
+		{"ignores the hostId of a transport terminator", "transport", "identity-1", "router/router-2"},
+		{"ignores the hostId of an edge_transport terminator", "edge_transport", "identity-1", "router/router-2"},
+		{"names the hosting identity of an edge terminator", "edge", "identity-1", "identity/identity-1"},
+		{"names the hosting Router of a tunnel terminator", "tunnel", "router-1", "router/router-1"},
+		{"does not name a host for an edge terminator without a hostId", "edge", "", ""},
+		{"does not name a host for an edge terminator whose hosting identity does not exist", "edge", "identity-2", ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			terminator := &model.Terminator{Binding: test.binding, HostId: test.hostId, Router: "router-2"}
+
+			host, err := e2eeCircuitHost(terminator, newE2EETestIdentities())
+
+			require.NoError(t, err)
+			require.Equal(t, test.expected, host)
+		})
+	}
+
+	t.Run("returns the error of a hosting identity that can't be read", func(t *testing.T) {
+		terminator := &model.Terminator{Binding: "edge", HostId: "identity-1", Router: "router-2"}
+		identities := newE2EETestIdentities()
+		identities.err = errors.New("read failed")
+
+		host, err := e2eeCircuitHost(terminator, identities)
+
+		require.ErrorIs(t, err, identities.err)
+		require.Empty(t, host)
+	})
+
+	t.Run("does not read the hostId identity of a transport terminator", func(t *testing.T) {
+		terminator := &model.Terminator{Binding: "transport", HostId: "identity-1", Router: "router-2"}
+		identities := newE2EETestIdentities()
+		identities.err = errors.New("read failed")
+
+		host, err := e2eeCircuitHost(terminator, identities)
+
+		require.NoError(t, err)
+		require.Equal(t, "router/router-2", host)
 	})
 }

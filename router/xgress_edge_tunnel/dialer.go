@@ -68,6 +68,14 @@ func (self *tunneler) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 		return nil, err
 	}
 
+	e2eeOffer, err := terminator.getE2EEOffer(self.hostedServices.env, self.hostedServices.stateManager)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = checkE2EECircuit(e2eeOffer, circuitId.Data, circuitId.Token); err != nil {
+		return nil, err
+	}
+
 	options, err := tunnel.AppDataToMap(circuitId.Data[uint32(edge.AppDataHeader)])
 	if err != nil {
 		return nil, err

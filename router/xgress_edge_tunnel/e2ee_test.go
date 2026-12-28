@@ -1,0 +1,410 @@
+/*
+	Copyright NetFoundry Inc.
+
+	Licensed under the Apache License, Version 2.0 (the "License");
+	you may not use this file except in compliance with the License.
+	You may obtain a copy of the License at
+
+	https://www.apache.org/licenses/LICENSE-2.0
+
+	Unless required by applicable law or agreed to in writing, software
+	distributed under the License is distributed on an "AS IS" BASIS,
+	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+	See the License for the specific language governing permissions and
+	limitations under the License.
+*/
+
+package xgress_edge_tunnel
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"math/big"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/openziti/identity"
+	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/sdk-golang/v2/ziti/edge/e2ee"
+	"github.com/openziti/ziti/v2/common/netsettings"
+	routerEnv "github.com/openziti/ziti/v2/router/env"
+	"github.com/openziti/ziti/v2/router/state"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	e2eeTestRouterId    = "test-router"
+	e2eeTestTrustDomain = "test.trust.domain"
+	e2eeTestServiceId   = "test-service-id"
+	e2eeTestCircuitId   = "test-circuit-id"
+	e2eeTestKeyId       = "test-kid"
+)
+
+// e2eeTestIdentity supplies the router's client cert and server cert.
+type e2eeTestIdentity struct {
+	identity.Identity
+	cert       *tls.Certificate
+	serverCert *tls.Certificate
+}
+
+func (self *e2eeTestIdentity) Cert() *tls.Certificate {
+	return self.cert
+}
+
+func (self *e2eeTestIdentity) ServerCert() []*tls.Certificate {
+	return []*tls.Certificate{self.serverCert}
+}
+
+func (self *e2eeTestIdentity) CA() *x509.CertPool {
+	return x509.NewCertPool()
+}
+
+// e2eeTestEnv supplies the env surface newE2EENegotiation uses: the router id and the Network
+// Settings.
+type e2eeTestEnv struct {
+	routerEnv.RouterEnv
+	id       *identity.TokenId
+	settings *netsettings.Values
+}
+
+func (self *e2eeTestEnv) GetRouterId() *identity.TokenId {
+	return self.id
+}
+
+func (self *e2eeTestEnv) GetNetworkSettings() *netsettings.Values {
+	return self.settings
+}
+
+// e2eeTestStateManager returns key for every Circuit JWT.
+type e2eeTestStateManager struct {
+	state.Manager
+	key *ecdsa.PublicKey
+}
+
+func (self *e2eeTestStateManager) PubKeyLookup(*jwt.Token) (any, error) {
+	return self.key, nil
+}
+
+// newE2EETestCert returns a self-signed certificate with the SPIFFE ID
+// spiffe://test.trust.domain/router/<routerId>, or without a URI SAN when routerId is empty.
+func newE2EETestCert(routerId string) (*tls.Certificate, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "test"},
+		NotBefore:    time.Now().Add(-time.Minute),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	if routerId != "" {
+		template.URIs = []*url.URL{{Scheme: "spiffe", Host: e2eeTestTrustDomain, Path: "/router/" + routerId}}
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		return nil, err
+	}
+
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, err
+	}
+
+	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}, nil
+}
+
+// newE2EETestEnv returns an env for a router with the given client cert and server cert and the
+// default Network Settings.
+func newE2EETestEnv(cert *tls.Certificate, serverCert *tls.Certificate) *e2eeTestEnv {
+	return &e2eeTestEnv{
+		id: &identity.TokenId{
+			Identity: &e2eeTestIdentity{cert: cert, serverCert: serverCert},
+			Token:    e2eeTestRouterId,
+		},
+		settings: netsettings.NewValues(),
+	}
+}
+
+// signE2EETestCircuitJwt returns a Circuit JWT for a circuit the test router dials, signed by key.
+func signE2EETestCircuitJwt(key *ecdsa.PrivateKey, mode string, dialNonce string) (string, error) {
+	dialer := "router/" + e2eeTestRouterId
+	host := "identity/test-host"
+
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, &e2ee.CircuitClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Audience:  jwt.ClaimStrings{dialer, host},
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute)),
+		},
+		InitiatingIdentity:  dialer,
+		TerminatingIdentity: host,
+		ServiceId:           e2eeTestServiceId,
+		CircuitId:           e2eeTestCircuitId,
+		DialNonce:           dialNonce,
+		Mode:                mode,
+	})
+	token.Header["kid"] = e2eeTestKeyId
+
+	return token.SignedString(key)
+}
+
+func Test_NewE2EENegotiation(t *testing.T) {
+	t.Run("sends the implemented modes the Network Settings allow in the order of the Network Settings", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		serverCert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+		req.NoError(env.settings.Store(netsettings.Lookup(netsettings.E2EEAllowedModes.Path()),
+			netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{"libsodium", "tls13"}}, netsettings.SourceStored, time.Now()))
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, []string{"tls13", "libsodium", "other"}, e2eeTestServiceId, e2ee.RoleDialer)
+
+		req.Equal([]string{"libsodium", "tls13"}, negotiation.SupportedModes)
+		req.Equal("router/"+e2eeTestRouterId, negotiation.Endpoint, "the endpoint should be the router")
+		req.Equal([]string{e2eeTestTrustDomain}, negotiation.TrustDomains, "the trust domain should be the one in the client cert")
+		req.Equal(e2eeTestServiceId, negotiation.ServiceId)
+		req.True(negotiation.AllowLegacy)
+		req.NotNil(negotiation.Keyfunc)
+	})
+
+	t.Run("presents the client cert when it dials", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		serverCert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, []string{"libsodium"}, e2eeTestServiceId, e2ee.RoleDialer)
+
+		req.Same(cert, negotiation.Certificate)
+	})
+
+	t.Run("presents the server cert when it hosts", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		serverCert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, []string{"libsodium"}, e2eeTestServiceId, e2ee.RoleHost)
+
+		req.Same(serverCert, negotiation.Certificate)
+	})
+
+	t.Run("does not send supported modes when the client cert does not have the router's SPIFFE ID", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert("")
+		req.NoError(err)
+		serverCert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, []string{"libsodium"}, e2eeTestServiceId, e2ee.RoleDialer)
+
+		req.Empty(negotiation.SupportedModes)
+	})
+
+	t.Run("does not send supported modes when the server cert does not have the router's SPIFFE ID", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		serverCert, err := newE2EETestCert("")
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, []string{"libsodium"}, e2eeTestServiceId, e2ee.RoleDialer)
+
+		req.Empty(negotiation.SupportedModes)
+	})
+
+	t.Run("does not send supported modes when the server cert has another router's SPIFFE ID", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		serverCert, err := newE2EETestCert("other-router")
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, []string{"libsodium"}, e2eeTestServiceId, e2ee.RoleDialer)
+
+		req.Empty(negotiation.SupportedModes)
+	})
+
+	t.Run("does not send supported modes when the tunneler does not implement a mode", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		serverCert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, nil, e2eeTestServiceId, e2ee.RoleDialer)
+
+		req.Empty(negotiation.SupportedModes)
+	})
+
+	t.Run("does not allow Legacy E2EE when e2ee.allowLegacy is false", func(t *testing.T) {
+		req := require.New(t)
+		cert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		serverCert, err := newE2EETestCert(e2eeTestRouterId)
+		req.NoError(err)
+		env := newE2EETestEnv(cert, serverCert)
+		req.NoError(env.settings.Store(netsettings.Lookup(netsettings.E2EEAllowLegacy.Path()),
+			netsettings.Value{Type: netsettings.TypeBool, Bool: false}, netsettings.SourceStored, time.Now()))
+
+		negotiation := newE2EENegotiation(env, &e2eeTestStateManager{}, []string{"libsodium"}, e2eeTestServiceId, e2ee.RoleDialer)
+
+		req.False(negotiation.AllowLegacy)
+	})
+}
+
+func Test_ApplyE2EEOffer(t *testing.T) {
+	t.Run("writes the supported modes and the dial nonce of a dial", func(t *testing.T) {
+		req := require.New(t)
+		negotiation := &e2ee.Negotiation{SupportedModes: []string{"libsodium", "tls13"}, AllowLegacy: true}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		peerData := map[uint32][]byte{}
+
+		applyE2EEOffer(offer, peerData)
+
+		req.Equal("libsodium,tls13", string(peerData[uint32(edge.E2EESupportedModesHeader)]))
+		req.Equal(offer.DialNonce(), string(peerData[uint32(edge.E2EEDialNonceHeader)]))
+	})
+
+	t.Run("does not write headers for an offer without modes", func(t *testing.T) {
+		req := require.New(t)
+		negotiation := &e2ee.Negotiation{AllowLegacy: true}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		peerData := map[uint32][]byte{}
+
+		applyE2EEOffer(offer, peerData)
+
+		req.Empty(peerData)
+	})
+}
+
+func Test_CheckE2EECircuit(t *testing.T) {
+	t.Run("returns a legacy circuit for an offer without modes", func(t *testing.T) {
+		req := require.New(t)
+		negotiation := &e2ee.Negotiation{AllowLegacy: true}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+
+		circuit, err := checkE2EECircuit(offer, map[uint32][]byte{}, e2eeTestCircuitId)
+
+		req.NoError(err)
+		req.Equal(e2ee.ModeLegacy, circuit.Mode)
+	})
+
+	t.Run("returns a legacy circuit when the Circuit JWT names the legacy mode", func(t *testing.T) {
+		req := require.New(t)
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		req.NoError(err)
+		stateManager := &e2eeTestStateManager{key: &key.PublicKey}
+		negotiation := &e2ee.Negotiation{
+			SupportedModes: []string{"libsodium"},
+			AllowLegacy:    true,
+			Endpoint:       "router/" + e2eeTestRouterId,
+			ServiceId:      e2eeTestServiceId,
+			Keyfunc:        stateManager.PubKeyLookup,
+		}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		circuitJwt, err := signE2EETestCircuitJwt(key, e2ee.ModeLegacy, offer.DialNonce())
+		req.NoError(err)
+		peerData := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte(e2ee.ModeLegacy),
+			uint32(edge.E2EECircuitJWTHeader):     []byte(circuitJwt),
+		}
+
+		circuit, err := checkE2EECircuit(offer, peerData, e2eeTestCircuitId)
+
+		req.NoError(err)
+		req.Equal(e2ee.ModeLegacy, circuit.Mode)
+		req.NotNil(circuit.Claims)
+	})
+
+	t.Run("returns an error when the offer sent modes and the circuit does not have a Circuit JWT", func(t *testing.T) {
+		req := require.New(t)
+		negotiation := &e2ee.Negotiation{SupportedModes: []string{"libsodium"}, AllowLegacy: true}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		peerData := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte(e2ee.ModeLegacy),
+		}
+
+		_, err = checkE2EECircuit(offer, peerData, e2eeTestCircuitId)
+
+		req.Error(err)
+	})
+
+	t.Run("returns an error when the Circuit JWT is signed by another key", func(t *testing.T) {
+		req := require.New(t)
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		req.NoError(err)
+		otherKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		req.NoError(err)
+		stateManager := &e2eeTestStateManager{key: &key.PublicKey}
+		negotiation := &e2ee.Negotiation{
+			SupportedModes: []string{"libsodium"},
+			AllowLegacy:    true,
+			Endpoint:       "router/" + e2eeTestRouterId,
+			ServiceId:      e2eeTestServiceId,
+			Keyfunc:        stateManager.PubKeyLookup,
+		}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		circuitJwt, err := signE2EETestCircuitJwt(otherKey, e2ee.ModeLegacy, offer.DialNonce())
+		req.NoError(err)
+		peerData := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte(e2ee.ModeLegacy),
+			uint32(edge.E2EECircuitJWTHeader):     []byte(circuitJwt),
+		}
+
+		_, err = checkE2EECircuit(offer, peerData, e2eeTestCircuitId)
+
+		req.Error(err)
+	})
+
+	t.Run("returns an error for a mode the tunneler does not implement", func(t *testing.T) {
+		req := require.New(t)
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		req.NoError(err)
+		stateManager := &e2eeTestStateManager{key: &key.PublicKey}
+		negotiation := &e2ee.Negotiation{
+			SupportedModes: []string{"libsodium"},
+			AllowLegacy:    true,
+			Endpoint:       "router/" + e2eeTestRouterId,
+			ServiceId:      e2eeTestServiceId,
+			Keyfunc:        stateManager.PubKeyLookup,
+		}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		circuitJwt, err := signE2EETestCircuitJwt(key, "libsodium", offer.DialNonce())
+		req.NoError(err)
+		peerData := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte("libsodium"),
+			uint32(edge.E2EECircuitJWTHeader):     []byte(circuitJwt),
+		}
+
+		_, err = checkE2EECircuit(offer, peerData, e2eeTestCircuitId)
+
+		req.ErrorContains(err, "does not implement")
+	})
+}

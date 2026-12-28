@@ -63,7 +63,7 @@ func newCreateServiceCmd(out io.Writer, errOut io.Writer) *cobra.Command {
 	if err := options.encryption.Set("ON"); err != nil {
 		panic(err)
 	}
-	cmd.Flags().VarP(&options.encryption, "encryption", "e", "Controls end-to-end encryption for the service")
+	cmd.Flags().VarP(&options.encryption, "encryption", "e", "Deprecated. Whether Legacy E2EE circuits to the service must be encrypted")
 	options.AddCommonFlags(cmd)
 
 	return cmd

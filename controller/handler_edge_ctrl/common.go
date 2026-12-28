@@ -781,8 +781,9 @@ func (self *baseSessionRequestContext) e2eePeerData(dialerPeerData map[uint32][]
 	return decision.peerData(dialerPeerData), nil
 }
 
-// newCircuitJWT returns the signed Circuit JWT for a circuit to terminator. It returns an empty
-// string for a legacy circuit whose terminator has no host identity.
+// newCircuitJWT returns the signed Circuit JWT for a circuit to terminator. It names the Router
+// that a manually created terminator is on as the host. It returns an empty string for a legacy
+// circuit to an edge or tunnel terminator whose hosting identity does not exist.
 func (self *baseSessionRequestContext) newCircuitJWT(decision *e2eeDecision, circuitId string, terminator xt.CostedTerminator) (string, error) {
 	appEnv := self.handler.getAppEnv()
 
@@ -791,15 +792,12 @@ func (self *baseSessionRequestContext) newCircuitJWT(decision *e2eeDecision, cir
 		return "", fmt.Errorf("could not read the dialing identity for the circuit JWT (%w)", err)
 	}
 
-	var host *model.Identity
-	if hostId := terminator.GetHostId(); hostId != "" {
-		host, err = appEnv.GetManagers().Identity.Read(hostId)
-		if err != nil && !boltz.IsErrNotFoundErr(err) {
-			return "", fmt.Errorf("could not read the hosting identity for the circuit JWT (%w)", err)
-		}
+	host, err := e2eeCircuitHost(terminator, appEnv.GetManagers().Identity)
+	if err != nil {
+		return "", err
 	}
 
-	if host == nil {
+	if host == "" {
 		if decision.mode == netsettings.E2EEModeLegacy {
 			return "", nil
 		}
@@ -808,7 +806,7 @@ func (self *baseSessionRequestContext) newCircuitJWT(decision *e2eeDecision, cir
 
 	return newE2EECircuitJWT(appEnv.GetRootTlsJwtSigner(), &e2eeCircuit{
 		issuer:    appEnv.RootIssuer(),
-		dialer:    dialer,
+		dialer:    e2eeCircuitEndpoint(dialer),
 		host:      host,
 		serviceId: self.service.Id,
 		circuitId: circuitId,

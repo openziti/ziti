@@ -26,6 +26,7 @@ import (
 	"github.com/openziti/identity"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	routerEnv "github.com/openziti/ziti/v2/router/env"
 	"github.com/openziti/ziti/v2/router/xgress_common"
@@ -78,6 +79,10 @@ func (self *settleTestEnv) GetRouterId() *identity.TokenId {
 
 func (self *settleTestEnv) GetNetworkControllers() routerEnv.NetworkControllers {
 	return &routerEnv.MockNetworkControllers{Channel: self.ctrlCh}
+}
+
+func (self *settleTestEnv) GetNetworkSettings() *netsettings.Values {
+	return netsettings.NewValues()
 }
 
 func (self *settleTestEnv) GetCtrlRateLimiter() rate.AdaptiveRateLimitTracker {

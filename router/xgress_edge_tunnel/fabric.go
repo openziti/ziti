@@ -31,11 +31,14 @@ import (
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/sdk-golang/v2/ziti/edge/e2ee"
 	"github.com/openziti/secretstream/kx"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
+	"github.com/openziti/ziti/v2/common/pb/ctrl_pb"
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/idgen"
 	"github.com/openziti/ziti/v2/router/env"
+	"github.com/openziti/ziti/v2/router/state"
 	"github.com/openziti/ziti/v2/router/xgress_common"
 	"github.com/openziti/ziti/v2/tunnel"
 	"github.com/pkg/errors"
@@ -117,6 +120,12 @@ func (self *fabricProvider) TunnelService(service tunnel.Service, terminatorInst
 		peerData[uint32(edge.AppDataHeader)] = appData
 	}
 
+	e2eeOffer, err := newE2EENegotiation(self.env, self.hostedServices.stateManager, implementedE2EEModes, service.GetId(), e2ee.RoleDialer).NewOffer(e2ee.RoleDialer, true)
+	if err != nil {
+		return err
+	}
+	applyE2EEOffer(e2eeOffer, peerData)
+
 	peerData[uint32(ctrl_msg.InitiatorLocalAddressHeader)] = []byte(conn.LocalAddr().String())
 	peerData[uint32(ctrl_msg.InitiatorRemoteAddressHeader)] = []byte(conn.RemoteAddr().String())
 
@@ -148,6 +157,11 @@ func (self *fabricProvider) TunnelService(service tunnel.Service, terminatorInst
 	}
 
 	log.WithField("circuitId", response.CircuitId).Debug("circuit established")
+
+	if _, err = checkE2EECircuit(e2eeOffer, response.PeerData, response.CircuitId); err != nil {
+		self.env.GetForwarder().ReportCircuitEndpointFault(response.CircuitId, ctrlCh.PeerId(), ctrl_pb.FaultSubject_IngressFault)
+		return err
+	}
 
 	peerKey, peerKeyFound := response.PeerData[uint32(edge.PublicKeyHeader)]
 	if service.IsEncryptionRequired() && !peerKeyFound {
@@ -301,6 +315,24 @@ type tunnelTerminator struct {
 	createRequest     *createRequestId // guarded by lock; nil when no create is awaiting a response
 	cost              uint16           // guarded by lock
 	precedence        ziti.Precedence  // guarded by lock
+	e2eeOffer         *e2ee.Offer      // guarded by lock; nil until the first create
+}
+
+// getE2EEOffer returns the e2ee.Offer that every create for the terminator sends and that every
+// dial to the terminator is checked against. The first call builds it.
+func (self *tunnelTerminator) getE2EEOffer(env env.RouterEnv, stateManager state.Manager) (*e2ee.Offer, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+
+	if self.e2eeOffer == nil {
+		offer, err := newE2EENegotiation(env, stateManager, implementedE2EEModes, self.context.ServiceId(), e2ee.RoleHost).NewOffer(e2ee.RoleHost, true)
+		if err != nil {
+			return nil, err
+		}
+		self.e2eeOffer = offer
+	}
+
+	return self.e2eeOffer, nil
 }
 
 // createRequestId identifies a create terminator request by the control channel it went out on and
