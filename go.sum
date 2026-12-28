@@ -505,8 +505,8 @@ github.com/openziti/metrics v1.4.5 h1:p51HYSQyqaDafizPWluhYjU/rVfY52snER8/BHpfPr
 github.com/openziti/metrics v1.4.5/go.mod h1:MOLcoTxhPNla6+NWUCMVTnl1PNqTU40qrbKVa/lVVgg=
 github.com/openziti/runzmd v1.0.98 h1:1PswX11N2VGrsC5FI2faJTLbjl4SSdTvLyCmxt/k1qQ=
 github.com/openziti/runzmd v1.0.98/go.mod h1:0TUu34yfpk+578a1ZEg3pRF8LZNDjD3Yq8nctFcTbHE=
-github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261228225346-294684059f5f h1:9wIZHbBlSiHaPRD2mYYKO0Zj0ohghWhM+iPVAuTxLu4=
-github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261228225346-294684059f5f/go.mod h1:n9xX4Fy7DwcabuLr9QjgYLqfDrA/wn2++dPY++aN0u4=
+github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261228231846-dd6b4b0de58e h1:v1AtpfA3O+v/TffNHANmopPZpTQ87J2PB1mQAVFCl3o=
+github.com/openziti/sdk-golang/v2 v2.0.0-pre6.0.20261228231846-dd6b4b0de58e/go.mod h1:n9xX4Fy7DwcabuLr9QjgYLqfDrA/wn2++dPY++aN0u4=
 github.com/openziti/secretstream v0.1.53 h1:UHkuk71U24vdzTC0wXq+DTwPOQnFApfRvOA9mat0L4c=
 github.com/openziti/secretstream v0.1.53/go.mod h1:gk8JnDEKR/YNwWfHaQXsUSdSn3w7+mmw9O/Cgqox1II=
 github.com/openziti/transport/v2 v2.0.229 h1:NYe1NpUgv2zHPsY6/BB3dABNtA+UKpeIXfeMP3bqpfQ=
