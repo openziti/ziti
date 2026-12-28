@@ -17,34 +17,56 @@
 package xgress_edge_transport
 
 import (
+	"strings"
 	"time"
 
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
+	"github.com/openziti/ziti/v2/router/env"
+	"github.com/openziti/ziti/v2/router/state"
 	"github.com/openziti/ziti/v2/router/xgress_router"
 	"github.com/pkg/errors"
 
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/sdk-golang/v2/ziti/edge/e2ee"
 	"github.com/openziti/transport/v2"
 	"github.com/openziti/ziti/v2/common/logcontext"
 	"github.com/openziti/ziti/v2/controller/xt"
 	"github.com/openziti/ziti/v2/router/xgress_common"
 )
 
+// serviceIdTag is the circuit tag that holds the id of the service of a circuit.
+const serviceIdTag = "serviceId"
+
 type dialer struct {
-	options *xgress.Options
+	env          env.RouterEnv
+	stateManager state.Manager
+	options      *xgress.Options
 }
 
 func (txd *dialer) IsTerminatorValid(string, string) bool {
 	return true
 }
 
-func newDialer(options *xgress.Options) (xgress_router.Dialer, error) {
+func newDialer(env env.RouterEnv, stateManager state.Manager, options *xgress.Options) (xgress_router.Dialer, error) {
 	txd := &dialer{
-		options: options,
+		env:          env,
+		stateManager: stateManager,
+		options:      options,
 	}
 	return txd, nil
+}
+
+// circuitServiceId returns the id of the service of a circuit from its tags. The controller
+// writes the serviceId tag as <service id>, or as <terminator instance id>@<service id> for a
+// dial to a terminator instance.
+func circuitServiceId(tags map[string]string) string {
+	serviceId := tags[serviceIdTag]
+	if idx := strings.LastIndex(serviceId, "@"); idx >= 0 {
+		return serviceId[idx+1:]
+	}
+	return serviceId
 }
 
 func (txd *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error) {
@@ -57,6 +79,18 @@ func (txd *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error) {
 	txDestination, err := transport.ParseAddress(destination)
 	if err != nil {
 		return nil, xgress.MisconfiguredTerminatorError{InnerError: errors.Wrapf(err, "cannot dial on invalid address [%s]", destination)}
+	}
+
+	e2eeNegotiation := xgress_common.NewE2EENegotiation(txd.env.GetRouterId(), txd.env.GetNetworkSettings(), txd.stateManager.PubKeyLookup,
+		txd.env.GetE2EEModes(), circuitServiceId(params.GetCircuitTags()), e2ee.RoleHost)
+	ctrlCh := txd.env.GetNetworkControllers().GetChannel(params.GetCtrlId())
+	e2eeOffer, err := e2eeNegotiation.NewOffer(e2ee.RoleHost, xgress_common.ControllerHasE2EE(ctrlCh))
+	if err != nil {
+		return nil, err
+	}
+	e2eeCircuit, err := xgress_common.CheckE2EECircuit(e2eeOffer, circuitId.Data, circuitId.Token)
+	if err != nil {
+		return nil, err
 	}
 
 	log.Debug("dialing")
@@ -74,7 +108,9 @@ func (txd *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error) {
 
 	xgConn := xgress_common.NewXgressConn(conn, true, xgress_common.ConnTypeEdgeTransport)
 	peerData := make(xt.PeerData, 3)
-	if peerKey, ok := circuitId.Data[uint32(edge.PublicKeyHeader)]; ok {
+	if e2eeCircuit.Mode == e2ee.ModeLibsodium {
+		xgConn.SetupLibsodiumServer(e2eeCircuit)
+	} else if peerKey, ok := circuitId.Data[uint32(edge.PublicKeyHeader)]; ok {
 		if publicKey, err := xgConn.SetupServerCrypto(peerKey); err != nil {
 			return nil, err
 		} else {

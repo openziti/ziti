@@ -17,6 +17,7 @@
 package env
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -514,7 +515,8 @@ func (self *networkControllers) connectToController(endpoint string, addr transp
 		UnderlayEventListeners: []channel.UnderlayEventListener{dialCtrlChan},
 	}
 
-	if _, err = channel.NewChannel(multiChannelConfig); err != nil {
+	ch, err := channel.NewChannel(multiChannelConfig)
+	if err != nil {
 		if closeErr := underlay.Close(); closeErr != nil {
 			pfxlog.Logger().WithError(closeErr).Error("unable to close underlay")
 		}
@@ -533,7 +535,26 @@ func (self *networkControllers) connectToController(endpoint string, addr transp
 	// links
 	self.dialEnv.NotifyOfReconnect(dialCtrlChan)
 
+	if !self.capabilitiesAreCurrent(headers) {
+		pfxlog.Logger().WithField("ctrlId", ch.Id()).Info("the router capabilities changed while the control channel connected, reconnecting")
+		if closeErr := ch.Close(); closeErr != nil {
+			pfxlog.Logger().WithField("ctrlId", ch.Id()).WithError(closeErr).Error("could not close the control channel")
+		}
+	}
+
 	return nil
+}
+
+// capabilitiesAreCurrent reports whether helloHeaders, the hello headers of a control channel
+// dial, hold the capabilities the router has now. The capabilities can change while a dial runs.
+// This ensures that a controller does not keep capabilities the router no longer reports.
+func (self *networkControllers) capabilitiesAreCurrent(helloHeaders channel.Headers) bool {
+	current, err := self.dialEnv.GetChannelHeaders()
+	if err != nil {
+		return true
+	}
+	capabilitiesHeader := int32(ctrl_pb.ControlHeaders_CapabilitiesHeader)
+	return bytes.Equal(current[capabilitiesHeader], helloHeaders[capabilitiesHeader])
 }
 
 func (self *networkControllers) handleRouterDataModelIndexUpdate(m *channel.Message, ch channel.Channel) {

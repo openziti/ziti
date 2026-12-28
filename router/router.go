@@ -30,6 +30,7 @@ import (
 	"path/filepath"
 	"plugin"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -72,6 +73,7 @@ import (
 	"github.com/openziti/ziti/v2/router/managedconfig"
 	routerMetrics "github.com/openziti/ziti/v2/router/metrics"
 	"github.com/openziti/ziti/v2/router/state"
+	"github.com/openziti/ziti/v2/router/xgress_common"
 	"github.com/openziti/ziti/v2/router/xgress_edge"
 	"github.com/openziti/ziti/v2/router/xgress_edge_transport"
 	"github.com/openziti/ziti/v2/router/xgress_edge_tunnel"
@@ -91,7 +93,7 @@ import (
 
 type Router struct {
 	config              *env.Config
-	routerCapabilities  *capabilities.RouterCapabilityMask
+	e2eeModes           atomic.Pointer[[]string]
 	ctrls               env.NetworkControllers
 	ctrlBindhandler     channel.BindHandler
 	faulter             *forwarder.Faulter
@@ -141,8 +143,49 @@ func (self *Router) GetRouterId() *identity.TokenId {
 	return self.config.Id
 }
 
+// GetRouterCapabilities returns the capabilities the router reports: those every router has and
+// one for each mode of GetE2EEModes.
 func (self *Router) GetRouterCapabilities() *capabilities.RouterCapabilityMask {
-	return self.routerCapabilities
+	mask := capabilities.GetRouterCapabilitiesMask()
+	for _, mode := range self.GetE2EEModes() {
+		if capability, found := capabilities.RouterE2EEModeCapability(mode); found {
+			mask.Set(capability)
+		}
+	}
+	return mask
+}
+
+// GetE2EEModes returns the E2EE modes the router reports to its controllers. They are the modes
+// the router hosts circuits in.
+func (self *Router) GetE2EEModes() []string {
+	if modes := self.e2eeModes.Load(); modes != nil {
+		return *modes
+	}
+	return nil
+}
+
+// reportE2EEModes reads the E2EE modes from the router's certs. When they differ from the modes
+// the router reported, it stores them and closes the control channels. The router then dials its
+// controllers again and reports the modes in the hello.
+func (self *Router) reportE2EEModes() {
+	modes := xgress_common.RouterE2EEModes(self.config.Id)
+	if slices.Equal(modes, self.GetE2EEModes()) {
+		return
+	}
+
+	self.e2eeModes.Store(&modes)
+
+	pfxlog.Logger().WithField("e2eeModes", modes).Info("the E2EE modes of the router changed, reconnecting to the controllers")
+
+	var channels []channel.Channel
+	self.ctrls.ForEach(func(_ string, ch channel.Channel) {
+		channels = append(channels, ch)
+	})
+	for _, ch := range channels {
+		if err := ch.Close(); err != nil {
+			pfxlog.Logger().WithError(err).WithField("ctrlId", ch.Id()).Error("could not close the control channel")
+		}
+	}
 }
 
 func (self *Router) GetNetworkControllers() env.NetworkControllers {
@@ -308,7 +351,7 @@ func (self *Router) GetChannelHeaders() (channel.Headers, error) {
 		headers[int32(ctrl_pb.ControlHeaders_ListenersHeader)] = buf
 	}
 
-	headers[int32(ctrl_pb.ControlHeaders_CapabilitiesHeader)] = self.routerCapabilities.Bytes()
+	headers[int32(ctrl_pb.ControlHeaders_CapabilitiesHeader)] = self.GetRouterCapabilities().Bytes()
 
 	ctrlListeners := &ctrl_pb.CtrlChanListeners{}
 	for _, listener := range self.config.Ctrl.Listeners {
@@ -358,7 +401,6 @@ func Create(cfg *env.Config, versionProvider versions.VersionProvider) *Router {
 	router := &Router{
 		xgRegistry:          env.NewRegistry(),
 		config:              cfg,
-		routerCapabilities:  capabilities.GetRouterCapabilitiesMask(),
 		metricsRegistry:     metricsRegistry,
 		shutdownC:           closeNotify,
 		shutdownDoneC:       make(chan struct{}),
@@ -369,6 +411,9 @@ func Create(cfg *env.Config, versionProvider versions.VersionProvider) *Router {
 		indexWatchers:       env.NewIndexWatchers(),
 		xgMetrics:           routerMetrics.NewXgressMetrics(metricsRegistry),
 	}
+
+	e2eeModes := xgress_common.RouterE2EEModes(cfg.Id)
+	router.e2eeModes.Store(&e2eeModes)
 
 	router.ctrls = env.NewNetworkControllers(router, &cfg.Ctrl.Heartbeats)
 	router.stateManager = state.NewManager(router)
@@ -786,6 +831,7 @@ func (self *Router) GetXLinkRegistry() xlink.Registry {
 
 func (self *Router) NotifyCertsUpdated() {
 	self.certManager.CertsUpdated()
+	self.reportE2EEModes()
 }
 
 func (self *Router) registerComponents() error {
@@ -814,7 +860,7 @@ func (self *Router) registerComponents() error {
 		return fmt.Errorf("error registering edge in framework (%w)", err)
 	}
 
-	xgressEdgeTransportFactory := xgress_edge_transport.NewFactory()
+	xgressEdgeTransportFactory := xgress_edge_transport.NewFactory(self, self.stateManager)
 	self.xgRegistry.Register(xgress_edge_transport.BindingName, xgressEdgeTransportFactory)
 
 	xgressEdgeTunnelFactory := xgress_edge_tunnel.NewFactory(self, self.stateManager)

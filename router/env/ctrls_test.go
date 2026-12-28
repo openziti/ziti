@@ -733,3 +733,37 @@ func TestHandleChannelClose_NoDetailDoesNotReconnect(t *testing.T) {
 	require.False(t, nc.handleChannelClose("ctrl1", ctrl, 0),
 		"a controller with no detail must not be redialed")
 }
+
+// ctrlsTestDialEnv is a DialEnv double that returns headers as the hello headers.
+type ctrlsTestDialEnv struct {
+	DialEnv
+	headers channel.Headers
+}
+
+func (self *ctrlsTestDialEnv) GetChannelHeaders() (channel.Headers, error) {
+	return self.headers, nil
+}
+
+func TestCapabilitiesAreCurrent(t *testing.T) {
+	capabilitiesHeader := int32(ctrl_pb.ControlHeaders_CapabilitiesHeader)
+
+	t.Run("reports true when the hello had the capabilities the router has now", func(t *testing.T) {
+		req := require.New(t)
+		nc := newTestNetworkControllers()
+		nc.dialEnv = &ctrlsTestDialEnv{headers: channel.Headers{capabilitiesHeader: {1, 2}}}
+
+		current := nc.capabilitiesAreCurrent(channel.Headers{capabilitiesHeader: {1, 2}})
+
+		req.True(current)
+	})
+
+	t.Run("reports false when the router capabilities changed after the hello", func(t *testing.T) {
+		req := require.New(t)
+		nc := newTestNetworkControllers()
+		nc.dialEnv = &ctrlsTestDialEnv{headers: channel.Headers{capabilitiesHeader: {1, 3}}}
+
+		current := nc.capabilitiesAreCurrent(channel.Headers{capabilitiesHeader: {1, 2}})
+
+		req.False(current)
+	})
+}

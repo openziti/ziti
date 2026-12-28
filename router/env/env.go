@@ -39,6 +39,9 @@ type RouterEnv interface {
 	GetNetworkControllers() NetworkControllers
 	GetRouterId() *identity.TokenId
 	GetRouterCapabilities() *capabilities.RouterCapabilityMask
+	// GetE2EEModes returns the E2EE modes the router reports to its controllers. They are the modes
+	// the router hosts circuits in.
+	GetE2EEModes() []string
 	GetDialerCfg() map[string]xgress.OptionsData
 	GetXlinkDialers() []xlink.Dialer
 	GetXlinkListeners() []xlink.Listener

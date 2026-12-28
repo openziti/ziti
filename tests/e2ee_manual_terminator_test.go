@@ -91,8 +91,9 @@ func Test_E2EE_ManuallyCreatedTerminator(t *testing.T) {
 	router := ctx.CreateEnrollAndStartEdgeRouter()
 	routerId := router.GetRouterId().Token
 
+	expectedModes := map[string]string{"transport": "legacy", "edge_transport": "libsodium"}
 	for _, binding := range []string{"transport", "edge_transport"} {
-		t.Run("an SDK dials a manually created "+binding+" terminator in legacy mode", func(t *testing.T) {
+		t.Run("an SDK dials a manually created "+binding+" terminator in "+expectedModes[binding]+" mode", func(t *testing.T) {
 			ctx.NextTest(t)
 			server, err := newTcpEchoServer()
 			ctx.Req.NoError(err)
@@ -118,7 +119,7 @@ func Test_E2EE_ManuallyCreatedTerminator(t *testing.T) {
 			defer func() { _ = conn.Close() }()
 			mode, err := connE2EEMode(conn)
 			ctx.Req.NoError(err)
-			ctx.Req.Equal("legacy", mode, "a router does not send supported modes for a manually created terminator")
+			ctx.Req.Equal(expectedModes[binding], mode, "a router reports its E2EE modes for an edge_transport terminator only")
 			ctx.Req.NoError(conn.SetDeadline(time.Now().Add(10 * time.Second)))
 			_, err = conn.Write([]byte("hello"))
 			ctx.Req.NoError(err)

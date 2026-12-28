@@ -119,12 +119,6 @@ func (self *fabricProvider) TunnelService(service tunnel.Service, terminatorInst
 		peerData[uint32(edge.AppDataHeader)] = appData
 	}
 
-	e2eeOffer, err := newE2EENegotiation(self.env, self.hostedServices.stateManager, implementedE2EEModes, service.GetId(), e2ee.RoleDialer).NewOffer(e2ee.RoleDialer, true)
-	if err != nil {
-		return err
-	}
-	applyE2EEOffer(e2eeOffer, peerData)
-
 	peerData[uint32(ctrl_msg.InitiatorLocalAddressHeader)] = []byte(conn.LocalAddr().String())
 	peerData[uint32(ctrl_msg.InitiatorRemoteAddressHeader)] = []byte(conn.RemoteAddr().String())
 
@@ -134,6 +128,14 @@ func (self *fabricProvider) TunnelService(service tunnel.Service, terminatorInst
 		log.Error(errStr)
 		return errors.New(errStr)
 	}
+
+	e2eeNegotiation := xgress_common.NewE2EENegotiation(self.env.GetRouterId(), self.env.GetNetworkSettings(), self.hostedServices.stateManager.PubKeyLookup,
+		xgress_common.E2EEModes, service.GetId(), e2ee.RoleDialer)
+	e2eeOffer, err := e2eeNegotiation.NewOffer(e2ee.RoleDialer, xgress_common.ControllerHasE2EE(ctrlCh.GetChannel()))
+	if err != nil {
+		return err
+	}
+	applyE2EEOffer(e2eeOffer, peerData)
 
 	log = log.WithField("ctrlId", ctrlCh.PeerId())
 
@@ -157,7 +159,7 @@ func (self *fabricProvider) TunnelService(service tunnel.Service, terminatorInst
 
 	log.WithField("circuitId", response.CircuitId).Debug("circuit established")
 
-	e2eeCircuit, err := checkE2EECircuit(e2eeOffer, response.PeerData, response.CircuitId)
+	e2eeCircuit, err := xgress_common.CheckE2EECircuit(e2eeOffer, response.PeerData, response.CircuitId)
 	if err != nil {
 		self.env.GetForwarder().ReportCircuitEndpointFault(response.CircuitId, ctrlCh.PeerId(), ctrl_pb.FaultSubject_IngressFault)
 		return err

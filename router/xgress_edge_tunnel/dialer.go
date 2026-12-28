@@ -69,11 +69,15 @@ func (self *tunneler) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 		return nil, err
 	}
 
-	e2eeOffer, err := newE2EENegotiation(self.hostedServices.env, self.hostedServices.stateManager, hostedE2EEModes, terminator.context.ServiceId(), e2ee.RoleHost).NewOffer(e2ee.RoleHost, true)
+	env := self.hostedServices.env
+	e2eeNegotiation := xgress_common.NewE2EENegotiation(env.GetRouterId(), env.GetNetworkSettings(), self.hostedServices.stateManager.PubKeyLookup,
+		env.GetE2EEModes(), terminator.context.ServiceId(), e2ee.RoleHost)
+	ctrlCh := env.GetNetworkControllers().GetChannel(params.GetCtrlId())
+	e2eeOffer, err := e2eeNegotiation.NewOffer(e2ee.RoleHost, xgress_common.ControllerHasE2EE(ctrlCh))
 	if err != nil {
 		return nil, err
 	}
-	e2eeCircuit, err := checkE2EECircuit(e2eeOffer, circuitId.Data, circuitId.Token)
+	e2eeCircuit, err := xgress_common.CheckE2EECircuit(e2eeOffer, circuitId.Data, circuitId.Token)
 	if err != nil {
 		return nil, err
 	}

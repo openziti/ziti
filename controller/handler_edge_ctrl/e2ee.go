@@ -100,13 +100,6 @@ func allowedE2EEModes(allowed []netsettings.E2EEMode, peerData map[uint32][]byte
 	return modes, true, nil
 }
 
-// e2eeModeCapabilities maps an E2EE mode to the capability a Router reports when it implements
-// the mode.
-var e2eeModeCapabilities = map[netsettings.E2EEMode]capabilities.RouterCapability{
-	netsettings.E2EEModeLibsodium: capabilities.RouterE2EELibsodium,
-	netsettings.E2EEModeTLS13:     capabilities.RouterE2EETLS13,
-}
-
 // e2eeConnectedRouters reads a connected Router by id.
 type e2eeConnectedRouters interface {
 	GetConnectedRouter(routerId string) *model.Router
@@ -143,7 +136,7 @@ func e2eeHostPeerData(terminator xt.Terminator, allowed []netsettings.E2EEMode, 
 
 	var modes []string
 	for _, mode := range allowed {
-		capability, found := e2eeModeCapabilities[mode]
+		capability, found := capabilities.RouterE2EEModeCapability(string(mode))
 		if found && router.HasCapability(capability) {
 			modes = append(modes, string(mode))
 		}

@@ -59,11 +59,39 @@ func TestE2EECapabilityBitNumbering(t *testing.T) {
 	req.Equal(RouterCapability(-5), RouterE2EETLS13)
 }
 
-func TestRouterDoesNotReportAnE2EEModeItDoesNotImplement(t *testing.T) {
+func TestGetRouterCapabilitiesMaskDoesNotHaveE2EEModes(t *testing.T) {
 	req := require.New(t)
 
 	mask := GetRouterCapabilitiesMask()
 
 	req.False(mask.IsSet(RouterE2EELibsodium))
 	req.False(mask.IsSet(RouterE2EETLS13))
+}
+
+func TestRouterE2EEModeCapability(t *testing.T) {
+	t.Run("returns RouterE2EELibsodium for libsodium", func(t *testing.T) {
+		req := require.New(t)
+
+		capability, found := RouterE2EEModeCapability("libsodium")
+
+		req.True(found)
+		req.Equal(RouterE2EELibsodium, capability)
+	})
+
+	t.Run("returns RouterE2EETLS13 for tls13", func(t *testing.T) {
+		req := require.New(t)
+
+		capability, found := RouterE2EEModeCapability("tls13")
+
+		req.True(found)
+		req.Equal(RouterE2EETLS13, capability)
+	})
+
+	t.Run("does not return a capability for legacy", func(t *testing.T) {
+		req := require.New(t)
+
+		_, found := RouterE2EEModeCapability("legacy")
+
+		req.False(found)
+	})
 }

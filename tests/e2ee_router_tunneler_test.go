@@ -87,8 +87,22 @@ func Test_E2EE_RouterTunneler(t *testing.T) {
 	_, err = mgmtClient.CreateServiceEdgeRouterPolicy([]string{"#all"}, []string{"#all"})
 	ctx.Req.NoError(err)
 
-	sdkHostedName := "e2ee-tunneler-" + eid.New()
+	namePrefix := "e2ee-tunneler-" + eid.New()
+	sdkHostedName := namePrefix + "-sdk-hosted"
 	sdkHosted, err := mgmtClient.CreateService(sdkHostedName, true, nil)
+	ctx.Req.NoError(err)
+
+	echoServer, err := newTcpEchoServer()
+	ctx.Req.NoError(err)
+	defer echoServer.close()
+	hostConfig, err := mgmtClient.CreateConfig("NH5p4FpGR" /* host.v1 */, map[string]interface{}{
+		"address":  "127.0.0.1",
+		"port":     echoServer.listener.Addr().(*net.TCPAddr).Port,
+		"protocol": "tcp",
+	})
+	ctx.Req.NoError(err)
+	routerHostedName := namePrefix + "-router-hosted"
+	routerHosted, err := mgmtClient.CreateService(routerHostedName, true, []string{hostConfig.ID})
 	ctx.Req.NoError(err)
 
 	ports, err := xgConnReservePorts(1)
@@ -99,15 +113,46 @@ func Test_E2EE_RouterTunneler(t *testing.T) {
 	router := ctx.CreateEnrollAndStartTunnelerEdgeRouterWithCfgTweaks(intercepts.configureRouter)
 	ctx.Req.NoError(intercepts.err)
 
-	watcher := &xgConnServiceWatcher{prefix: sdkHostedName, want: 1, done: make(chan struct{})}
+	watcher := &xgConnServiceWatcher{prefix: namePrefix, want: 2, done: make(chan struct{})}
 	routerId := router.GetRouterId().Token
 	router.GetRouterDataModel().SubscribeToIdentityChanges(routerId, watcher, true)
 	defer router.GetRouterDataModel().UnsubscribeFromIdentityChanges(routerId, watcher)
 	select {
 	case <-watcher.done:
 	case <-time.After(10 * time.Second):
-		ctx.Req.Fail("the router identity did not get access to the service")
+		ctx.Req.Fail("the router identity did not get access to the services")
 	}
+
+	t.Run("an SDK dials a Router tunneler host in libsodium mode", func(t *testing.T) {
+		ctx.NextTest(t)
+		terminators := ctx.AdminManagementSession.newTerminatorWatcher(routerHosted.ID, 1)
+		terminators.waitForTerminators(10 * time.Second)
+		terminators.Close()
+		_, dialCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+		ctx.Req.NoError(err)
+		dialCreds.CaPool = ctx.ControllerCaPool()
+		dialContext, err := ziti.NewContext(&ziti.Config{
+			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+			Credentials: dialCreds,
+		})
+		ctx.Req.NoError(err)
+		defer dialContext.Close()
+
+		conn, err := dialContext.Dial(routerHostedName)
+
+		ctx.Req.NoError(err)
+		defer func() { _ = conn.Close() }()
+		mode, err := connE2EEMode(conn)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal("libsodium", mode)
+		ctx.Req.NoError(conn.SetDeadline(time.Now().Add(10 * time.Second)))
+		_, err = conn.Write([]byte("hello"))
+		ctx.Req.NoError(err)
+		echoed := make([]byte, 5)
+		_, err = io.ReadFull(conn, echoed)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal("hello", string(echoed))
+	})
 
 	t.Run("the Router tunneler dials an SDK host in libsodium mode", func(t *testing.T) {
 		ctx.NextTest(t)
