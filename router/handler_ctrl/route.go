@@ -192,7 +192,7 @@ func (rh *routeHandler) connectEgress(msg *channel.Message, attempt int, ch chan
 // classifyDialError maps a dial error to a specific error type code for circuit failure reporting.
 func classifyDialError(err error) byte {
 	switch {
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case isConnectionRefused(err):
 		return ctrl_msg.ErrorTypeConnectionRefused
 	case isResourcesNotAvailable(err):
 		return ctrl_msg.ErrorTypeResourcesNotAvailable

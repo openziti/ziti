@@ -36,6 +36,18 @@ func Test_classifyDialError(t *testing.T) {
 		require.Equal(t, byte(ctrl_msg.ErrorTypeConnectionRefused), classifyDialError(err))
 	})
 
+	t.Run("a dial to a closed local port is connection refused", func(t *testing.T) {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		address := listener.Addr().String()
+		require.NoError(t, listener.Close())
+
+		_, err = net.Dial("tcp", address)
+
+		require.Error(t, err)
+		require.Equal(t, byte(ctrl_msg.ErrorTypeConnectionRefused), classifyDialError(err))
+	})
+
 	t.Run("DNS resolution failure", func(t *testing.T) {
 		err := &net.DNSError{Err: "no such host", Name: "nonexistent.example.com", IsNotFound: true}
 		require.Equal(t, byte(ctrl_msg.ErrorTypeDnsResolutionFailed), classifyDialError(err))
