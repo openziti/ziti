@@ -72,6 +72,10 @@ func (t ConnType) String() string {
 
 const (
 	DefaultBufferSize = 10 * 1024
+
+	// outOfBandTxSize holds the payloads a conn can queue at once: a peer-signed JWT, a
+	// Secretstream header, and a FIN.
+	outOfBandTxSize = 3
 )
 
 type outOfBand struct {
@@ -88,6 +92,7 @@ type XgressConn struct {
 	outOfBandTx chan *outOfBand
 	receiver    secretstream.Decryptor
 	sender      secretstream.Encryptor
+	handshake   *libsodiumHandshake
 
 	flags      concurrenz.AtomicBitSet
 	bufferSize int
@@ -96,7 +101,7 @@ type XgressConn struct {
 func NewXgressConn(conn net.Conn, halfClose bool, connType ConnType) *XgressConn {
 	result := &XgressConn{
 		Conn:        conn,
-		outOfBandTx: make(chan *outOfBand, 1),
+		outOfBandTx: make(chan *outOfBand, outOfBandTxSize),
 		bufferSize:  DefaultBufferSize,
 	}
 
@@ -187,6 +192,16 @@ func (self *XgressConn) IsClosed() bool {
 }
 
 func (self *XgressConn) ReadPayload() ([]byte, map[uint8][]byte, error) {
+	if self.handshake != nil {
+		oob, err := self.awaitLibsodium()
+		if err != nil {
+			return nil, nil, err
+		}
+		if oob != nil {
+			return oob.data, oob.headers, nil
+		}
+	}
+
 	// First thing we need to do is send the encryption header, if one exists
 
 	if self.flags.Load() != 0 {
@@ -274,6 +289,16 @@ func (self *XgressConn) WritePayload(p []byte, headers map[uint8][]byte) (int, e
 		}
 	}
 
+	if self.handshake != nil && !self.handshake.verified {
+		if len(p) == 0 {
+			return 0, nil
+		}
+		if err := self.receivePeerJwt(p); err != nil {
+			return 0, self.handshake.finish(err)
+		}
+		return len(p), nil
+	}
+
 	var err error
 
 	// first data message should contain crypto header
@@ -331,6 +356,7 @@ func (self *XgressConn) Close() error {
 	if self.flags.CompareAndSet(closedFlag, false, true) {
 		self.flags.Set(writeClosedFlag, true)
 		self.flags.Set(recvFinFlag, true)
+		self.closeLibsodium()
 		return self.Conn.Close()
 	}
 	return nil
