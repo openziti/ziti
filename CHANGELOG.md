@@ -23,6 +23,7 @@
 * [Edge Router Tunneler Policy Enforcement](#edge-router-tunneler-policy-enforcement) - Removing a tunneler's dial access now closes its live circuits, and the controller verifies the dial policy for tunneler circuits. **Read the posture check warning.**
 * [EC Keys by Default for ziti pki and Enrollment](#ec-keys-by-default-for-ziti-pki-and-enrollment) - `ziti pki create`, `ziti router enroll` and `ziti edge enroll` now generate EC P-384 keys by default instead of RSA-4096; `--private-key-size` and `--keyAlg RSA` still select RSA
 * [Network Settings](#network-settings) - Settings that apply to the whole network are now stored by the controller, shared by every controller in a cluster, and changed from the CLI or the Edge Management API without a restart
+* [E2EE](#e2ee) - A new E2EE implementation that adds controller enforced mode selection and direct peer verification. The earlier encryption is now Legacy E2EE and is deprecated
 * [Security Advisories](#security-advisories) - Eleven security advisories, plus the two control-plane certificate validation fixes first released in 2.0.2
 
 ## Security Advisories
@@ -897,7 +898,99 @@ new `networkSettings` field on `/version`. The first two Network Settings are pu
   Defaults to `tls13,libsodium`
 * `e2ee.allowLegacy`: whether the network accepts Legacy E2EE. Defaults to `true`
 
-This release stores and publishes the two `e2ee` values. Routers and SDKs do not act on them yet.
+## E2EE
+
+This release introduces a new E2EE (end-to-end encryption) implementation that adds controller enforced
+mode selection, direct peer verification, and introduces Network Settings to configure various E2EE
+capabilities. This implementation is triggered by a new E2EE capability that is broadcast by
+controllers and routers. The previous implementation is now named Legacy E2EE and remains as a
+fallback capability when necessary. Legacy E2EE is deprecated. See
+[#4966](https://github.com/openziti/ziti/issues/4966).
+
+### Design Goals
+
+* allows additional built-in E2EE modes
+* creates a path for custom E2EE modes
+* adds TLS 1.3 support
+* verifies the identity on each side of a circuit
+* lets a network choose its E2EE modes without changes to applications
+
+### Built-In Modes
+
+* `tls13` - TLS 1.3
+* `libsodium` - X25519 key exchange and XChaCha20-Poly1305, from Libsodium
+
+### Network Settings
+
+* `e2ee.allowedModes` - the E2EE modes the network allows, in order of precedence
+* `e2ee.allowLegacy` - whether the network accepts Legacy E2EE
+
+`e2ee.allowedModes` defaults to `tls13,libsodium`. The controller picks the first mode in the list
+that both sides of a circuit support. If both sides support the new implementation and do not share
+an allowed mode, the dial will fail.
+
+The `libsodium` mode in this list is a new E2EE implementation that uses Libsodium and allows direct
+peer verification. It is not the Legacy E2EE implementation. Legacy E2EE is controlled by the
+`e2ee.allowLegacy` Network Setting.
+
+`e2ee.allowLegacy` defaults to `true`. Legacy E2EE is used in situations where the routers or
+controllers do not support the new implementation or when either side of a circuit does not either.
+If `e2ee.allowLegacy` is set to `false` interoperability with older routers and endpoints will
+result in dial failures.
+
+```
+ziti update ns e2ee.allowedModes tls13,libsodium
+ziti update ns e2ee.allowedModes tls13
+ziti update ns e2ee.allowLegacy false
+```
+
+### Upgrading
+
+After an upgrade the network will default to allowing Legacy E2EE and setting the allowed modes to
+`tls13,libsodium`. SDKs and routers begin using `tls13` as they are upgraded. Older SDKs and routers
+continue to use Legacy E2EE. Set `e2ee.allowLegacy` to `false` once every SDK and router is
+upgraded.
+
+SDKs and routers need certificates issued by the network that have a SPIFFE ID in order to
+facilitate direct peer verification. Routers should automatically renew their certificates and
+reconnect if they are not detected. SDKs can either re-enroll or use API Session Certificates.
+
+### Custom Modes
+
+An operator can add mode names beyond the two built in. Controllers work with E2EE
+modes by matching their names. Routers and SDKs must provide custom E2EE implementations that match
+the custom modes registered with the controller to make them valid selections. For support on
+adding custom modes to an SDK/application see the relevant SDK documentation.
+
+Routers only need to support custom modes they are destined to terminate. This occurs via manual
+terminator creation or router tunneler use. You will need to build a custom binary to support this
+use case.
+
+```
+ziti edge list e2ee-modes
+ziti edge create e2ee-mode my-mode -d "a mode both of my applications implement"
+ziti edge update e2ee-mode my-mode -d "a new description"
+ziti edge delete e2ee-mode my-mode
+ziti update ns e2ee.allowedModes my-mode,tls13
+```
+
+E2EE mode names must fit the following format rules:
+
+* lowercase letters `a-z`, digits `0-9`, and `-` only
+* 1 to 64 characters
+* `legacy` is reserved
+
+Deleting a custom
+mode also removes it from `e2ee.allowedModes`. The delete is refused when the mode is the only entry
+there. The built-in modes cannot be changed or deleted. The Edge Management API serves the same
+operations at `/e2ee-modes`, for admin identities only.
+
+### API Changes
+
+* `/version` lists `E2EE` in `capabilities` and has a new `trustDomains` field. The edge router
+  detail lists `E2EE` in its capabilities
+* `encryptionRequired` on a service is deprecated. Only Legacy E2EE reads it. The `tls13` and
+  `libsodium` modes always encrypt
 
 ## Current Beta Features
 
@@ -937,6 +1030,11 @@ in a future release. Plan to migrate off them.
   A controller now logs a warning whenever a router is created this way, so
   operators can tell whether anything still depends on it. If you do, please open
   an issue describing the use case.
+* **Legacy E2EE** - The end-to-end encryption of earlier releases, where the two
+  ends of a circuit exchange public keys and do not verify each other, is
+  deprecated and will be removed in OpenZiti 3.0. The `e2ee.allowLegacy` Network
+  Setting and the `encryptionRequired` field of a service are removed with it.
+  See [E2EE](#e2ee).
 
 ## Removed Features
 
