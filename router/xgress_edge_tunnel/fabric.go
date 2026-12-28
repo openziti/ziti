@@ -157,21 +157,29 @@ func (self *fabricProvider) TunnelService(service tunnel.Service, terminatorInst
 
 	log.WithField("circuitId", response.CircuitId).Debug("circuit established")
 
-	if _, err = checkE2EECircuit(e2eeOffer, response.PeerData, response.CircuitId); err != nil {
+	e2eeCircuit, err := checkE2EECircuit(e2eeOffer, response.PeerData, response.CircuitId)
+	if err != nil {
 		self.env.GetForwarder().ReportCircuitEndpointFault(response.CircuitId, ctrlCh.PeerId(), ctrl_pb.FaultSubject_IngressFault)
 		return err
 	}
 
-	peerKey, peerKeyFound := response.PeerData[uint32(edge.PublicKeyHeader)]
-	if service.IsEncryptionRequired() && !peerKeyFound {
-		return errors.New("service requires encryption, but public key header not returned")
-	}
-
 	xgConn := xgress_common.NewXgressConn(conn, halfClose, xgress_common.ConnTypeTunnel)
 
-	if peerKeyFound {
-		if err = xgConn.SetupClientCrypto(keyPair, peerKey); err != nil {
+	if e2eeCircuit.Mode == e2ee.ModeLibsodium {
+		if err = xgConn.SetupLibsodiumClient(e2eeCircuit); err != nil {
+			self.env.GetForwarder().ReportCircuitEndpointFault(response.CircuitId, ctrlCh.PeerId(), ctrl_pb.FaultSubject_IngressFault)
 			return err
+		}
+	} else {
+		peerKey, peerKeyFound := response.PeerData[uint32(edge.PublicKeyHeader)]
+		if service.IsEncryptionRequired() && !peerKeyFound {
+			return errors.New("service requires encryption, but public key header not returned")
+		}
+
+		if peerKeyFound {
+			if err = xgConn.SetupClientCrypto(keyPair, peerKey); err != nil {
+				return err
+			}
 		}
 	}
 

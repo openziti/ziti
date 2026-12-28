@@ -69,11 +69,12 @@ func (self *tunneler) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 		return nil, err
 	}
 
-	e2eeOffer, err := newE2EENegotiation(self.hostedServices.env, self.hostedServices.stateManager, implementedE2EEModes, terminator.context.ServiceId(), e2ee.RoleHost).NewOffer(e2ee.RoleHost, true)
+	e2eeOffer, err := newE2EENegotiation(self.hostedServices.env, self.hostedServices.stateManager, hostedE2EEModes, terminator.context.ServiceId(), e2ee.RoleHost).NewOffer(e2ee.RoleHost, true)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = checkE2EECircuit(e2eeOffer, circuitId.Data, circuitId.Token); err != nil {
+	e2eeCircuit, err := checkE2EECircuit(e2eeOffer, circuitId.Data, circuitId.Token)
+	if err != nil {
 		return nil, err
 	}
 
@@ -92,7 +93,9 @@ func (self *tunneler) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 
 	xgConn := xgress_common.NewXgressConn(conn, halfClose, xgress_common.ConnTypeTunnel)
 	peerData := make(xt.PeerData, 3)
-	if peerKey, ok := circuitId.Data[uint32(edge.PublicKeyHeader)]; ok {
+	if e2eeCircuit.Mode == e2ee.ModeLibsodium {
+		xgConn.SetupLibsodiumServer(e2eeCircuit)
+	} else if peerKey, ok := circuitId.Data[uint32(edge.PublicKeyHeader)]; ok {
 		if publicKey, err := xgConn.SetupServerCrypto(peerKey); err != nil {
 			return nil, err
 		} else {

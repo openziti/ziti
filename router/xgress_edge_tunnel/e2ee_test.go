@@ -382,7 +382,7 @@ func Test_CheckE2EECircuit(t *testing.T) {
 		req.Error(err)
 	})
 
-	t.Run("returns an error for a mode the tunneler does not implement", func(t *testing.T) {
+	t.Run("returns a libsodium circuit when the Circuit JWT names the libsodium mode", func(t *testing.T) {
 		req := require.New(t)
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		req.NoError(err)
@@ -400,6 +400,34 @@ func Test_CheckE2EECircuit(t *testing.T) {
 		req.NoError(err)
 		peerData := map[uint32][]byte{
 			uint32(edge.E2EEDeterminedModeHeader): []byte("libsodium"),
+			uint32(edge.E2EECircuitJWTHeader):     []byte(circuitJwt),
+		}
+
+		circuit, err := checkE2EECircuit(offer, peerData, e2eeTestCircuitId)
+
+		req.NoError(err)
+		req.Equal(e2ee.ModeLibsodium, circuit.Mode)
+		req.NotNil(circuit.Claims)
+	})
+
+	t.Run("returns an error for a mode the tunneler does not implement", func(t *testing.T) {
+		req := require.New(t)
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		req.NoError(err)
+		stateManager := &e2eeTestStateManager{key: &key.PublicKey}
+		negotiation := &e2ee.Negotiation{
+			SupportedModes: []string{"tls13"},
+			AllowLegacy:    true,
+			Endpoint:       "router/" + e2eeTestRouterId,
+			ServiceId:      e2eeTestServiceId,
+			Keyfunc:        stateManager.PubKeyLookup,
+		}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		circuitJwt, err := signE2EETestCircuitJwt(key, "tls13", offer.DialNonce())
+		req.NoError(err)
+		peerData := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte("tls13"),
 			uint32(edge.E2EECircuitJWTHeader):     []byte(circuitJwt),
 		}
 

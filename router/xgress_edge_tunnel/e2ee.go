@@ -32,7 +32,11 @@ import (
 )
 
 // implementedE2EEModes holds the E2EE modes the router's tunneler implements.
-var implementedE2EEModes []string
+var implementedE2EEModes = []string{e2ee.ModeLibsodium}
+
+// hostedE2EEModes holds the E2EE modes the router's tunneler hosts circuits in. They are the
+// modes the router reports to the controller as capabilities.
+var hostedE2EEModes []string
 
 // newE2EENegotiation returns the e2ee.Negotiation of the router's tunneler for a circuit of
 // serviceId. SupportedModes holds the modes of implemented that the Network Settings allow. It is
@@ -146,7 +150,7 @@ func checkE2EECircuit(offer *e2ee.Offer, peerData map[uint32][]byte, circuitId s
 		return nil, err
 	}
 
-	if circuit.Mode != e2ee.ModeLegacy {
+	if circuit.Mode != e2ee.ModeLegacy && !slices.Contains(implementedE2EEModes, circuit.Mode) {
 		return nil, fmt.Errorf("the router tunneler does not implement the E2EE mode %q", circuit.Mode)
 	}
 
