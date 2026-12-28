@@ -27,6 +27,7 @@ import (
 
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/sdk-golang/v2/ziti"
+	"github.com/openziti/sdk-golang/v2/ziti/edge/e2ee"
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/common/netsettings"
 )
@@ -185,6 +186,47 @@ func Test_E2EE_Tls13(t *testing.T) {
 
 			secondConn.ReadExpected("hello, bob", 5*time.Second)
 			firstConn.ReadExpected("hello, alice", 5*time.Second)
+		})
+
+		t.Run("a dialer with an idle timeout and a shutdown timeout", func(t *testing.T) {
+			ctx.NextTest(t)
+			_, timeoutCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+			ctx.Req.NoError(err)
+			timeoutCreds.CaPool = ctx.ControllerCaPool()
+			options := *ziti.DefaultOptions
+			options.E2EEIdleTimeout = 2 * time.Second
+			options.E2EEShutdownTimeout = 20 * time.Second
+			timeoutContext, err := ziti.NewContextWithOpts(&ziti.Config{
+				ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+				Credentials: timeoutCreds,
+			}, &options)
+			ctx.Req.NoError(err)
+			defer timeoutContext.Close()
+
+			t.Run("a read on a conn that reads and writes no data returns the idle timeout", func(t *testing.T) {
+				ctx.NextTest(t)
+				conn, err := timeoutContext.Dial(greetServiceName)
+				ctx.Req.NoError(err)
+				defer func() { _ = conn.Close() }()
+				ctx.Req.NoError(conn.SetReadDeadline(time.Now().Add(60 * time.Second)))
+
+				_, err = conn.Read(make([]byte, 64))
+
+				ctx.Req.Equal(e2ee.IdleTimeout, e2ee.NameOf(err), "the read should end with the idle timeout, got: %v", err)
+			})
+
+			t.Run("a close returns once the host closed its side", func(t *testing.T) {
+				ctx.NextTest(t)
+				conn := ctx.WrapConn(timeoutContext.Dial(greetServiceName))
+				conn.WriteString("fourth", time.Second)
+				conn.ReadExpected("hello, fourth", 5*time.Second)
+				start := time.Now()
+
+				err := conn.Close()
+
+				ctx.Req.NoError(err)
+				ctx.Req.Less(time.Since(start), 10*time.Second, "the close should end when the host closes, well before the 20 second shutdown timeout")
+			})
 		})
 
 		t.Run("exchange data once Legacy E2EE is not allowed", func(t *testing.T) {
