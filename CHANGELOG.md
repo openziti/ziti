@@ -938,6 +938,11 @@ controllers do not support the new implementation or when either side of a circu
 If `e2ee.allowLegacy` is set to `false` interoperability with older routers and endpoints will
 result in dial failures.
 
+Changes to `e2ee.allowedModes` and `e2ee.allowLegacy` are enforced on a running network. Routers
+will stop hosting for applications that are hosting with modes that are no longer allowed. Hosts
+will automatically host again using an allowed mode. Connections that are using a mode that is no
+longer allowed will be closed and must be re-established.
+
 ```
 ziti update ns e2ee.allowedModes tls13,libsodium
 ziti update ns e2ee.allowedModes tls13
