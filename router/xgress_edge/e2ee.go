@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/channel/v5"
 	sdkedge "github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/ziti/v2/common"
@@ -129,6 +130,102 @@ func checkE2EESupportedModes(allowed []netsettings.E2EEMode, allowLegacy bool, h
 	}
 
 	return NewE2eeNoSupportedModeError(side, allowed)
+}
+
+// NewE2eeModeNoLongerAllowedError creates an EdgeError with the ErrorCodeE2eeModeNoLongerAllowed
+// code and the provided message, for a bind that a router closes because the network stopped
+// allowing its E2EE modes.
+func NewE2eeModeNoLongerAllowedError(msg string) *EdgeError {
+	return &EdgeError{
+		Message:   msg,
+		Code:      sdkedge.ErrorCodeE2eeModeNoLongerAllowed,
+		RetryHint: sdkedge.RetryDefault,
+	}
+}
+
+// checkE2EEModesOfBind decides whether a router closes a bind after the Network Settings
+// changed. hostData is the peer data of the bind. It returns an E2eeModeNoLongerAllowed error
+// when a new bind with the same E2EE Supported Modes header would be denied, nil when the bind
+// is kept.
+func checkE2EEModesOfBind(allowed []netsettings.E2EEMode, allowLegacy bool, hostData map[uint32][]byte) *EdgeError {
+	headers := channel.Headers{}
+	if header, sent := hostData[uint32(sdkedge.E2EESupportedModesHeader)]; sent {
+		headers[sdkedge.E2EESupportedModesHeader] = header
+	}
+
+	denial := checkE2EESupportedModes(allowed, allowLegacy, headers, e2eeSideHost)
+	if denial == nil {
+		return nil
+	}
+	return NewE2eeModeNoLongerAllowedError("the network settings changed: " + denial.Message)
+}
+
+// closeBindsWithE2EEModesNotAllowed closes the binds whose E2EE modes the router's copy of the
+// Network Settings does not allow. Each SDK gets an E2eeModeNoLongerAllowed error and the
+// terminator is removed from the controller. This ensures that a host binds again with modes
+// the network allows.
+func (self *hostedServiceRegistry) closeBindsWithE2EEModesNotAllowed() {
+	settings := self.stateManager.GetNetworkSettings()
+	allowed := netsettings.E2EEAllowedModes.Load(settings)
+	allowLegacy := netsettings.E2EEAllowLegacy.Load(settings)
+
+	denials := map[*edgeTerminator]*EdgeError{}
+	self.terminators.IterCb(func(_ string, terminator *edgeTerminator) {
+		if terminator.IsDeleting() {
+			return
+		}
+		terminator.lock.Lock()
+		hostData := terminator.hostData
+		terminator.lock.Unlock()
+
+		if edgeErr := checkE2EEModesOfBind(allowed, allowLegacy, hostData); edgeErr != nil {
+			denials[terminator] = edgeErr
+		}
+	})
+
+	reason := "end-to-end encryption modes no longer allowed"
+	for terminator, edgeErr := range denials {
+		pfxlog.Logger().
+			WithField("terminatorId", terminator.terminatorId).
+			WithField("identityId", terminator.getIdentityId()).
+			WithField("connId", terminator.MsgChannel.Id()).
+			Infof("closing a bind, %s", edgeErr.Message)
+		self.ensureSdkCloseSent(terminator, reason, edgeErr)
+		terminator.close(self, true, reason)
+	}
+}
+
+// closeBindsOnE2EESettingsChange runs closeBindsWithE2EEModesNotAllowed each time the
+// e2ee.allowedModes or the e2ee.allowLegacy Network Setting changes in this router. It returns
+// when the router closes.
+func (self *hostedServiceRegistry) closeBindsOnE2EESettingsChange() {
+	settings := self.stateManager.GetNetworkSettings()
+	changed := make(chan struct{}, 1)
+
+	_, removeAllowedModes := netsettings.E2EEAllowedModes.Subscribe(settings, func(netsettings.Change[[]netsettings.E2EEMode]) {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	defer removeAllowedModes()
+
+	_, removeAllowLegacy := netsettings.E2EEAllowLegacy.Subscribe(settings, func(netsettings.Change[bool]) {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	defer removeAllowLegacy()
+
+	for {
+		select {
+		case <-changed:
+			self.closeBindsWithE2EEModesNotAllowed()
+		case <-self.env.GetCloseNotify():
+			return
+		}
+	}
 }
 
 // NewE2eeInvalidCircuitJwtError creates an EdgeError with the ErrorCodeE2eeInvalidCircuitJwt code

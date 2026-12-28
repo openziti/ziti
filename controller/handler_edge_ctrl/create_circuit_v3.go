@@ -285,11 +285,11 @@ func (self *connectV3CircuitParams) GetCircuitTags(t xt.CostedTerminator) map[st
 			"clientId":  self.identityId,
 		}
 	}
-	return map[string]string{
+	return self.reqCtx.e2ee.addCircuitTag(map[string]string{
 		"serviceId": self.serviceId,
 		"clientId":  self.identityId,
 		"hostId":    t.GetHostId(),
-	}
+	})
 }
 
 // GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.

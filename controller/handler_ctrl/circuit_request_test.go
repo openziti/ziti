@@ -30,6 +30,7 @@ import (
 // returns result and err.
 type testListenerPeerData struct {
 	result xt.PeerData
+	tags   map[string]string
 	err    error
 
 	sourceRouter   *model.Router
@@ -38,12 +39,52 @@ type testListenerPeerData struct {
 	terminator     xt.CostedTerminator
 }
 
-func (self *testListenerPeerData) GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+func (self *testListenerPeerData) GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, map[string]string, error) {
 	self.sourceRouter = sourceRouter
 	self.dialerPeerData = dialerPeerData
 	self.circuitId = circuitId
 	self.terminator = terminator
-	return self.result, self.err
+	return self.result, self.tags, self.err
+}
+
+// testHostedTerminator is a terminator that has a host id and nothing else.
+type testHostedTerminator struct {
+	xt.CostedTerminator
+	hostId string
+}
+
+func (self *testHostedTerminator) GetHostId() string {
+	return self.hostId
+}
+
+func Test_CircuitParams_GetCircuitTags(t *testing.T) {
+	t.Run("adds the tags that the ListenerCircuitPeerData supplies", func(t *testing.T) {
+		source := &testListenerPeerData{tags: map[string]string{"e2eeMode": "legacy"}}
+		terminator := &testHostedTerminator{hostId: "host-1"}
+		params := &circuitParams{
+			serviceId:    "service-1",
+			sourceRouter: &model.Router{},
+			clientId:     &identity.TokenId{Token: "ingress"},
+			peerData:     source,
+		}
+		_, err := params.GetPeerData("circuit-1", terminator)
+		require.NoError(t, err)
+
+		tags := params.GetCircuitTags(terminator)
+
+		require.Equal(t, map[string]string{"serviceId": "service-1", "hostId": "host-1", "e2eeMode": "legacy"}, tags)
+	})
+
+	t.Run("has the service id and the host id without a ListenerCircuitPeerData", func(t *testing.T) {
+		terminator := &testHostedTerminator{hostId: "host-1"}
+		params := &circuitParams{serviceId: "service-1", clientId: &identity.TokenId{Token: "ingress"}}
+		_, err := params.GetPeerData("circuit-1", terminator)
+		require.NoError(t, err)
+
+		tags := params.GetCircuitTags(terminator)
+
+		require.Equal(t, map[string]string{"serviceId": "service-1", "hostId": "host-1"}, tags)
+	})
 }
 
 func Test_CircuitParams_GetPeerData(t *testing.T) {

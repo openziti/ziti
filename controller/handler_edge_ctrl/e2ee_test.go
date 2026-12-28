@@ -782,3 +782,71 @@ func Test_E2EECircuitHost(t *testing.T) {
 		require.Equal(t, "router/router-2", host)
 	})
 }
+
+func Test_E2EEDecision_AddCircuitTag(t *testing.T) {
+	t.Run("sets the e2eeMode tag to the mode of the decision", func(t *testing.T) {
+		decision := &e2eeDecision{mode: netsettings.E2EEModeTLS13}
+
+		tags := decision.addCircuitTag(map[string]string{"serviceId": "service-1"})
+
+		require.Equal(t, map[string]string{"serviceId": "service-1", "e2eeMode": "tls13"}, tags)
+	})
+
+	t.Run("does not set the e2eeMode tag when there is no decision", func(t *testing.T) {
+		var decision *e2eeDecision
+
+		tags := decision.addCircuitTag(map[string]string{"serviceId": "service-1"})
+
+		require.Equal(t, map[string]string{"serviceId": "service-1"}, tags)
+	})
+}
+
+// e2eeTestCircuit returns a circuit with id that has mode as its e2eeMode tag. It does not have
+// the e2eeMode tag when mode is empty.
+func e2eeTestCircuit(id string, mode string) *model.Circuit {
+	circuit := &model.Circuit{Id: id, Tags: map[string]string{"serviceId": "service-1"}}
+	if mode != "" {
+		circuit.Tags[e2eeModeCircuitTag] = mode
+	}
+	return circuit
+}
+
+func Test_CircuitsWithE2EEModeNotAllowed(t *testing.T) {
+	t.Run("returns the circuits whose mode is not an allowed mode", func(t *testing.T) {
+		tls13 := e2eeTestCircuit("circuit-1", "tls13")
+		libsodium := e2eeTestCircuit("circuit-2", "libsodium")
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+
+		result := circuitsWithE2EEModeNotAllowed([]*model.Circuit{tls13, libsodium}, allowed, true)
+
+		require.Equal(t, []*model.Circuit{libsodium}, result)
+	})
+
+	t.Run("returns a legacy circuit when legacy is not allowed", func(t *testing.T) {
+		legacy := e2eeTestCircuit("circuit-1", "legacy")
+		tls13 := e2eeTestCircuit("circuit-2", "tls13")
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+
+		result := circuitsWithE2EEModeNotAllowed([]*model.Circuit{legacy, tls13}, allowed, false)
+
+		require.Equal(t, []*model.Circuit{legacy}, result)
+	})
+
+	t.Run("does not return a legacy circuit when legacy is allowed", func(t *testing.T) {
+		legacy := e2eeTestCircuit("circuit-1", "legacy")
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+
+		result := circuitsWithE2EEModeNotAllowed([]*model.Circuit{legacy}, allowed, true)
+
+		require.Empty(t, result)
+	})
+
+	t.Run("does not return a circuit that does not have the e2eeMode tag", func(t *testing.T) {
+		untagged := e2eeTestCircuit("circuit-1", "")
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+
+		result := circuitsWithE2EEModeNotAllowed([]*model.Circuit{untagged}, allowed, false)
+
+		require.Empty(t, result)
+	})
+}

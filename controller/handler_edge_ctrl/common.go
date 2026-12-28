@@ -864,11 +864,11 @@ func (self *sessionCircuitParams) GetCircuitTags(t xt.CostedTerminator) map[stri
 	}
 
 	hostId := t.GetHostId()
-	return map[string]string{
+	return self.reqCtx.e2ee.addCircuitTag(map[string]string{
 		"serviceId": self.serviceId,
 		"clientId":  self.reqCtx.session.IdentityId,
 		"hostId":    hostId,
-	}
+	})
 }
 
 // GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.
@@ -920,11 +920,11 @@ func (self *tunnelCircuitParams) GetCircuitTags(t xt.CostedTerminator) map[strin
 	}
 
 	hostId := t.GetHostId()
-	return map[string]string{
+	return self.reqCtx.e2ee.addCircuitTag(map[string]string{
 		"serviceId": self.serviceId,
 		"clientId":  self.sourceRouter.Id,
 		"hostId":    hostId,
-	}
+	})
 }
 
 // GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.

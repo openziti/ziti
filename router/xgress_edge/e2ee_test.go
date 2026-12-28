@@ -189,6 +189,49 @@ func Test_CheckE2EESupportedModes(t *testing.T) {
 	})
 }
 
+func Test_CheckE2EEModesOfBind(t *testing.T) {
+	t.Run("a bind with an allowed mode is kept", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+		hostData := map[uint32][]byte{uint32(sdkedge.E2EESupportedModesHeader): []byte("libsodium,tls13")}
+
+		err := checkE2EEModesOfBind(allowed, false, hostData)
+
+		require.Nil(t, err)
+	})
+
+	t.Run("a bind without an allowed mode gets E2eeModeNoLongerAllowed", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+		hostData := map[uint32][]byte{uint32(sdkedge.E2EESupportedModesHeader): []byte("libsodium")}
+
+		err := checkE2EEModesOfBind(allowed, true, hostData)
+
+		require.NotNil(t, err)
+		require.Equal(t, sdkedge.ErrorCodeE2eeModeNoLongerAllowed, err.Code)
+		require.Equal(t, sdkedge.RetryDefault, err.RetryHint)
+		require.Equal(t, "the network settings changed: the host supports no end-to-end encryption mode this network allows, allowed modes: [tls13]", err.Message)
+	})
+
+	t.Run("a Legacy E2EE bind is kept when legacy is allowed", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+		hostData := map[uint32][]byte{uint32(sdkedge.PublicKeyHeader): []byte("key")}
+
+		err := checkE2EEModesOfBind(allowed, true, hostData)
+
+		require.Nil(t, err)
+	})
+
+	t.Run("a Legacy E2EE bind gets E2eeModeNoLongerAllowed when legacy is not allowed", func(t *testing.T) {
+		allowed := []netsettings.E2EEMode{netsettings.E2EEModeTLS13}
+		hostData := map[uint32][]byte{uint32(sdkedge.PublicKeyHeader): []byte("key")}
+
+		err := checkE2EEModesOfBind(allowed, false, hostData)
+
+		require.NotNil(t, err)
+		require.Equal(t, sdkedge.ErrorCodeE2eeModeNoLongerAllowed, err.Code)
+		require.Equal(t, "the network settings changed: the host sent no end-to-end encryption modes and this network does not allow Legacy E2EE", err.Message)
+	})
+}
+
 // stubCircuitJwtParser returns claims or err for any Circuit JWT and records the JWTs it was given.
 type stubCircuitJwtParser struct {
 	claims *common.CircuitClaims

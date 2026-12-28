@@ -36,9 +36,9 @@ import (
 // a proxy or transport listener of a router dials.
 type ListenerCircuitPeerData interface {
 	// GetPeerData returns the peer data for a circuit with id circuitId that a listener of
-	// sourceRouter dials to terminator. dialerPeerData is the peer data of the circuit request.
-	// An error fails the circuit.
-	GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error)
+	// sourceRouter dials to terminator, and tags to add to the circuit. dialerPeerData is the
+	// peer data of the circuit request. An error fails the circuit.
+	GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, map[string]string, error)
 }
 
 type circuitRequestHandler struct {
@@ -128,16 +128,21 @@ type circuitParams struct {
 	ctx          logcontext.Context
 	deadline     time.Time
 	peerData     ListenerCircuitPeerData
+
+	// peerDataTags holds the tags that the last GetPeerData call of peerData returned.
+	peerDataTags map[string]string
 }
 
 // GetPeerData returns the peer data sent to the terminating router of the circuit: what the
 // ListenerCircuitPeerData of the handler supplies, the peer data of the circuit request when
-// there is none.
+// there is none. It keeps the tags that the ListenerCircuitPeerData supplies for GetCircuitTags.
 func (self *circuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
 	if self.peerData == nil {
 		return self.clientId.Data, nil
 	}
-	return self.peerData.GetPeerData(self.sourceRouter, self.clientId.Data, circuitId, terminator)
+	peerData, tags, err := self.peerData.GetPeerData(self.sourceRouter, self.clientId.Data, circuitId, terminator)
+	self.peerDataTags = tags
+	return peerData, err
 }
 
 func (self *circuitParams) GetServiceId() string {
@@ -158,10 +163,14 @@ func (self *circuitParams) GetCircuitTags(t xt.CostedTerminator) map[string]stri
 			"serviceId": self.serviceId,
 		}
 	}
-	return map[string]string{
+	tags := map[string]string{
 		"serviceId": self.serviceId,
 		"hostId":    t.GetHostId(),
 	}
+	for name, value := range self.peerDataTags {
+		tags[name] = value
+	}
+	return tags
 }
 
 func (self *circuitParams) GetLogContext() logcontext.Context {

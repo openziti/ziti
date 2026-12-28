@@ -103,6 +103,7 @@ func (factory *Factory) addReconnectionHandler(h reconnectionHandler) {
 
 func (factory *Factory) Run(env env.RouterEnv) error {
 	factory.stateManager.StartHeartbeat(env, factory.edgeRouterConfig.HeartbeatIntervalSeconds, env.GetCloseNotify())
+	go factory.hostedServices.closeBindsOnE2EESettingsChange()
 	return nil
 }
 

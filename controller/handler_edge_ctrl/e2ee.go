@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/capabilities"
@@ -42,6 +43,10 @@ const (
 
 	e2eeDialNonceMinLength = 16
 	e2eeDialNonceMaxLength = 64
+
+	// e2eeModeCircuitTag is the circuit tag that holds the E2EE mode the controller picked for
+	// the circuit.
+	e2eeModeCircuitTag = "e2eeMode"
 )
 
 // pickE2EEMode returns the E2EE mode for a circuit: the first entry of allowed that the dialer
@@ -189,6 +194,15 @@ func decideE2EE(allowed []netsettings.E2EEMode, allowLegacy bool, dialerPeerData
 		issueJWT:  dialerSent || hostSent,
 		dialNonce: string(nonce),
 	}, nil
+}
+
+// addCircuitTag sets the e2eeMode tag in tags to the mode of the decision and returns tags. It
+// sets nothing when there is no decision.
+func (self *e2eeDecision) addCircuitTag(tags map[string]string) map[string]string {
+	if self != nil {
+		tags[e2eeModeCircuitTag] = string(self.mode)
+	}
+	return tags
 }
 
 // peerData returns a copy of peerData with the decision applied. It removes any E2EE Determined
@@ -354,12 +368,12 @@ func NewRouterListenerE2EE(appEnv *env.AppEnv) *RouterListenerE2EE {
 }
 
 // GetPeerData returns the peer data sent to the terminating router of a circuit that a listener
-// of sourceRouter dials to terminator. The mode is legacy: the E2EE Supported Modes header and
-// the E2EE Dial Nonce header in dialerPeerData are dropped, as a client of the listener supplies
-// dialerPeerData and the Router does not implement the modes. The Circuit JWT names sourceRouter
-// as the dialer. This ensures that the host of the circuit has an identifiable dialer to validate
-// as its peer.
-func (self *RouterListenerE2EE) GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+// of sourceRouter dials to terminator, and the e2eeMode tag of the circuit. The mode is legacy:
+// the E2EE Supported Modes header and the E2EE Dial Nonce header in dialerPeerData are dropped,
+// as a client of the listener supplies dialerPeerData and the Router does not implement the
+// modes. The Circuit JWT names sourceRouter as the dialer. This ensures that the host of the
+// circuit has an identifiable dialer to validate as its peer.
+func (self *RouterListenerE2EE) GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, map[string]string, error) {
 	legacyPeerData := withoutE2EEDialHeaders(dialerPeerData)
 
 	settings := self.appEnv.GetNetworkSettings()
@@ -367,19 +381,102 @@ func (self *RouterListenerE2EE) GetPeerData(sourceRouter *model.Router, dialerPe
 	hostPeerData := e2eeHostPeerData(terminator, allowed, self.appEnv.GetHostController().GetNetwork())
 	decision, decisionErr := decideE2EE(allowed, netsettings.E2EEAllowLegacy.Load(settings), legacyPeerData, hostPeerData)
 	if decisionErr != nil {
-		return nil, decisionErr
+		return nil, nil, decisionErr
 	}
 
 	if decision.issueJWT {
 		dialer := common.CircuitEndpoint(common.CircuitEndpointKindRouter, sourceRouter.Id)
 		circuitJWT, err := newTerminatorCircuitJWT(self.appEnv, decision, dialer, terminator.GetServiceId(), circuitId, terminator)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		decision.circuitJWT = circuitJWT
 	}
 
-	return decision.peerData(legacyPeerData), nil
+	return decision.peerData(legacyPeerData), decision.addCircuitTag(map[string]string{}), nil
+}
+
+// e2eeCircuits lists and removes the circuits of a controller.
+type e2eeCircuits interface {
+	GetAllCircuits() []*model.Circuit
+	RemoveCircuit(circuitId string, now bool) error
+}
+
+// circuitsWithE2EEModeNotAllowed returns the entries of circuits whose e2eeMode tag names a mode
+// that is not in allowed. A circuit tagged legacy is returned when allowLegacy is false. A
+// circuit without the tag is never returned.
+func circuitsWithE2EEModeNotAllowed(circuits []*model.Circuit, allowed []netsettings.E2EEMode, allowLegacy bool) []*model.Circuit {
+	var result []*model.Circuit
+	for _, circuit := range circuits {
+		mode, tagged := circuit.Tags[e2eeModeCircuitTag]
+		if !tagged {
+			continue
+		}
+		if netsettings.E2EEMode(mode) == netsettings.E2EEModeLegacy {
+			if !allowLegacy {
+				result = append(result, circuit)
+			}
+			continue
+		}
+		if !slices.Contains(allowed, netsettings.E2EEMode(mode)) {
+			result = append(result, circuit)
+		}
+	}
+	return result
+}
+
+// removeCircuitsWithE2EEModeNotAllowed removes the circuits whose E2EE mode the Network Settings
+// in settings do not allow.
+func removeCircuitsWithE2EEModeNotAllowed(circuits e2eeCircuits, settings *netsettings.Values) {
+	allowed := netsettings.E2EEAllowedModes.Load(settings)
+	allowLegacy := netsettings.E2EEAllowLegacy.Load(settings)
+
+	for _, circuit := range circuitsWithE2EEModeNotAllowed(circuits.GetAllCircuits(), allowed, allowLegacy) {
+		log := pfxlog.Logger().
+			WithField("circuitId", circuit.Id).
+			WithField("e2eeMode", circuit.Tags[e2eeModeCircuitTag])
+		if err := circuits.RemoveCircuit(circuit.Id, true); err != nil {
+			log.WithError(err).Error("could not remove a circuit whose end-to-end encryption mode the network stopped allowing")
+			continue
+		}
+		log.Info("removed a circuit whose end-to-end encryption mode the network stopped allowing")
+	}
+}
+
+// RemoveCircuitsOnE2EESettingsChange removes the circuits of this controller whose E2EE mode is
+// not allowed each time the e2ee.allowedModes or the e2ee.allowLegacy Network Setting changes.
+// This ensures that a dialer gets a mode the network allows on its next dial. It runs until
+// appEnv closes.
+func RemoveCircuitsOnE2EESettingsChange(appEnv *env.AppEnv) {
+	settings := appEnv.GetNetworkSettings()
+	changed := make(chan struct{}, 1)
+
+	_, removeAllowedModes := netsettings.E2EEAllowedModes.Subscribe(settings, func(netsettings.Change[[]netsettings.E2EEMode]) {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	_, removeAllowLegacy := netsettings.E2EEAllowLegacy.Subscribe(settings, func(netsettings.Change[bool]) {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+
+	go func() {
+		defer removeAllowedModes()
+		defer removeAllowLegacy()
+
+		for {
+			select {
+			case <-changed:
+				removeCircuitsWithE2EEModeNotAllowed(appEnv.GetHostController().GetNetwork(), settings)
+			case <-appEnv.GetCloseNotifyChannel():
+				return
+			}
+		}
+	}()
 }
 
 // withoutE2EEDialHeaders returns a copy of peerData without the E2EE Supported Modes header and

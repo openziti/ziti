@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"testing"
 	"time"
 
@@ -42,6 +43,25 @@ func connE2EEMode(conn edge.Conn) (string, error) {
 		return "", err
 	}
 	return state.E2eeMode, nil
+}
+
+// dialUntil dials serviceName every 250 milliseconds until a dial succeeds. It returns the error
+// of the last dial when none succeeds within timeout.
+func dialUntil(context ziti.Context, serviceName string, timeout time.Duration) (edge.Conn, error) {
+	deadline := time.Now().Add(timeout)
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		conn, err := context.Dial(serviceName)
+		if err == nil {
+			return conn, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, err
+		}
+		<-ticker.C
+	}
 }
 
 func Test_E2EE_Negotiation(t *testing.T) {
@@ -180,9 +200,23 @@ func Test_E2EE_Negotiation(t *testing.T) {
 		mode, err := connE2EEMode(conn)
 		ctx.Req.NoError(err)
 		ctx.Req.Equal("tls13", mode, "both ends offer both modes, so the first allowed mode should be determined")
+
+		t.Run("the connection is closed when e2ee.allowedModes stops listing tls13", func(t *testing.T) {
+			ctx.NextTest(t)
+			onlyLibsodium := []string{"libsodium"}
+			ctx.Req.NoError(conn.SetReadDeadline(time.Now().Add(10 * time.Second)))
+			ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, onlyLibsodium))
+
+			_, err := conn.Read(make([]byte, 1))
+
+			ctx.Req.Error(err, "the read should end when the controller removes the tls13 circuit")
+			var netErr net.Error
+			timedOut := errors.As(err, &netErr) && netErr.Timeout()
+			ctx.Req.False(timedOut, "the read should end before its 10 second deadline, got: %v", err)
+		})
 	})
 
-	t.Run("a dial to a host bound with a mode the network stopped allowing is denied", func(t *testing.T) {
+	t.Run("a host bound with a mode the network stopped allowing binds again with an allowed mode", func(t *testing.T) {
 		ctx.NextTest(t)
 		onlyLibsodium := []string{"libsodium"}
 		ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, onlyLibsodium))
@@ -221,11 +255,12 @@ func Test_E2EE_Negotiation(t *testing.T) {
 		ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, netsettings.Value{Type: netsettings.TypeStringList, StringList: onlyTls13}, netsettings.SourceStored, 10*time.Second),
 			"the router should hold e2ee.allowedModes = [tls13] before the dial")
 
-		_, err = dialContext.Dial(serviceName)
+		conn, err := dialUntil(dialContext, serviceName, 30*time.Second)
 
-		ctx.Req.Error(err)
-		ctx.Req.True(errors.Is(err, edge.ErrE2eeNoSupportedMode), "the dial failure must match edge.ErrE2eeNoSupportedMode, got: %v", err)
-		ctx.Req.ErrorContains(err, "the host supports no end-to-end encryption mode this network allows",
-			"the dialer should read e2ee.allowedModes again after its own denial, so the last denial names the host")
+		ctx.Req.NoError(err, "the router should close the [libsodium] bind and the host should bind again with tls13")
+		defer func() { _ = conn.Close() }()
+		mode, err := connE2EEMode(conn)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal("tls13", mode)
 	})
 }

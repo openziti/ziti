@@ -564,6 +564,8 @@ func (c *Controller) Run() error {
 		c.config.Ctrl.Options.RouterHeartbeatOptions, c.config.Trace.Handler, slowHandlers,
 		handler_edge_ctrl.NewRouterListenerE2EE(c.env))
 
+	handler_edge_ctrl.RemoveCircuitsOnE2EESettingsChange(c.env)
+
 	ctrlAcceptors := map[string]channel.HelloAcceptor{}
 	if c.raftController != nil {
 		c.raftController.ConfigureMeshHandlers(handler_peer_ctrl.NewBindHandler(c.network, c.raftController, c.config.Ctrl.Options.PeerHeartbeatOptions))
