@@ -548,6 +548,36 @@ func Test_E2EECircuitEndpoint(t *testing.T) {
 	})
 }
 
+func Test_WithoutE2EEDialHeaders(t *testing.T) {
+	t.Run("drops the E2EE Supported Modes header and the E2EE Dial Nonce header", func(t *testing.T) {
+		peerData := e2eeDialerPeerData("tls13,libsodium", "aaaaaaaaaaaaaaaa")
+		peerData[uint32(edge.PublicKeyHeader)] = []byte("key")
+
+		result := withoutE2EEDialHeaders(peerData)
+
+		require.Equal(t, map[uint32][]byte{uint32(edge.PublicKeyHeader): []byte("key")}, result)
+	})
+
+	t.Run("does not change the peer data it is given", func(t *testing.T) {
+		peerData := e2eeDialerPeerData("tls13", "aaaaaaaaaaaaaaaa")
+
+		_ = withoutE2EEDialHeaders(peerData)
+
+		require.Equal(t, e2eeDialerPeerData("tls13", "aaaaaaaaaaaaaaaa"), peerData)
+	})
+
+	t.Run("a dialer whose headers were dropped gets legacy from a host that sent modes", func(t *testing.T) {
+		builtIn := []netsettings.E2EEMode{netsettings.E2EEModeTLS13, netsettings.E2EEModeLibsodium}
+		peerData := withoutE2EEDialHeaders(e2eeDialerPeerData("tls13", "aaaaaaaaaaaaaaaa"))
+
+		decision, err := decideE2EE(builtIn, true, peerData, e2eePeerData("tls13"))
+
+		require.Nil(t, err)
+		require.Equal(t, netsettings.E2EEModeLegacy, decision.mode)
+		require.True(t, decision.issueJWT, "the host sent modes, so it expects a Circuit JWT")
+	})
+}
+
 // e2eeTestIdentities is an e2eeIdentityReader over a fixed set of identities. A read fails with
 // err when err is set.
 type e2eeTestIdentities struct {

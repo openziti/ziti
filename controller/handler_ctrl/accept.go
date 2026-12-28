@@ -38,14 +38,18 @@ type CtrlAccepter struct {
 	heartbeatOptions *channel.HeartbeatOptions
 	traceHandler     *channel.TraceHandler
 	slowHandlers     *diagnostics.SlowHandlerDetector
+	listenerPeerData ListenerCircuitPeerData
 }
 
+// NewCtrlAccepter returns a CtrlAccepter for router control channels. listenerPeerData supplies
+// the peer data of circuits that a proxy or transport listener of a router dials. It may be nil.
 func NewCtrlAccepter(network *network.Network,
 	xctrls []xctrl.Xctrl,
 	options *channel.Options,
 	heartbeatOptions *channel.HeartbeatOptions,
 	traceHandler *channel.TraceHandler,
-	slowHandlers *diagnostics.SlowHandlerDetector) *CtrlAccepter {
+	slowHandlers *diagnostics.SlowHandlerDetector,
+	listenerPeerData ListenerCircuitPeerData) *CtrlAccepter {
 	return &CtrlAccepter{
 		network:          network,
 		xctrls:           xctrls,
@@ -53,6 +57,7 @@ func NewCtrlAccepter(network *network.Network,
 		heartbeatOptions: heartbeatOptions,
 		traceHandler:     traceHandler,
 		slowHandlers:     slowHandlers,
+		listenerPeerData: listenerPeerData,
 	}
 }
 
@@ -187,7 +192,7 @@ func (self *CtrlAccepter) Bind(binding channel.Binding) error {
 		return errors.New("channel provided no headers, not accepting router connection as version info not provided")
 	}
 
-	bindHandler := self.slowHandlers.Wrap(newBindHandler(self.heartbeatOptions, r, self.network, self.xctrls))
+	bindHandler := self.slowHandlers.Wrap(newBindHandler(self.heartbeatOptions, r, self.network, self.xctrls, self.listenerPeerData))
 	if err = bindHandler.BindChannel(binding); err != nil {
 		return errors.Wrap(err, "error binding router")
 	}

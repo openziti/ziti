@@ -32,13 +32,23 @@ import (
 	"github.com/openziti/ziti/v2/controller/network"
 )
 
-type circuitRequestHandler struct {
-	r       *model.Router
-	network *network.Network
+// ListenerCircuitPeerData supplies the peer data sent to the terminating router of a circuit that
+// a proxy or transport listener of a router dials.
+type ListenerCircuitPeerData interface {
+	// GetPeerData returns the peer data for a circuit with id circuitId that a listener of
+	// sourceRouter dials to terminator. dialerPeerData is the peer data of the circuit request.
+	// An error fails the circuit.
+	GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error)
 }
 
-func newCircuitRequestHandler(r *model.Router, network *network.Network) *circuitRequestHandler {
-	return &circuitRequestHandler{r: r, network: network}
+type circuitRequestHandler struct {
+	r        *model.Router
+	network  *network.Network
+	peerData ListenerCircuitPeerData
+}
+
+func newCircuitRequestHandler(r *model.Router, network *network.Network, peerData ListenerCircuitPeerData) *circuitRequestHandler {
+	return &circuitRequestHandler{r: r, network: network, peerData: peerData}
 }
 
 func (h *circuitRequestHandler) ContentType() int32 {
@@ -105,8 +115,11 @@ func (h *circuitRequestHandler) newCircuitCreateParms(serviceId string, sourceRo
 		clientId:     clientId,
 		ctx:          logcontext.NewContext(),
 		deadline:     time.Now().Add(h.network.GetOptions().RouteTimeout),
+		peerData:     h.peerData,
 	}
 }
+
+var _ model.CircuitPeerDataParams = (*circuitParams)(nil)
 
 type circuitParams struct {
 	serviceId    string
@@ -114,6 +127,17 @@ type circuitParams struct {
 	clientId     *identity.TokenId
 	ctx          logcontext.Context
 	deadline     time.Time
+	peerData     ListenerCircuitPeerData
+}
+
+// GetPeerData returns the peer data sent to the terminating router of the circuit: what the
+// ListenerCircuitPeerData of the handler supplies, the peer data of the circuit request when
+// there is none.
+func (self *circuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+	if self.peerData == nil {
+		return self.clientId.Data, nil
+	}
+	return self.peerData.GetPeerData(self.sourceRouter, self.clientId.Data, circuitId, terminator)
 }
 
 func (self *circuitParams) GetServiceId() string {

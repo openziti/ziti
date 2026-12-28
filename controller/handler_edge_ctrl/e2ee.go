@@ -27,6 +27,7 @@ import (
 	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/controller/db"
+	"github.com/openziti/ziti/v2/controller/env"
 	"github.com/openziti/ziti/v2/controller/jwtsigner"
 	"github.com/openziti/ziti/v2/controller/model"
 	"github.com/openziti/ziti/v2/controller/storage/boltz"
@@ -261,6 +262,84 @@ func e2eeCircuitHost(terminator xt.Terminator, identities e2eeIdentityReader) (s
 		return "", fmt.Errorf("could not read the hosting identity for the circuit JWT (%w)", err)
 	}
 	return e2eeCircuitEndpoint(host), nil
+}
+
+// newTerminatorCircuitJWT returns the signed Circuit JWT for a circuit from dialer to terminator.
+// dialer is the z_ii value. It returns an empty string for a legacy circuit to an edge or tunnel
+// terminator whose hosting identity does not exist.
+func newTerminatorCircuitJWT(appEnv *env.AppEnv, decision *e2eeDecision, dialer string, serviceId string, circuitId string, terminator xt.Terminator) (string, error) {
+	host, err := e2eeCircuitHost(terminator, appEnv.GetManagers().Identity)
+	if err != nil {
+		return "", err
+	}
+
+	if host == "" {
+		if decision.mode == netsettings.E2EEModeLegacy {
+			return "", nil
+		}
+		return "", fmt.Errorf("terminator %s has no hosting identity for the circuit JWT", terminator.GetId())
+	}
+
+	return newE2EECircuitJWT(appEnv.GetRootTlsJwtSigner(), &e2eeCircuit{
+		issuer:    appEnv.RootIssuer(),
+		dialer:    dialer,
+		host:      host,
+		serviceId: serviceId,
+		circuitId: circuitId,
+		dialNonce: decision.dialNonce,
+		mode:      decision.mode,
+	}, time.Now())
+}
+
+// RouterListenerE2EE decides the end-to-end encryption of the circuits that a proxy or transport
+// listener of a Router dials.
+type RouterListenerE2EE struct {
+	appEnv *env.AppEnv
+}
+
+// NewRouterListenerE2EE returns a RouterListenerE2EE that reads the Network Settings and signs
+// Circuit JWTs with appEnv.
+func NewRouterListenerE2EE(appEnv *env.AppEnv) *RouterListenerE2EE {
+	return &RouterListenerE2EE{appEnv: appEnv}
+}
+
+// GetPeerData returns the peer data sent to the terminating router of a circuit that a listener
+// of sourceRouter dials to terminator. The mode is legacy: the E2EE Supported Modes header and
+// the E2EE Dial Nonce header in dialerPeerData are dropped, as a client of the listener supplies
+// dialerPeerData and the Router does not implement the modes. The Circuit JWT names sourceRouter
+// as the dialer. This ensures that the host of the circuit has an identifiable dialer to validate
+// as its peer.
+func (self *RouterListenerE2EE) GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
+	legacyPeerData := withoutE2EEDialHeaders(dialerPeerData)
+
+	settings := self.appEnv.GetNetworkSettings()
+	decision, decisionErr := decideE2EE(netsettings.E2EEAllowedModes.Load(settings), netsettings.E2EEAllowLegacy.Load(settings), legacyPeerData, terminator.GetPeerData())
+	if decisionErr != nil {
+		return nil, decisionErr
+	}
+
+	if decision.issueJWT {
+		dialer := common.CircuitEndpoint(common.CircuitEndpointKindRouter, sourceRouter.Id)
+		circuitJWT, err := newTerminatorCircuitJWT(self.appEnv, decision, dialer, terminator.GetServiceId(), circuitId, terminator)
+		if err != nil {
+			return nil, err
+		}
+		decision.circuitJWT = circuitJWT
+	}
+
+	return decision.peerData(legacyPeerData), nil
+}
+
+// withoutE2EEDialHeaders returns a copy of peerData without the E2EE Supported Modes header and
+// the E2EE Dial Nonce header.
+func withoutE2EEDialHeaders(peerData map[uint32][]byte) map[uint32][]byte {
+	result := make(map[uint32][]byte, len(peerData))
+	for k, v := range peerData {
+		result[k] = v
+	}
+	delete(result, uint32(edge.E2EESupportedModesHeader))
+	delete(result, uint32(edge.E2EEDialNonceHeader))
+	return result
 }
 
 // validateE2EEDialNonce checks the E2EE Dial Nonce header in the dialer's peer data: 16 to 64

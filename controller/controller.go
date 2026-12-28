@@ -55,6 +55,7 @@ import (
 	"github.com/openziti/ziti/v2/controller/event"
 	"github.com/openziti/ziti/v2/controller/events"
 	"github.com/openziti/ziti/v2/controller/handler_ctrl"
+	"github.com/openziti/ziti/v2/controller/handler_edge_ctrl"
 	"github.com/openziti/ziti/v2/controller/handler_peer_ctrl"
 	"github.com/openziti/ziti/v2/controller/network"
 	"github.com/openziti/ziti/v2/controller/raft"
@@ -560,7 +561,8 @@ func (c *Controller) Run() error {
 	pfxlog.Logger().Infof("staring control channel listener on %s", c.config.Ctrl.Listener.String())
 
 	ctrlAccepter := handler_ctrl.NewCtrlAccepter(c.network, c.xctrls, c.config.Ctrl.Options.Options,
-		c.config.Ctrl.Options.RouterHeartbeatOptions, c.config.Trace.Handler, slowHandlers)
+		c.config.Ctrl.Options.RouterHeartbeatOptions, c.config.Trace.Handler, slowHandlers,
+		handler_edge_ctrl.NewRouterListenerE2EE(c.env))
 
 	ctrlAcceptors := map[string]channel.HelloAcceptor{}
 	if c.raftController != nil {

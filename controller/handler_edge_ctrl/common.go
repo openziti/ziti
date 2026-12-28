@@ -792,27 +792,7 @@ func (self *baseSessionRequestContext) newCircuitJWT(decision *e2eeDecision, cir
 		return "", fmt.Errorf("could not read the dialing identity for the circuit JWT (%w)", err)
 	}
 
-	host, err := e2eeCircuitHost(terminator, appEnv.GetManagers().Identity)
-	if err != nil {
-		return "", err
-	}
-
-	if host == "" {
-		if decision.mode == netsettings.E2EEModeLegacy {
-			return "", nil
-		}
-		return "", fmt.Errorf("terminator %s has no hosting identity for the circuit JWT", terminator.GetId())
-	}
-
-	return newE2EECircuitJWT(appEnv.GetRootTlsJwtSigner(), &e2eeCircuit{
-		issuer:    appEnv.RootIssuer(),
-		dialer:    e2eeCircuitEndpoint(dialer),
-		host:      host,
-		serviceId: self.service.Id,
-		circuitId: circuitId,
-		dialNonce: decision.dialNonce,
-		mode:      decision.mode,
-	}, time.Now())
+	return newTerminatorCircuitJWT(appEnv, decision, e2eeCircuitEndpoint(dialer), self.service.Id, circuitId, terminator)
 }
 
 func (self *baseSessionRequestContext) validateExistingTerminator(terminator *model.Terminator, identityId string, binding string, log *logrus.Entry) controllerError {

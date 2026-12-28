@@ -40,14 +40,16 @@ type bindHandler struct {
 	router           *model.Router
 	network          *network.Network
 	xctrls           []xctrl.Xctrl
+	listenerPeerData ListenerCircuitPeerData
 }
 
-func newBindHandler(heartbeatOptions *channel.HeartbeatOptions, router *model.Router, network *network.Network, xctrls []xctrl.Xctrl) channel.BindHandler {
+func newBindHandler(heartbeatOptions *channel.HeartbeatOptions, router *model.Router, network *network.Network, xctrls []xctrl.Xctrl, listenerPeerData ListenerCircuitPeerData) channel.BindHandler {
 	return &bindHandler{
 		heartbeatOptions: heartbeatOptions,
 		router:           router,
 		network:          network,
 		xctrls:           xctrls,
+		listenerPeerData: listenerPeerData,
 	}
 }
 
@@ -59,7 +61,7 @@ func (self *bindHandler) BindChannel(binding channel.Binding) error {
 	log.Debug("binding router channel")
 
 	channel.AddReceiveHandlers(binding, newAlertHandler(self.router, self.network))
-	channel.AddReceiveHandlers(binding, newCircuitRequestHandler(self.router, self.network))
+	channel.AddReceiveHandlers(binding, newCircuitRequestHandler(self.router, self.network, self.listenerPeerData))
 	channel.AddReceiveHandlers(binding, newRouteResultHandler(self.network, self.router))
 	channel.AddReceiveHandlers(binding, newCircuitConfirmationHandler(self.network, self.router))
 	channel.AddReceiveHandlers(binding, newCreateTerminatorHandler(self.network, self.router))
