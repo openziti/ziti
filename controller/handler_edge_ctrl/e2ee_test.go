@@ -30,6 +30,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/jwtsigner"
@@ -575,6 +576,133 @@ func Test_WithoutE2EEDialHeaders(t *testing.T) {
 		require.Nil(t, err)
 		require.Equal(t, netsettings.E2EEModeLegacy, decision.mode)
 		require.True(t, decision.issueJWT, "the host sent modes, so it expects a Circuit JWT")
+	})
+}
+
+// e2eeTestRouters is an e2eeConnectedRouters over a fixed set of connected Routers.
+type e2eeTestRouters map[string]*model.Router
+
+func (self e2eeTestRouters) GetConnectedRouter(routerId string) *model.Router {
+	return self[routerId]
+}
+
+func newE2EETestRouter(id string, reported ...capabilities.RouterCapability) *model.Router {
+	return &model.Router{BaseEntity: models.BaseEntity{Id: id}, Capabilities: capabilities.NewMask(reported...)}
+}
+
+func Test_E2EEHostPeerData(t *testing.T) {
+	builtIn := []netsettings.E2EEMode{netsettings.E2EEModeTLS13, netsettings.E2EEModeLibsodium}
+	header := uint32(edge.E2EESupportedModesHeader)
+
+	fromRouter := []struct {
+		name     string
+		binding  string
+		allowed  []netsettings.E2EEMode
+		reported []capabilities.RouterCapability
+		expected string
+	}{
+		{"a tunnel terminator has the modes its Router reported", "tunnel", builtIn, []capabilities.RouterCapability{capabilities.RouterE2EELibsodium, capabilities.RouterE2EETLS13}, "tls13,libsodium"},
+		{"an edge_transport terminator has the modes its Router reported", "edge_transport", builtIn, []capabilities.RouterCapability{capabilities.RouterE2EELibsodium, capabilities.RouterE2EETLS13}, "tls13,libsodium"},
+		{"a Router that reported one mode has that mode", "tunnel", builtIn, []capabilities.RouterCapability{capabilities.RouterE2EELibsodium}, "libsodium"},
+		{"a mode that is not allowed is left out", "edge_transport", []netsettings.E2EEMode{netsettings.E2EEModeTLS13}, []capabilities.RouterCapability{capabilities.RouterE2EELibsodium, capabilities.RouterE2EETLS13}, "tls13"},
+	}
+	for _, test := range fromRouter {
+		t.Run(test.name, func(t *testing.T) {
+			terminator := &model.Terminator{Binding: test.binding, Router: "router-1"}
+			routers := e2eeTestRouters{"router-1": newE2EETestRouter("router-1", test.reported...)}
+
+			peerData := e2eeHostPeerData(terminator, test.allowed, routers)
+
+			require.Equal(t, test.expected, string(peerData[header]))
+		})
+	}
+
+	withoutHeader := []struct {
+		name     string
+		binding  string
+		allowed  []netsettings.E2EEMode
+		reported []capabilities.RouterCapability
+	}{
+		{"a Router that reported the E2EE capability and no mode", "tunnel", builtIn, []capabilities.RouterCapability{capabilities.RouterE2EE}},
+		{"a Router whose reported modes are not allowed", "edge_transport", []netsettings.E2EEMode{netsettings.E2EEModeTLS13}, []capabilities.RouterCapability{capabilities.RouterE2EELibsodium}},
+		{"a transport terminator on a Router that reported modes", "transport", builtIn, []capabilities.RouterCapability{capabilities.RouterE2EELibsodium, capabilities.RouterE2EETLS13}},
+	}
+	for _, test := range withoutHeader {
+		t.Run("does not add the header for "+test.name, func(t *testing.T) {
+			terminator := &model.Terminator{Binding: test.binding, Router: "router-1"}
+			routers := e2eeTestRouters{"router-1": newE2EETestRouter("router-1", test.reported...)}
+
+			peerData := e2eeHostPeerData(terminator, test.allowed, routers)
+
+			require.NotContains(t, peerData, header)
+		})
+	}
+
+	t.Run("does not add the header when the Router is not connected", func(t *testing.T) {
+		terminator := &model.Terminator{Binding: "tunnel", Router: "router-1"}
+
+		peerData := e2eeHostPeerData(terminator, builtIn, e2eeTestRouters{})
+
+		require.NotContains(t, peerData, header)
+	})
+
+	t.Run("reads the Router that the terminator is on", func(t *testing.T) {
+		terminator := &model.Terminator{Binding: "tunnel", Router: "router-2"}
+		routers := e2eeTestRouters{
+			"router-1": newE2EETestRouter("router-1", capabilities.RouterE2EETLS13),
+			"router-2": newE2EETestRouter("router-2", capabilities.RouterE2EELibsodium),
+		}
+
+		peerData := e2eeHostPeerData(terminator, builtIn, routers)
+
+		require.Equal(t, "libsodium", string(peerData[header]))
+	})
+
+	stored := []string{"tunnel", "edge_transport", "transport"}
+	for _, binding := range stored {
+		t.Run("replaces the header stored on a "+binding+" terminator", func(t *testing.T) {
+			terminator := &model.Terminator{Binding: binding, Router: "router-1", PeerData: map[uint32][]byte{
+				header:                       []byte("tls13"),
+				uint32(edge.PublicKeyHeader): []byte("key"),
+			}}
+			routers := e2eeTestRouters{"router-1": newE2EETestRouter("router-1")}
+
+			peerData := e2eeHostPeerData(terminator, builtIn, routers)
+
+			require.Equal(t, map[uint32][]byte{uint32(edge.PublicKeyHeader): []byte("key")}, peerData)
+			require.Contains(t, terminator.PeerData, header, "the terminator is not changed")
+		})
+	}
+
+	t.Run("an edge terminator keeps the header of its bind", func(t *testing.T) {
+		terminator := &model.Terminator{Binding: "edge", Router: "router-1", PeerData: e2eePeerData("tls13")}
+		routers := e2eeTestRouters{"router-1": newE2EETestRouter("router-1", capabilities.RouterE2EELibsodium)}
+
+		peerData := e2eeHostPeerData(terminator, builtIn, routers)
+
+		require.Equal(t, e2eePeerData("tls13"), peerData)
+	})
+
+	t.Run("a Router that reported a mode gets that mode from a dialer that sent it", func(t *testing.T) {
+		terminator := &model.Terminator{Binding: "tunnel", Router: "router-1"}
+		routers := e2eeTestRouters{"router-1": newE2EETestRouter("router-1", capabilities.RouterE2EELibsodium)}
+		hostPeerData := e2eeHostPeerData(terminator, builtIn, routers)
+
+		decision, err := decideE2EE(builtIn, true, e2eeDialerPeerData("tls13,libsodium", "aaaaaaaaaaaaaaaa"), hostPeerData)
+
+		require.Nil(t, err)
+		require.Equal(t, netsettings.E2EEModeLibsodium, decision.mode)
+	})
+
+	t.Run("a Router that did not report a mode gets legacy from a dialer that sent modes", func(t *testing.T) {
+		terminator := &model.Terminator{Binding: "tunnel", Router: "router-1"}
+		routers := e2eeTestRouters{"router-1": newE2EETestRouter("router-1")}
+		hostPeerData := e2eeHostPeerData(terminator, builtIn, routers)
+
+		decision, err := decideE2EE(builtIn, true, e2eeDialerPeerData("tls13,libsodium", "aaaaaaaaaaaaaaaa"), hostPeerData)
+
+		require.Nil(t, err)
+		require.Equal(t, netsettings.E2EEModeLegacy, decision.mode)
 	})
 }
 

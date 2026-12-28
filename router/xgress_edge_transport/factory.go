@@ -18,11 +18,12 @@ package xgress_edge_transport
 
 import (
 	"github.com/openziti/sdk-golang/v2/xgress"
+	"github.com/openziti/ziti/v2/common"
 	"github.com/openziti/ziti/v2/router/xgress_router"
 	"github.com/pkg/errors"
 )
 
-const BindingName = "edge_transport"
+const BindingName = common.EdgeTransportBinding
 
 type factory struct{}
 

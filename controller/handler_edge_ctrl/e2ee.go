@@ -20,11 +20,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/ziti/v2/common"
+	"github.com/openziti/ziti/v2/common/capabilities"
 	"github.com/openziti/ziti/v2/common/netsettings"
 	"github.com/openziti/ziti/v2/controller/db"
 	"github.com/openziti/ziti/v2/controller/env"
@@ -96,6 +98,61 @@ func allowedE2EEModes(allowed []netsettings.E2EEMode, peerData map[uint32][]byte
 		return nil, true, E2eeNoSupportedModeError{Side: side, Allowed: allowed}
 	}
 	return modes, true, nil
+}
+
+// e2eeModeCapabilities maps an E2EE mode to the capability a Router reports when it implements
+// the mode.
+var e2eeModeCapabilities = map[netsettings.E2EEMode]capabilities.RouterCapability{
+	netsettings.E2EEModeLibsodium: capabilities.RouterE2EELibsodium,
+	netsettings.E2EEModeTLS13:     capabilities.RouterE2EETLS13,
+}
+
+// e2eeConnectedRouters reads a connected Router by id.
+type e2eeConnectedRouters interface {
+	GetConnectedRouter(routerId string) *model.Router
+}
+
+// e2eeHostPeerData returns the peer data that the mode pick reads for the host of a circuit to
+// terminator. An edge terminator has the peer data of its bind. A tunnel or edge_transport
+// terminator is hosted by the Router it is on. Its E2EE Supported Modes header holds the entries
+// of allowed that the Router reported as capabilities when it connected. A terminator of any
+// other binding does not have the header.
+//
+// This ensures that a circuit to a Router gets a mode the Router implements now. A Router can
+// reconnect with other modes than it had when the terminator was created.
+func e2eeHostPeerData(terminator xt.Terminator, allowed []netsettings.E2EEMode, routers e2eeConnectedRouters) map[uint32][]byte {
+	binding := terminator.GetBinding()
+	if binding == common.EdgeBinding {
+		return terminator.GetPeerData()
+	}
+
+	result := make(map[uint32][]byte, len(terminator.GetPeerData())+1)
+	for k, v := range terminator.GetPeerData() {
+		result[k] = v
+	}
+	delete(result, uint32(edge.E2EESupportedModesHeader))
+
+	if binding != common.TunnelBinding && binding != common.EdgeTransportBinding {
+		return result
+	}
+
+	router := routers.GetConnectedRouter(terminator.GetRouterId())
+	if router == nil {
+		return result
+	}
+
+	var modes []string
+	for _, mode := range allowed {
+		capability, found := e2eeModeCapabilities[mode]
+		if found && router.HasCapability(capability) {
+			modes = append(modes, string(mode))
+		}
+	}
+	if len(modes) > 0 {
+		result[uint32(edge.E2EESupportedModesHeader)] = []byte(strings.Join(modes, ","))
+	}
+
+	return result
 }
 
 // e2eeDecision is what the controller decided about the end-to-end encryption of a circuit.
@@ -313,7 +370,9 @@ func (self *RouterListenerE2EE) GetPeerData(sourceRouter *model.Router, dialerPe
 	legacyPeerData := withoutE2EEDialHeaders(dialerPeerData)
 
 	settings := self.appEnv.GetNetworkSettings()
-	decision, decisionErr := decideE2EE(netsettings.E2EEAllowedModes.Load(settings), netsettings.E2EEAllowLegacy.Load(settings), legacyPeerData, terminator.GetPeerData())
+	allowed := netsettings.E2EEAllowedModes.Load(settings)
+	hostPeerData := e2eeHostPeerData(terminator, allowed, self.appEnv.GetHostController().GetNetwork())
+	decision, decisionErr := decideE2EE(allowed, netsettings.E2EEAllowLegacy.Load(settings), legacyPeerData, hostPeerData)
 	if decisionErr != nil {
 		return nil, decisionErr
 	}

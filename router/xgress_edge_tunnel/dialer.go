@@ -22,6 +22,7 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/openziti/sdk-golang/v2/xgress"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/sdk-golang/v2/ziti/edge/e2ee"
 	"github.com/openziti/ziti/v2/common/ctrl_msg"
 	"github.com/openziti/ziti/v2/common/inspect"
 	"github.com/openziti/ziti/v2/common/logcontext"
@@ -68,7 +69,7 @@ func (self *tunneler) Dial(params xgress_router.DialParams) (xt.PeerData, error)
 		return nil, err
 	}
 
-	e2eeOffer, err := terminator.getE2EEOffer(self.hostedServices.env, self.hostedServices.stateManager)
+	e2eeOffer, err := newE2EENegotiation(self.hostedServices.env, self.hostedServices.stateManager, implementedE2EEModes, terminator.context.ServiceId(), e2ee.RoleHost).NewOffer(e2ee.RoleHost, true)
 	if err != nil {
 		return nil, err
 	}

@@ -760,7 +760,9 @@ func (self *baseSessionRequestContext) e2eePeerData(dialerPeerData map[uint32][]
 	appEnv := self.handler.getAppEnv()
 	settings := appEnv.GetNetworkSettings()
 
-	decision, decisionErr := decideE2EE(netsettings.E2EEAllowedModes.Load(settings), netsettings.E2EEAllowLegacy.Load(settings), dialerPeerData, terminator.GetPeerData())
+	allowed := netsettings.E2EEAllowedModes.Load(settings)
+	hostPeerData := e2eeHostPeerData(terminator, allowed, appEnv.GetHostController().GetNetwork())
+	decision, decisionErr := decideE2EE(allowed, netsettings.E2EEAllowLegacy.Load(settings), dialerPeerData, hostPeerData)
 	if decisionErr != nil {
 		return nil, decisionErr
 	}

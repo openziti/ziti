@@ -38,7 +38,6 @@ import (
 	"github.com/openziti/ziti/v2/common/pb/edge_ctrl_pb"
 	"github.com/openziti/ziti/v2/controller/idgen"
 	"github.com/openziti/ziti/v2/router/env"
-	"github.com/openziti/ziti/v2/router/state"
 	"github.com/openziti/ziti/v2/router/xgress_common"
 	"github.com/openziti/ziti/v2/tunnel"
 	"github.com/pkg/errors"
@@ -315,24 +314,6 @@ type tunnelTerminator struct {
 	createRequest     *createRequestId // guarded by lock; nil when no create is awaiting a response
 	cost              uint16           // guarded by lock
 	precedence        ziti.Precedence  // guarded by lock
-	e2eeOffer         *e2ee.Offer      // guarded by lock; nil until the first create
-}
-
-// getE2EEOffer returns the e2ee.Offer that every create for the terminator sends and that every
-// dial to the terminator is checked against. The first call builds it.
-func (self *tunnelTerminator) getE2EEOffer(env env.RouterEnv, stateManager state.Manager) (*e2ee.Offer, error) {
-	self.lock.Lock()
-	defer self.lock.Unlock()
-
-	if self.e2eeOffer == nil {
-		offer, err := newE2EENegotiation(env, stateManager, implementedE2EEModes, self.context.ServiceId(), e2ee.RoleHost).NewOffer(e2ee.RoleHost, true)
-		if err != nil {
-			return nil, err
-		}
-		self.e2eeOffer = offer
-	}
-
-	return self.e2eeOffer, nil
 }
 
 // createRequestId identifies a create terminator request by the control channel it went out on and

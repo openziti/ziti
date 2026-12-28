@@ -19,4 +19,8 @@ package common
 const (
 	EdgeBinding   = "edge"
 	TunnelBinding = "tunnel"
+
+	// EdgeTransportBinding is the binding of a terminator that a router hosts. The router dials
+	// the terminator address and does the end-to-end encryption of the circuit.
+	EdgeTransportBinding = "edge_transport"
 )

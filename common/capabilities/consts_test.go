@@ -55,4 +55,15 @@ func TestE2EECapabilityBitNumbering(t *testing.T) {
 	req.Equal(RouterCapability(7), RouterE2EE)
 	req.Equal(ControllerCapability(9), ControllerE2EE)
 	req.True(GetControllerCapabilitiesMask().IsSet(ControllerE2EE))
+	req.Equal(RouterCapability(-4), RouterE2EELibsodium)
+	req.Equal(RouterCapability(-5), RouterE2EETLS13)
+}
+
+func TestRouterDoesNotReportAnE2EEModeItDoesNotImplement(t *testing.T) {
+	req := require.New(t)
+
+	mask := GetRouterCapabilitiesMask()
+
+	req.False(mask.IsSet(RouterE2EELibsodium))
+	req.False(mask.IsSet(RouterE2EETLS13))
 }

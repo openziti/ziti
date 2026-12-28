@@ -124,8 +124,7 @@ func routerE2EECertificate(routerId *identity.TokenId, role e2ee.Role) (*tls.Cer
 	return clientCert, trustDomain, nil
 }
 
-// applyE2EEOffer writes the E2EE headers of offer to the peer data of a create circuit or a
-// create terminator request.
+// applyE2EEOffer writes the E2EE headers of offer to the peer data of a create circuit request.
 func applyE2EEOffer(offer *e2ee.Offer, peerData map[uint32][]byte) {
 	headers := map[int32][]byte{}
 	offer.ApplyTo(headers)

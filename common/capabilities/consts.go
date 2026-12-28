@@ -148,9 +148,17 @@ const (
 	// waiting out the request timeout.
 	RouterStaleLinkCheck RouterCapability = -3
 
-	// Next free slot is -4.
+	// RouterE2EELibsodium indicates the router implements the libsodium E2EE mode for the
+	// circuits it dials or hosts itself.
+	RouterE2EELibsodium RouterCapability = -4
+
+	// RouterE2EETLS13 indicates the router implements the tls13 E2EE mode for the circuits it
+	// dials or hosts itself.
+	RouterE2EETLS13 RouterCapability = -5
+
+	// Next free slot is -6.
 	//
-	// RouterExampleControlOnly RouterCapability = -4
+	// RouterExampleControlOnly RouterCapability = -6
 )
 
 // GetRouterCapabilitiesMask returns the full router capability bitmask advertised
