@@ -93,6 +93,7 @@ type XgressConn struct {
 	receiver    secretstream.Decryptor
 	sender      secretstream.Encryptor
 	handshake   *libsodiumHandshake
+	tls13       *tls13Session
 
 	flags      concurrenz.AtomicBitSet
 	bufferSize int
@@ -202,6 +203,16 @@ func (self *XgressConn) ReadPayload() ([]byte, map[uint8][]byte, error) {
 		}
 	}
 
+	if self.tls13 != nil {
+		out, err := self.awaitTls13()
+		if err != nil {
+			return nil, nil, err
+		}
+		if out != nil {
+			return out, nil, nil
+		}
+	}
+
 	// First thing we need to do is send the encryption header, if one exists
 
 	if self.flags.Load() != 0 {
@@ -248,6 +259,18 @@ func (self *XgressConn) ReadPayload() ([]byte, map[uint8][]byte, error) {
 		}
 	}
 
+	if self.tls13 != nil && (n > 0 || err == nil) {
+		var cryptoErr error
+		buffer, cryptoErr = self.sealTls13(buffer)
+		if cryptoErr != nil {
+			if err == nil {
+				err = cryptoErr
+			} else {
+				err = errors.Join(err, cryptoErr)
+			}
+		}
+	}
+
 	if err != nil && n == 0 && errors.Is(err, io.EOF) {
 		if connAliveErr := self.Conn.SetWriteDeadline(time.Time{}); connAliveErr != nil {
 			self.flags.Set(closedFlag, true)
@@ -272,6 +295,9 @@ func (self *XgressConn) ReadPayload() ([]byte, map[uint8][]byte, error) {
 		//
 		// The liveness probe above cannot catch this: conns without half-close include the
 		// datagram ones, and udp_vconn implements deadlines as no-ops that always succeed.
+		if closeNotify := self.closeTls13Write(); closeNotify != nil {
+			return closeNotify, nil, nil
+		}
 		return nil, nil, xgress.ErrPeerClosed
 	}
 
@@ -279,6 +305,10 @@ func (self *XgressConn) ReadPayload() ([]byte, map[uint8][]byte, error) {
 }
 
 func (self *XgressConn) WritePayload(p []byte, headers map[uint8][]byte) (int, error) {
+	if self.tls13 != nil {
+		return self.writeTls13Payload(p, headers)
+	}
+
 	if self.flags.IsSet(recvFinFlag) {
 		return 0, errors.New("calling WritePayload() after CloseWrite()")
 	}
@@ -357,6 +387,7 @@ func (self *XgressConn) Close() error {
 		self.flags.Set(writeClosedFlag, true)
 		self.flags.Set(recvFinFlag, true)
 		self.closeLibsodium()
+		self.closeTls13()
 		return self.Conn.Close()
 	}
 	return nil

@@ -145,7 +145,7 @@ func Test_RouterE2EEModes(t *testing.T) {
 
 		modes := RouterE2EEModes(newE2EETestRouterId(cert, serverCert))
 
-		req.Equal([]string{"libsodium"}, modes)
+		req.Equal([]string{"tls13", "libsodium"}, modes)
 	})
 
 	t.Run("does not return modes when the client cert does not have the router's SPIFFE ID", func(t *testing.T) {
@@ -438,7 +438,7 @@ func Test_CheckE2EECircuit(t *testing.T) {
 		req.NotNil(circuit.Claims)
 	})
 
-	t.Run("returns an error for a mode the router does not implement", func(t *testing.T) {
+	t.Run("returns a tls13 circuit when the Circuit JWT names the tls13 mode", func(t *testing.T) {
 		req := require.New(t)
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		req.NoError(err)
@@ -456,6 +456,34 @@ func Test_CheckE2EECircuit(t *testing.T) {
 		req.NoError(err)
 		peerData := map[uint32][]byte{
 			uint32(edge.E2EEDeterminedModeHeader): []byte("tls13"),
+			uint32(edge.E2EECircuitJWTHeader):     []byte(circuitJwt),
+		}
+
+		circuit, err := CheckE2EECircuit(offer, peerData, e2eeTestCircuitId)
+
+		req.NoError(err)
+		req.Equal(e2ee.ModeTls13, circuit.Mode)
+		req.NotNil(circuit.Claims)
+	})
+
+	t.Run("returns an error for a mode the router does not implement", func(t *testing.T) {
+		req := require.New(t)
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		req.NoError(err)
+		keys := &e2eeTestKeys{key: &key.PublicKey}
+		negotiation := &e2ee.Negotiation{
+			SupportedModes: []string{"other-mode"},
+			AllowLegacy:    true,
+			Endpoint:       "router/" + e2eeTestRouterId,
+			ServiceId:      e2eeTestServiceId,
+			Keyfunc:        keys.lookup,
+		}
+		offer, err := negotiation.NewOffer(e2ee.RoleDialer, true)
+		req.NoError(err)
+		circuitJwt, err := signE2EETestCircuitJwt(key, "other-mode", offer.DialNonce())
+		req.NoError(err)
+		peerData := map[uint32][]byte{
+			uint32(edge.E2EEDeterminedModeHeader): []byte("other-mode"),
 			uint32(edge.E2EECircuitJWTHeader):     []byte(circuitJwt),
 		}
 

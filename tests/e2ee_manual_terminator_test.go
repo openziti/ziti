@@ -27,6 +27,7 @@ import (
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	fabricTerminator "github.com/openziti/ziti/v2/controller/rest_client/terminator"
 	fabricRestModel "github.com/openziti/ziti/v2/controller/rest_model"
 )
@@ -91,10 +92,23 @@ func Test_E2EE_ManuallyCreatedTerminator(t *testing.T) {
 	router := ctx.CreateEnrollAndStartEdgeRouter()
 	routerId := router.GetRouterId().Token
 
-	expectedModes := map[string]string{"transport": "legacy", "edge_transport": "libsodium"}
-	for _, binding := range []string{"transport", "edge_transport"} {
-		t.Run("an SDK dials a manually created "+binding+" terminator in "+expectedModes[binding]+" mode", func(t *testing.T) {
+	terminatorModes := []struct {
+		binding      string
+		allowedModes []string
+		mode         string
+	}{
+		{binding: "transport", allowedModes: []string{"tls13", "libsodium"}, mode: "legacy"},
+		{binding: "edge_transport", allowedModes: []string{"tls13", "libsodium"}, mode: "tls13"},
+		{binding: "edge_transport", allowedModes: []string{"libsodium"}, mode: "libsodium"},
+	}
+	for _, terminatorMode := range terminatorModes {
+		binding := terminatorMode.binding
+		t.Run("an SDK dials a manually created "+binding+" terminator in "+terminatorMode.mode+" mode", func(t *testing.T) {
 			ctx.NextTest(t)
+			allowedModes := netsettings.Value{Type: netsettings.TypeStringList, StringList: terminatorMode.allowedModes}
+			ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, terminatorMode.allowedModes))
+			ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, allowedModes, netsettings.SourceStored, 10*time.Second),
+				"the router should hold the e2ee.allowedModes of the test")
 			server, err := newTcpEchoServer()
 			ctx.Req.NoError(err)
 			defer server.close()
@@ -119,7 +133,7 @@ func Test_E2EE_ManuallyCreatedTerminator(t *testing.T) {
 			defer func() { _ = conn.Close() }()
 			mode, err := connE2EEMode(conn)
 			ctx.Req.NoError(err)
-			ctx.Req.Equal(expectedModes[binding], mode, "a router reports its E2EE modes for an edge_transport terminator only")
+			ctx.Req.Equal(terminatorMode.mode, mode, "a router reports its E2EE modes for an edge_transport terminator only")
 			ctx.Req.NoError(conn.SetDeadline(time.Now().Add(10 * time.Second)))
 			_, err = conn.Write([]byte("hello"))
 			ctx.Req.NoError(err)

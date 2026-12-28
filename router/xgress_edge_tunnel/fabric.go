@@ -167,7 +167,12 @@ func (self *fabricProvider) TunnelService(service tunnel.Service, terminatorInst
 
 	xgConn := xgress_common.NewXgressConn(conn, halfClose, xgress_common.ConnTypeTunnel)
 
-	if e2eeCircuit.Mode == e2ee.ModeLibsodium {
+	if e2eeCircuit.Mode == e2ee.ModeTls13 {
+		if err = xgConn.SetupTls13(e2eeCircuit); err != nil {
+			self.env.GetForwarder().ReportCircuitEndpointFault(response.CircuitId, ctrlCh.PeerId(), ctrl_pb.FaultSubject_IngressFault)
+			return err
+		}
+	} else if e2eeCircuit.Mode == e2ee.ModeLibsodium {
 		if err = xgConn.SetupLibsodiumClient(e2eeCircuit); err != nil {
 			self.env.GetForwarder().ReportCircuitEndpointFault(response.CircuitId, ctrlCh.PeerId(), ctrl_pb.FaultSubject_IngressFault)
 			return err

@@ -108,7 +108,12 @@ func (txd *dialer) Dial(params xgress_router.DialParams) (xt.PeerData, error) {
 
 	xgConn := xgress_common.NewXgressConn(conn, true, xgress_common.ConnTypeEdgeTransport)
 	peerData := make(xt.PeerData, 3)
-	if e2eeCircuit.Mode == e2ee.ModeLibsodium {
+	if e2eeCircuit.Mode == e2ee.ModeTls13 {
+		if err = xgConn.SetupTls13(e2eeCircuit); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+	} else if e2eeCircuit.Mode == e2ee.ModeLibsodium {
 		xgConn.SetupLibsodiumServer(e2eeCircuit)
 	} else if peerKey, ok := circuitId.Data[uint32(edge.PublicKeyHeader)]; ok {
 		if publicKey, err := xgConn.SetupServerCrypto(peerKey); err != nil {

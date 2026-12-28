@@ -31,6 +31,7 @@ import (
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
 	"github.com/openziti/ziti/v2/common/eid"
+	"github.com/openziti/ziti/v2/common/netsettings"
 	routerEnv "github.com/openziti/ziti/v2/router/env"
 )
 
@@ -88,9 +89,22 @@ func Test_E2EE_RouterTunneler(t *testing.T) {
 	ctx.Req.NoError(err)
 
 	namePrefix := "e2ee-tunneler-" + eid.New()
-	sdkHostedName := namePrefix + "-sdk-hosted"
-	sdkHosted, err := mgmtClient.CreateService(sdkHostedName, true, nil)
+	modes := []string{"tls13", "libsodium"}
+	ports, err := xgConnReservePorts(len(modes))
 	ctx.Req.NoError(err)
+	sdkHostedNames := map[string]string{}
+	sdkHostedIds := map[string]string{}
+	sdkHostedPorts := map[string]int{}
+	intercepts := &e2eeTunnelerIntercepts{}
+	for i, mode := range modes {
+		sdkHostedName := namePrefix + "-sdk-hosted-" + mode
+		sdkHosted, err := mgmtClient.CreateService(sdkHostedName, true, nil)
+		ctx.Req.NoError(err)
+		sdkHostedNames[mode] = sdkHostedName
+		sdkHostedIds[mode] = sdkHosted.ID
+		sdkHostedPorts[mode] = ports[i]
+		intercepts.services = append(intercepts.services, fmt.Sprintf("%s:%d", sdkHostedName, ports[i]))
+	}
 
 	echoServer, err := newTcpEchoServer()
 	ctx.Req.NoError(err)
@@ -105,15 +119,10 @@ func Test_E2EE_RouterTunneler(t *testing.T) {
 	routerHosted, err := mgmtClient.CreateService(routerHostedName, true, []string{hostConfig.ID})
 	ctx.Req.NoError(err)
 
-	ports, err := xgConnReservePorts(1)
-	ctx.Req.NoError(err)
-	sdkHostedPort := ports[0]
-
-	intercepts := &e2eeTunnelerIntercepts{services: []interface{}{fmt.Sprintf("%s:%d", sdkHostedName, sdkHostedPort)}}
 	router := ctx.CreateEnrollAndStartTunnelerEdgeRouterWithCfgTweaks(intercepts.configureRouter)
 	ctx.Req.NoError(intercepts.err)
 
-	watcher := &xgConnServiceWatcher{prefix: namePrefix, want: 2, done: make(chan struct{})}
+	watcher := &xgConnServiceWatcher{prefix: namePrefix, want: len(modes) + 1, done: make(chan struct{})}
 	routerId := router.GetRouterId().Token
 	router.GetRouterDataModel().SubscribeToIdentityChanges(routerId, watcher, true)
 	defer router.GetRouterDataModel().UnsubscribeFromIdentityChanges(routerId, watcher)
@@ -123,88 +132,98 @@ func Test_E2EE_RouterTunneler(t *testing.T) {
 		ctx.Req.Fail("the router identity did not get access to the services")
 	}
 
-	t.Run("an SDK dials a Router tunneler host in libsodium mode", func(t *testing.T) {
-		ctx.NextTest(t)
-		terminators := ctx.AdminManagementSession.newTerminatorWatcher(routerHosted.ID, 1)
-		terminators.waitForTerminators(10 * time.Second)
-		terminators.Close()
-		_, dialCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
-		ctx.Req.NoError(err)
-		dialCreds.CaPool = ctx.ControllerCaPool()
-		dialContext, err := ziti.NewContext(&ziti.Config{
-			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
-			Credentials: dialCreds,
+	for _, mode := range modes {
+		t.Run("with an e2ee.allowedModes of "+mode, func(t *testing.T) {
+			ctx.NextTest(t)
+			onlyMode := netsettings.Value{Type: netsettings.TypeStringList, StringList: []string{mode}}
+			ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, []string{mode}))
+			ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, onlyMode, netsettings.SourceStored, 10*time.Second),
+				"the router should hold an e2ee.allowedModes of "+mode+" alone")
+
+			t.Run("an SDK dials a Router tunneler host in "+mode+" mode", func(t *testing.T) {
+				ctx.NextTest(t)
+				terminators := ctx.AdminManagementSession.newTerminatorWatcher(routerHosted.ID, 1)
+				terminators.waitForTerminators(10 * time.Second)
+				terminators.Close()
+				_, dialCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+				ctx.Req.NoError(err)
+				dialCreds.CaPool = ctx.ControllerCaPool()
+				dialContext, err := ziti.NewContext(&ziti.Config{
+					ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+					Credentials: dialCreds,
+				})
+				ctx.Req.NoError(err)
+				defer dialContext.Close()
+
+				conn, err := dialContext.Dial(routerHostedName)
+
+				ctx.Req.NoError(err)
+				defer func() { _ = conn.Close() }()
+				connMode, err := connE2EEMode(conn)
+				ctx.Req.NoError(err)
+				ctx.Req.Equal(mode, connMode)
+				ctx.Req.NoError(conn.SetDeadline(time.Now().Add(10 * time.Second)))
+				_, err = conn.Write([]byte("hello"))
+				ctx.Req.NoError(err)
+				echoed := make([]byte, 5)
+				_, err = io.ReadFull(conn, echoed)
+				ctx.Req.NoError(err)
+				ctx.Req.Equal("hello", string(echoed))
+			})
+
+			t.Run("the Router tunneler dials an SDK host in "+mode+" mode", func(t *testing.T) {
+				ctx.NextTest(t)
+				_, hostCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+				ctx.Req.NoError(err)
+				hostCreds.CaPool = ctx.ControllerCaPool()
+				hostContext, err := ziti.NewContext(&ziti.Config{
+					ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+					Credentials: hostCreds,
+				})
+				ctx.Req.NoError(err)
+				defer hostContext.Close()
+				listener, err := hostContext.Listen(sdkHostedNames[mode])
+				ctx.Req.NoError(err)
+				defer func() { _ = listener.Close() }()
+				terminators := ctx.AdminManagementSession.newTerminatorWatcher(sdkHostedIds[mode], 1)
+				terminators.waitForTerminators(10 * time.Second)
+				terminators.Close()
+				accepted := make(chan e2eeAcceptResult, 1)
+				go e2eeAcceptEdgeTo(listener, accepted)
+
+				client, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(sdkHostedPorts[mode]), 5*time.Second)
+
+				ctx.Req.NoError(err)
+				defer func() { _ = client.Close() }()
+				var host edge.Conn
+				select {
+				case result := <-accepted:
+					ctx.Req.NoError(result.err)
+					host = result.conn
+				case <-time.After(10 * time.Second):
+					ctx.Req.Fail("the SDK host did not accept a connection")
+				}
+				defer func() { _ = host.Close() }()
+				connMode, err := connE2EEMode(host)
+				ctx.Req.NoError(err)
+				ctx.Req.Equal(mode, connMode)
+
+				ctx.Req.NoError(client.SetDeadline(time.Now().Add(10 * time.Second)))
+				ctx.Req.NoError(host.SetDeadline(time.Now().Add(10 * time.Second)))
+				_, err = client.Write([]byte("from the client"))
+				ctx.Req.NoError(err)
+				received := make([]byte, len("from the client"))
+				_, err = io.ReadFull(host, received)
+				ctx.Req.NoError(err)
+				ctx.Req.Equal("from the client", string(received))
+
+				_, err = host.Write([]byte("from the host"))
+				ctx.Req.NoError(err)
+				received = make([]byte, len("from the host"))
+				_, err = io.ReadFull(client, received)
+				ctx.Req.NoError(err)
+				ctx.Req.Equal("from the host", string(received))
+			})
 		})
-		ctx.Req.NoError(err)
-		defer dialContext.Close()
-
-		conn, err := dialContext.Dial(routerHostedName)
-
-		ctx.Req.NoError(err)
-		defer func() { _ = conn.Close() }()
-		mode, err := connE2EEMode(conn)
-		ctx.Req.NoError(err)
-		ctx.Req.Equal("libsodium", mode)
-		ctx.Req.NoError(conn.SetDeadline(time.Now().Add(10 * time.Second)))
-		_, err = conn.Write([]byte("hello"))
-		ctx.Req.NoError(err)
-		echoed := make([]byte, 5)
-		_, err = io.ReadFull(conn, echoed)
-		ctx.Req.NoError(err)
-		ctx.Req.Equal("hello", string(echoed))
-	})
-
-	t.Run("the Router tunneler dials an SDK host in libsodium mode", func(t *testing.T) {
-		ctx.NextTest(t)
-		_, hostCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
-		ctx.Req.NoError(err)
-		hostCreds.CaPool = ctx.ControllerCaPool()
-		hostContext, err := ziti.NewContext(&ziti.Config{
-			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
-			Credentials: hostCreds,
-		})
-		ctx.Req.NoError(err)
-		defer hostContext.Close()
-		listener, err := hostContext.Listen(sdkHostedName)
-		ctx.Req.NoError(err)
-		defer func() { _ = listener.Close() }()
-		terminators := ctx.AdminManagementSession.newTerminatorWatcher(sdkHosted.ID, 1)
-		terminators.waitForTerminators(10 * time.Second)
-		terminators.Close()
-		accepted := make(chan e2eeAcceptResult, 1)
-		go e2eeAcceptEdgeTo(listener, accepted)
-
-		client, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(sdkHostedPort), 5*time.Second)
-
-		ctx.Req.NoError(err)
-		defer func() { _ = client.Close() }()
-		var host edge.Conn
-		select {
-		case result := <-accepted:
-			ctx.Req.NoError(result.err)
-			host = result.conn
-		case <-time.After(10 * time.Second):
-			ctx.Req.Fail("the SDK host did not accept a connection")
-		}
-		defer func() { _ = host.Close() }()
-		mode, err := connE2EEMode(host)
-		ctx.Req.NoError(err)
-		ctx.Req.Equal("libsodium", mode)
-
-		ctx.Req.NoError(client.SetDeadline(time.Now().Add(10 * time.Second)))
-		ctx.Req.NoError(host.SetDeadline(time.Now().Add(10 * time.Second)))
-		_, err = client.Write([]byte("from the client"))
-		ctx.Req.NoError(err)
-		received := make([]byte, len("from the client"))
-		_, err = io.ReadFull(host, received)
-		ctx.Req.NoError(err)
-		ctx.Req.Equal("from the client", string(received))
-
-		_, err = host.Write([]byte("from the host"))
-		ctx.Req.NoError(err)
-		received = make([]byte, len("from the host"))
-		_, err = io.ReadFull(client, received)
-		ctx.Req.NoError(err)
-		ctx.Req.Equal("from the host", string(received))
-	})
+	}
 }

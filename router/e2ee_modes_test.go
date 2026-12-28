@@ -113,7 +113,7 @@ func newE2EEModesTestRouter(id *e2eeModesTestIdentity, ctrlCh *e2eeModesTestChan
 }
 
 func Test_Router_E2EEModes(t *testing.T) {
-	t.Run("a router whose certs have its SPIFFE ID reports the libsodium capability", func(t *testing.T) {
+	t.Run("a router whose certs have its SPIFFE ID reports a capability for each E2EE mode", func(t *testing.T) {
 		req := require.New(t)
 		cert, err := newE2EEModesTestCert(true)
 		req.NoError(err)
@@ -123,9 +123,9 @@ func Test_Router_E2EEModes(t *testing.T) {
 
 		mask := router.GetRouterCapabilities()
 
-		req.Equal([]string{"libsodium"}, router.GetE2EEModes())
+		req.Equal([]string{"tls13", "libsodium"}, router.GetE2EEModes())
 		req.True(mask.IsSet(capabilities.RouterE2EELibsodium))
-		req.False(mask.IsSet(capabilities.RouterE2EETLS13))
+		req.True(mask.IsSet(capabilities.RouterE2EETLS13))
 		req.True(mask.IsSet(capabilities.RouterE2EE), "the capabilities every router has should stay set")
 	})
 
@@ -161,7 +161,8 @@ func Test_Router_E2EEModes(t *testing.T) {
 		router.reportE2EEModes()
 
 		req.True(ctrlCh.closed.Load(), "the control channel should be closed for the router to dial again")
-		req.Equal([]string{"libsodium"}, router.GetE2EEModes())
+		req.Equal([]string{"tls13", "libsodium"}, router.GetE2EEModes())
+		req.True(router.GetRouterCapabilities().IsSet(capabilities.RouterE2EETLS13), "the next hello should report tls13")
 		req.True(router.GetRouterCapabilities().IsSet(capabilities.RouterE2EELibsodium), "the next hello should report libsodium")
 	})
 
@@ -182,6 +183,6 @@ func Test_Router_E2EEModes(t *testing.T) {
 		router.reportE2EEModes()
 
 		req.False(ctrlCh.closed.Load())
-		req.Equal([]string{"libsodium"}, router.GetE2EEModes())
+		req.Equal([]string{"tls13", "libsodium"}, router.GetE2EEModes())
 	})
 }

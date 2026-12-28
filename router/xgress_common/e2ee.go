@@ -34,7 +34,7 @@ import (
 )
 
 // E2EEModes holds the E2EE modes XgressConn implements.
-var E2EEModes = []string{e2ee.ModeLibsodium}
+var E2EEModes = []string{e2ee.ModeTls13, e2ee.ModeLibsodium}
 
 // RouterE2EEModes returns the E2EE modes a router reports to its controllers: E2EEModes when the
 // router's client cert and server cert both have the router's SPIFFE ID.
