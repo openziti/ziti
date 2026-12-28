@@ -30,6 +30,7 @@ import (
 	"github.com/openziti/edge-api/rest_model"
 	"github.com/openziti/sdk-golang/v2/ziti"
 	"github.com/openziti/sdk-golang/v2/ziti/edge"
+	"github.com/openziti/sdk-golang/v2/ziti/edge/e2ee"
 	"github.com/openziti/ziti/v2/common/eid"
 	"github.com/openziti/ziti/v2/common/netsettings"
 )
@@ -214,6 +215,133 @@ func Test_E2EE_Negotiation(t *testing.T) {
 			timedOut := errors.As(err, &netErr) && netErr.Timeout()
 			ctx.Req.False(timedOut, "the read should end before its 10 second deadline, got: %v", err)
 		})
+	})
+
+	t.Run("a dial limited to libsodium to a host limited to tls13 is denied with E2eeNoCommonMode", func(t *testing.T) {
+		ctx.NextTest(t)
+		modes := []string{"tls13", "libsodium"}
+		ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, modes))
+		ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, netsettings.Value{Type: netsettings.TypeStringList, StringList: modes}, netsettings.SourceStored, 10*time.Second),
+			"the router should hold e2ee.allowedModes = [tls13 libsodium] before the bind")
+		serviceName := eid.New()
+		_, err := mgmtClient.CreateService(serviceName, false, nil)
+		ctx.Req.NoError(err)
+		_, hostCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+		ctx.Req.NoError(err)
+		hostCreds.CaPool = ctx.ControllerCaPool()
+		hostContext, err := ziti.NewContext(&ziti.Config{
+			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+			Credentials: hostCreds,
+		})
+		ctx.Req.NoError(err)
+		defer hostContext.Close()
+		listenOptions := ziti.DefaultListenOptions()
+		listenOptions.E2EEModes = []string{e2ee.ModeTls13}
+		listener, err := hostContext.ListenWithOptions(serviceName, listenOptions)
+		ctx.Req.NoError(err)
+		defer func() { _ = listener.Close() }()
+		newTestServer(listener, echoUntilClosed).start()
+		_, dialCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+		ctx.Req.NoError(err)
+		dialCreds.CaPool = ctx.ControllerCaPool()
+		dialContext, err := ziti.NewContext(&ziti.Config{
+			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+			Credentials: dialCreds,
+		})
+		ctx.Req.NoError(err)
+		defer dialContext.Close()
+		firstConn, err := dialUntil(dialContext, serviceName, 30*time.Second)
+		ctx.Req.NoError(err, "a dial that offers every mode should reach the host once it is bound")
+		firstMode, err := connE2EEMode(firstConn)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal("tls13", firstMode)
+		ctx.Req.NoError(firstConn.Close())
+		dialOptions := &ziti.DialOptions{
+			ConnectTimeout: 10 * time.Second,
+			E2EEModes:      []string{e2ee.ModeLibsodium},
+		}
+
+		_, err = dialContext.DialWithOptions(serviceName, dialOptions)
+
+		ctx.Req.Error(err)
+		ctx.Req.True(errors.Is(err, edge.ErrE2eeNoCommonMode), "the dial failure must match edge.ErrE2eeNoCommonMode, got: %v", err)
+	})
+
+	t.Run("a dial limited to a mode the network does not allow fails with E2eeNoSupportedMode", func(t *testing.T) {
+		ctx.NextTest(t)
+		onlyTls13 := []string{"tls13"}
+		ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, onlyTls13))
+		ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, netsettings.Value{Type: netsettings.TypeStringList, StringList: onlyTls13}, netsettings.SourceStored, 10*time.Second),
+			"the router should hold e2ee.allowedModes = [tls13] before the dial")
+		serviceName := eid.New()
+		_, err := mgmtClient.CreateService(serviceName, false, nil)
+		ctx.Req.NoError(err)
+		_, dialCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+		ctx.Req.NoError(err)
+		dialCreds.CaPool = ctx.ControllerCaPool()
+		dialContext, err := ziti.NewContext(&ziti.Config{
+			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+			Credentials: dialCreds,
+		})
+		ctx.Req.NoError(err)
+		defer dialContext.Close()
+		dialOptions := &ziti.DialOptions{
+			ConnectTimeout: 10 * time.Second,
+			E2EEModes:      []string{e2ee.ModeLibsodium},
+		}
+
+		_, err = dialContext.DialWithOptions(serviceName, dialOptions)
+
+		ctx.Req.Error(err)
+		ctx.Req.True(errors.Is(err, edge.ErrE2eeNoSupportedMode), "the dial failure must match edge.ErrE2eeNoSupportedMode, got: %v", err)
+		ctx.Req.ErrorContains(err, "the E2EE modes are limited to [libsodium]")
+	})
+
+	t.Run("a host limited to a mode the network does not allow starts hosting once the network allows it", func(t *testing.T) {
+		ctx.NextTest(t)
+		onlyTls13 := []string{"tls13"}
+		ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, onlyTls13))
+		ctx.Req.True(router.WaitForNetworkSetting(allowedModesPath, netsettings.Value{Type: netsettings.TypeStringList, StringList: onlyTls13}, netsettings.SourceStored, 10*time.Second),
+			"the router should hold e2ee.allowedModes = [tls13] before the bind")
+		serviceName := eid.New()
+		_, err := mgmtClient.CreateService(serviceName, false, nil)
+		ctx.Req.NoError(err)
+		_, hostCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+		ctx.Req.NoError(err)
+		hostCreds.CaPool = ctx.ControllerCaPool()
+		hostContext, err := ziti.NewContext(&ziti.Config{
+			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+			Credentials: hostCreds,
+		})
+		ctx.Req.NoError(err)
+		defer hostContext.Close()
+		listenOptions := ziti.DefaultListenOptions()
+		listenOptions.E2EEModes = []string{e2ee.ModeLibsodium}
+		listener, err := hostContext.ListenWithOptions(serviceName, listenOptions)
+		ctx.Req.NoError(err)
+		defer func() { _ = listener.Close() }()
+		newTestServer(listener, echoUntilClosed).start()
+		_, dialCreds, err := mgmtClient.CreateAndEnrollOttIdentity(false)
+		ctx.Req.NoError(err)
+		dialCreds.CaPool = ctx.ControllerCaPool()
+		dialContext, err := ziti.NewContext(&ziti.Config{
+			ZtAPI:       "https://" + ctx.ApiHost + EdgeClientApiPath,
+			Credentials: dialCreds,
+		})
+		ctx.Req.NoError(err)
+		defer dialContext.Close()
+		_, err = dialContext.Dial(serviceName)
+		ctx.Req.Error(err, "the host should not be hosting while the network allows only tls13")
+		modes := []string{"tls13", "libsodium"}
+		ctx.Req.NoError(mgmtClient.UpdateNetworkSetting(allowedModesPath, modes))
+
+		conn, err := dialUntil(dialContext, serviceName, 30*time.Second)
+
+		ctx.Req.NoError(err, "the host should bind with libsodium after the network allows it")
+		defer func() { _ = conn.Close() }()
+		mode, err := connE2EEMode(conn)
+		ctx.Req.NoError(err)
+		ctx.Req.Equal("libsodium", mode)
 	})
 
 	t.Run("a host bound with a mode the network stopped allowing binds again with an allowed mode", func(t *testing.T) {
