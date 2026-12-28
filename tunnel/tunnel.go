@@ -95,9 +95,9 @@ func Run(zitiConn edge.Conn, clientConn net.Conn, halfClose bool) {
 	doneSend := make(chan int64)
 	doneRecv := make(chan int64)
 
-	go myCopy(clientConn, zitiConn, doneSend, halfClose, zitiConn.GetCircuitId())
+	go myCopy(clientConn, zitiConn, doneSend, halfClose, zitiConn.GetCircuitId(), zitiConn.GetMaxChunkSize())
 
-	go myCopy(zitiConn, clientConn, doneRecv, halfClose, zitiConn.GetCircuitId())
+	go myCopy(zitiConn, clientConn, doneRecv, halfClose, zitiConn.GetCircuitId(), zitiConn.GetMaxChunkSize())
 
 	defer func() {
 		_ = clientConn.Close()
@@ -116,7 +116,10 @@ func Run(zitiConn edge.Conn, clientConn net.Conn, halfClose bool) {
 	log.Infof("tunnel closed: %d bytes sent; %d bytes received", n2, n1)
 }
 
-func myCopy(dst net.Conn, src net.Conn, done chan int64, halfClose bool, circuitId string) {
+// myCopy copies src to dst until src ends. It reads at most maxChunkSize bytes at a time, the most
+// the ziti conn sends in one message. This ensures that a UDP payload is not split on the way to
+// a tunneler that reads smaller messages.
+func myCopy(dst net.Conn, src net.Conn, done chan int64, halfClose bool, circuitId string, maxChunkSize int) {
 	loggerFields := logrus.Fields{
 		"src-remote": src.RemoteAddr(), "src-local": src.LocalAddr(),
 		"dst-local": dst.LocalAddr(), "dst-remote": dst.RemoteAddr(),
@@ -135,9 +138,7 @@ func myCopy(dst net.Conn, src net.Conn, done chan int64, halfClose bool, circuit
 	}()
 
 	defer log.Info("stopping pipe")
-	// use smaller copyBuf so UDP payloads aren't chunked when sending to tunnelers with smaller MTU.
-	// 17 bytes covers encryption overhead.
-	copyBuf := make([]byte, 0x4000-17)
+	copyBuf := make([]byte, maxChunkSize)
 	n, err := io.CopyBuffer(dst, src, copyBuf)
 	done <- n
 
