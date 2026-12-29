@@ -570,6 +570,22 @@ func (helper *ManagementHelperClient) GetIdentityAuthenticators(identityId strin
 	return resp.Payload.Data, nil
 }
 
+// RequestExtendAuthenticator asks the identity that owns the certificate authenticator to extend its client
+// certificate, and to roll its private key when rollKeys is true.
+func (helper *ManagementHelperClient) RequestExtendAuthenticator(authenticatorId string, rollKeys bool) error {
+	extendParams := managementAuthenticator.NewRequestExtendAuthenticatorParams()
+	extendParams.ID = authenticatorId
+	extendParams.RequestExtendAuthenticator = &rest_model.RequestExtendAuthenticator{
+		RollKeys: rollKeys,
+	}
+
+	if _, err := helper.API.Authenticator.RequestExtendAuthenticator(extendParams, nil); err != nil {
+		return fmt.Errorf("failed to request authenticator extension: %w", rest_util.WrapErr(err))
+	}
+
+	return nil
+}
+
 func (helper *ManagementHelperClient) RefreshEnrollmentJwt(id string) (*rest_model.EnrollmentDetail, error) {
 	refreshParams := &managementEnrollment.RefreshEnrollmentParams{
 		ID: id,
