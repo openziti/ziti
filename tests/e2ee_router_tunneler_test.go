@@ -36,7 +36,7 @@ import (
 )
 
 // e2eeTunnelerIntercepts replaces the services that the tunnel listener of a router intercepts.
-// It runs as a router config tweak, which can't return an error, so it keeps the error in err.
+// Router config tweaks cannot return an error. The error is stored in err.
 type e2eeTunnelerIntercepts struct {
 	services []interface{}
 	err      error

@@ -28,7 +28,6 @@ import (
 // Test_NewDatastoreHoldsBuiltInE2EEModes verifies that a new datastore starts with the built-in
 // E2EE modes.
 func Test_NewDatastoreHoldsBuiltInE2EEModes(t *testing.T) {
-	// the test context initializes a new datastore
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()
 
@@ -43,7 +42,7 @@ func Test_NewDatastoreHoldsBuiltInE2EEModes(t *testing.T) {
 }
 
 // Test_Migration_AddBuiltInE2EEModes verifies that the migration adds the built-in E2EE modes a
-// datastore lacks and leaves the ones it holds as they are.
+// datastore is missing and does not change the ones it has.
 func Test_Migration_AddBuiltInE2EEModes(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Cleanup()

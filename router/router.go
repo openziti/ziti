@@ -155,8 +155,7 @@ func (self *Router) GetRouterCapabilities() *capabilities.RouterCapabilityMask {
 	return mask
 }
 
-// GetE2EEModes returns the E2EE modes the router reports to its controllers. They are the modes
-// the router hosts circuits in.
+// GetE2EEModes returns the E2EE modes the router reports to its controllers.
 func (self *Router) GetE2EEModes() []string {
 	if modes := self.e2eeModes.Load(); modes != nil {
 		return *modes
@@ -164,9 +163,9 @@ func (self *Router) GetE2EEModes() []string {
 	return nil
 }
 
-// reportE2EEModes reads the E2EE modes from the router's certs. When they differ from the modes
-// the router reported, it stores them and closes the control channels. The router then dials its
-// controllers again and reports the modes in the hello.
+// reportE2EEModes reads the E2EE modes from the router's certs and reports them to the
+// controllers when they have changed. The control channels are closed and dialed again because
+// capabilities are only sent in the hello.
 func (self *Router) reportE2EEModes() {
 	modes := xgress_common.RouterE2EEModes(self.config.Id)
 	if slices.Equal(modes, self.GetE2EEModes()) {

@@ -39,10 +39,10 @@ const (
 	e2eeHeaderMin = sdkedge.E2EESupportedModesHeader
 	e2eeHeaderMax = sdkedge.E2EEPeerDataHeaderMax
 
-	// e2eeReservedHeaderLimit is the most bytes one header below E2EEPeerDataHeaderMin can hold.
+	// e2eeReservedHeaderLimit is the maximum size in bytes of a header below E2EEPeerDataHeaderMin.
 	e2eeReservedHeaderLimit = 256 * 1024
 
-	// e2eePeerDataLimit is the most bytes the peer data headers can hold together.
+	// e2eePeerDataLimit is the maximum total size in bytes of the peer data headers.
 	e2eePeerDataLimit = 256 * 1024
 )
 
@@ -107,10 +107,9 @@ func NewE2eeLegacyNotAllowedError(side string) *EdgeError {
 	}
 }
 
-// checkE2EESupportedModes decides whether a router denies a connect or a bind from the E2EE
-// Supported Modes header alone. A request without the header is denied when allowLegacy is false.
-// A header that can't be parsed or names no entry of allowed is denied. It returns nil when the
-// controller is left to decide.
+// checkE2EESupportedModes returns an error when a router can deny a connect or a bind using only
+// the E2EE Supported Modes header: the header is missing and Legacy E2EE is not allowed, or the
+// header does not name an allowed mode.
 func checkE2EESupportedModes(allowed []netsettings.E2EEMode, allowLegacy bool, headers channel.Headers, side string) *EdgeError {
 	header, sent := headers[sdkedge.E2EESupportedModesHeader]
 	if !sent {
@@ -133,8 +132,8 @@ func checkE2EESupportedModes(allowed []netsettings.E2EEMode, allowLegacy bool, h
 }
 
 // NewE2eeModeNoLongerAllowedError creates an EdgeError with the ErrorCodeE2eeModeNoLongerAllowed
-// code and the provided message, for a bind that a router closes because the network stopped
-// allowing its E2EE modes.
+// code and the provided message. It is used when a router closes a bind because the network no
+// longer allows its E2EE modes.
 func NewE2eeModeNoLongerAllowedError(msg string) *EdgeError {
 	return &EdgeError{
 		Message:   msg,
@@ -143,10 +142,8 @@ func NewE2eeModeNoLongerAllowedError(msg string) *EdgeError {
 	}
 }
 
-// checkE2EEModesOfBind decides whether a router closes a bind after the Network Settings
-// changed. hostData is the peer data of the bind. It returns an E2eeModeNoLongerAllowed error
-// when a new bind with the same E2EE Supported Modes header would be denied, nil when the bind
-// is kept.
+// checkE2EEModesOfBind returns an E2eeModeNoLongerAllowed error when the Network Settings no
+// longer allow the E2EE Supported Modes header of a bind. hostData is the peer data of the bind.
 func checkE2EEModesOfBind(allowed []netsettings.E2EEMode, allowLegacy bool, hostData map[uint32][]byte) *EdgeError {
 	headers := channel.Headers{}
 	if header, sent := hostData[uint32(sdkedge.E2EESupportedModesHeader)]; sent {
@@ -161,9 +158,8 @@ func checkE2EEModesOfBind(allowed []netsettings.E2EEMode, allowLegacy bool, host
 }
 
 // closeBindsWithE2EEModesNotAllowed closes the binds whose E2EE modes the router's copy of the
-// Network Settings does not allow. Each SDK gets an E2eeModeNoLongerAllowed error and the
-// terminator is removed from the controller. This ensures that a host binds again with modes
-// the network allows.
+// Network Settings does not allow. Each SDK is sent an E2eeModeNoLongerAllowed error. The
+// terminator is removed from the controller.
 func (self *hostedServiceRegistry) closeBindsWithE2EEModesNotAllowed() {
 	settings := self.stateManager.GetNetworkSettings()
 	allowed := netsettings.E2EEAllowedModes.Load(settings)
@@ -248,7 +244,7 @@ type circuitJwtCheck struct {
 	circuitId string
 	serviceId string
 
-	// side is "dialer" when the router holds the dialer and "host" when it holds the host.
+	// side is "dialer" when the dialer is attached to the router and "host" when the host is.
 	side string
 
 	// endpoint is the attached dialer or host, in the form common.CircuitEndpoint returns.
@@ -256,9 +252,8 @@ type circuitJwtCheck struct {
 }
 
 // checkCircuitJwt checks the Circuit JWT in a circuit's peer data against what the router knows
-// about its end of the circuit. A Circuit JWT is required unless the E2EE Determined Mode is
-// legacy or absent. One that is present is checked whatever the mode: its signature, its circuit
-// id, its service id, and the endpoint claim for the router's side.
+// about its end of the circuit. The Circuit JWT is required unless the E2EE Determined Mode is
+// legacy or missing.
 func checkCircuitJwt(parser circuitJwtParser, peerData map[uint32][]byte, check circuitJwtCheck) error {
 	mode, hasMode := peerData[uint32(sdkedge.E2EEDeterminedModeHeader)]
 	circuitJwt, hasJwt := peerData[uint32(sdkedge.E2EECircuitJWTHeader)]
@@ -296,8 +291,8 @@ func checkCircuitJwt(parser circuitJwtParser, peerData map[uint32][]byte, check 
 }
 
 // checkDialCircuitJwt checks the Circuit JWT of a circuit the controller created for a dial of
-// serviceId by the attached SDK. When the check fails it reports an ingress fault for the circuit
-// to the controller and returns an EdgeError.
+// the service by the attached SDK. When the check fails it reports an ingress fault for the
+// circuit to the controller and returns an EdgeError.
 func (self *edgeClientConn) checkDialCircuitJwt(response *ctrl_msg.CreateCircuitV2Response, serviceId string, ctrlId string) error {
 	err := checkCircuitJwt(self.listener.factory.stateManager, response.PeerData, circuitJwtCheck{
 		circuitId: response.CircuitId,
@@ -315,7 +310,7 @@ func (self *edgeClientConn) checkDialCircuitJwt(response *ctrl_msg.CreateCircuit
 
 // checkE2EEHeaders checks the E2EE headers of a connect or a bind: their size limits first, then
 // the E2EE Supported Modes header against the router's copy of the Network Settings. side is
-// "dialer" for a connect and "host" for a bind. It returns nil when the request can go on.
+// "dialer" for a connect and "host" for a bind.
 func (self *edgeClientConn) checkE2EEHeaders(headers channel.Headers, side string) *EdgeError {
 	if err := checkE2EEHeaderSizes(headers); err != nil {
 		return err
@@ -325,8 +320,7 @@ func (self *edgeClientConn) checkE2EEHeaders(headers channel.Headers, side strin
 	return checkE2EESupportedModes(netsettings.E2EEAllowedModes.Load(settings), netsettings.E2EEAllowLegacy.Load(settings), headers, side)
 }
 
-// checkE2EEHeaderSizes checks the E2EE headers an SDK sent against their size limits. It returns
-// nil when every header is within its limit.
+// checkE2EEHeaderSizes checks the E2EE headers an SDK sent against their size limits.
 func checkE2EEHeaderSizes(headers channel.Headers) *EdgeError {
 	var ids []int32
 	for id := range headers {
@@ -366,7 +360,7 @@ func checkE2EEHeaderSizes(headers channel.Headers) *EdgeError {
 }
 
 // addE2EEPeerDataFromSdk copies the E2EE headers an SDK sent that a router relays into peerData.
-// It checks no size limit: see checkE2EEHeaderSizes.
+// See checkE2EEHeaderSizes for the size limits.
 func addE2EEPeerDataFromSdk(peerData map[uint32][]byte, headers channel.Headers) {
 	for id, value := range headers {
 		if isE2EEHeaderRelayedFromSdk(id) {

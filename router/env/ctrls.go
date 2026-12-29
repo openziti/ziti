@@ -545,9 +545,8 @@ func (self *networkControllers) connectToController(endpoint string, addr transp
 	return nil
 }
 
-// capabilitiesAreCurrent reports whether helloHeaders, the hello headers of a control channel
-// dial, hold the capabilities the router has now. The capabilities can change while a dial runs.
-// This ensures that a controller does not keep capabilities the router no longer reports.
+// capabilitiesAreCurrent reports whether the hello headers of a control channel dial have the
+// router's current capabilities. The capabilities can change while a dial runs.
 func (self *networkControllers) capabilitiesAreCurrent(helloHeaders channel.Headers) bool {
 	current, err := self.dialEnv.GetChannelHeaders()
 	if err != nil {

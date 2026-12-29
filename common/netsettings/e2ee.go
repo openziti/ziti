@@ -29,16 +29,16 @@ const (
 	E2EEModeLibsodium E2EEMode = "libsodium"
 	E2EEModeTLS13     E2EEMode = "tls13"
 
-	// E2EEModeLegacy is the mode the controller picks when an endpoint runs Legacy E2EE. It is a
-	// reserved name: no mode entity can take it and it is never an allowed mode.
+	// E2EEModeLegacy is the mode the controller picks when an endpoint uses Legacy E2EE. The name
+	// is reserved and cannot be used by an E2EE mode or in e2ee.allowedModes.
 	E2EEModeLegacy E2EEMode = "legacy"
 
-	// E2EEModeNameMaxLength is the most characters a mode name can hold.
+	// E2EEModeNameMaxLength is the maximum length of an E2EE mode name.
 	E2EEModeNameMaxLength = 64
 )
 
-// ValidateE2EEModeName returns an error unless name holds 1 to 64 characters from a-z, 0-9, and
-// '-' and is not the reserved name legacy.
+// ValidateE2EEModeName returns an error unless name is 1 to 64 characters from a-z, 0-9, and '-'
+// and is not the reserved name legacy.
 func ValidateE2EEModeName(name string) error {
 	if name == "" {
 		return errors.New("a mode name is required")
@@ -57,9 +57,9 @@ func ValidateE2EEModeName(name string) error {
 	return nil
 }
 
-// ParseE2EESupportedModes returns the mode names in an E2EE Supported Modes header: names
-// separated by commas with no spaces. It returns an error for an empty header and for any name
-// ValidateE2EEModeName rejects, the reserved name legacy included.
+// ParseE2EESupportedModes returns the mode names in an E2EE Supported Modes header, which are
+// separated by commas without spaces. It returns an error for an empty header and for invalid
+// names. See ValidateE2EEModeName for details.
 func ParseE2EESupportedModes(header []byte) ([]E2EEMode, error) {
 	if len(header) == 0 {
 		return nil, errors.New("no mode names")
@@ -76,8 +76,7 @@ func ParseE2EESupportedModes(header []byte) ([]E2EEMode, error) {
 }
 
 // E2EEAllowedModes holds the end-to-end encryption modes the network allows, in order of
-// precedence. Its Validate checks the form of each name. The controller checks that each name
-// belongs to a mode it holds.
+// precedence.
 var E2EEAllowedModes = Register(Setting[[]E2EEMode]{
 	Path:                     "e2ee.allowedModes",
 	Type:                     TypeEnumList,

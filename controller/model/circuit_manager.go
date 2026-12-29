@@ -177,8 +177,8 @@ type CreateCircuitParams interface {
 // CircuitPeerDataParams is implemented by CreateCircuitParams whose peer data for the terminating
 // router depends on the terminator selected for the circuit.
 type CircuitPeerDataParams interface {
-	// GetPeerData returns the peer data sent to the terminating router of the circuit with id
-	// circuitId. It is called once per route attempt, after terminator selection. An error
-	// fails the circuit.
+	// GetPeerData returns the peer data sent to the terminating router of the circuit. It is
+	// called once per route attempt, after terminator selection. The circuit fails when an error
+	// is returned.
 	GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error)
 }

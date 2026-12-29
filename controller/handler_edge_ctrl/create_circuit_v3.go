@@ -292,7 +292,8 @@ func (self *connectV3CircuitParams) GetCircuitTags(t xt.CostedTerminator) map[st
 	})
 }
 
-// GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.
+// GetPeerData returns the peer data sent to the terminating router of the circuit. See
+// e2eeDecision.peerData for details.
 func (self *connectV3CircuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
 	return self.reqCtx.e2eePeerData(self.clientId.Data, circuitId, terminator)
 }

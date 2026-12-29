@@ -20,7 +20,8 @@ import (
 	"github.com/openziti/sdk-golang/v2/ziti/edge/e2ee"
 )
 
-// applyE2EEOffer writes the E2EE headers of offer to the peer data of a create circuit request.
+// applyE2EEOffer writes the E2EE headers of the e2ee.Offer to the peer data of a create circuit
+// request.
 func applyE2EEOffer(offer *e2ee.Offer, peerData map[uint32][]byte) {
 	headers := map[int32][]byte{}
 	offer.ApplyTo(headers)

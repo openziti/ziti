@@ -31,8 +31,8 @@ import (
 )
 
 // EdgeRouterChannelHelper is a channel to an edge router, opened as the identity of an SDK context
-// with a session for one service. A test uses it to send Connect and Bind messages with headers
-// that the SDK does not send. No method accepts *testing.T.
+// with a session for one service. It is used to send Connect and Bind messages with headers that
+// the SDK does not send.
 type EdgeRouterChannelHelper struct {
 	channel.Channel
 	sessionToken  string
@@ -163,7 +163,7 @@ func (helper *EdgeRouterChannelHelper) Bind(headers channel.Headers, timeout tim
 	return msg.WithTimeout(timeout).SendForReply(helper.Channel)
 }
 
-// WaitForBindSuccess returns nil once the edge router reports that the controller holds the
+// WaitForBindSuccess returns nil once the edge router reports that the controller has the
 // terminator of a bind.
 func (helper *EdgeRouterChannelHelper) WaitForBindSuccess(timeout time.Duration) error {
 	select {

@@ -45,8 +45,8 @@ func RouterE2EEModes(routerId *identity.TokenId) []string {
 	return slices.Clone(E2EEModes)
 }
 
-// ControllerHasE2EE reports whether the controller of the control channel ch picks an E2EE mode
-// for each circuit.
+// ControllerHasE2EE reports whether the controller of the given control channel picks an E2EE
+// mode for each circuit.
 func ControllerHasE2EE(ch channel.Channel) bool {
 	if ch == nil || ch.Underlay() == nil {
 		return false
@@ -54,10 +54,9 @@ func ControllerHasE2EE(ch channel.Channel) bool {
 	return capabilities.IsCapable(ch.Underlay().Headers(), capabilities.ControllerE2EE)
 }
 
-// NewE2EENegotiation returns the e2ee.Negotiation of the router for a circuit of serviceId that
-// the router dials or hosts itself. SupportedModes holds the modes of implemented that the
-// Network Settings allow. It is empty while the router's client cert or server cert does not have
-// the router's SPIFFE ID.
+// NewE2EENegotiation returns the e2ee.Negotiation of the router for a circuit that the router
+// dials or hosts itself. SupportedModes is empty when the router's client cert or server cert
+// does not have the router's SPIFFE ID.
 func NewE2EENegotiation(routerId *identity.TokenId, settings *netsettings.Values, keyfunc jwt.Keyfunc, implemented []string, serviceId string, role e2ee.Role) *e2ee.Negotiation {
 	negotiation := &e2ee.Negotiation{
 		AllowLegacy: netsettings.E2EEAllowLegacy.Load(settings),
@@ -91,9 +90,9 @@ func NewE2EENegotiation(routerId *identity.TokenId, settings *netsettings.Values
 	return negotiation
 }
 
-// RouterE2EECertificate returns the certificate the router presents to its peer for role, the
-// client cert for a dialer and the server cert for a host, and the trust domain of the SPIFFE ID
-// in the client cert. It returns an error unless both certs have the SPIFFE ID
+// RouterE2EECertificate returns the certificate the router presents to its peer for the given
+// role, the client cert for a dialer and the server cert for a host, and the trust domain of the
+// SPIFFE ID in the client cert. It returns an error unless both certs have the SPIFFE ID
 // spiffe://<trust domain>/router/<router id>.
 func RouterE2EECertificate(routerId *identity.TokenId, role e2ee.Role) (*tls.Certificate, string, error) {
 	if routerId == nil || routerId.Identity == nil {
@@ -141,9 +140,8 @@ func RouterE2EECertificate(routerId *identity.TokenId, role e2ee.Role) (*tls.Cer
 	return clientCert, trustDomain, nil
 }
 
-// CheckE2EECircuit checks the E2EE mode and the Circuit JWT in the peer data of circuitId against
-// offer. It returns an error for a mode XgressConn does not implement, and for a mode other than
-// legacy when offer sent no modes.
+// CheckE2EECircuit checks the E2EE mode and the Circuit JWT in the peer data of a circuit and
+// returns the e2ee.Circuit. It returns an error for E2EE modes XgressConn does not implement.
 func CheckE2EECircuit(offer *e2ee.Offer, peerData map[uint32][]byte, circuitId string) (*e2ee.Circuit, error) {
 	headers := make(map[int32][]byte, len(peerData))
 	for k, v := range peerData {

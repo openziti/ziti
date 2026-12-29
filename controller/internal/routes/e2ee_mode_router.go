@@ -99,7 +99,7 @@ func (r *E2EEModeRouter) Update(ae *env.AppEnv, rc *response.RequestContext, par
 	})
 }
 
-// Patch handles PATCH /e2ee-modes/{id}. It changes the description or tags the request holds.
+// Patch handles PATCH /e2ee-modes/{id}. It changes the description or tags the request has.
 func (r *E2EEModeRouter) Patch(ae *env.AppEnv, rc *response.RequestContext, params e2ee_mode.PatchE2eeModeParams) {
 	Patch(rc, func(id string, fields fields.UpdatedFields) error {
 		return ae.Managers.E2EEMode.Update(MapPatchE2EEModeToModel(params.ID, params.E2eeMode), fields.FilterMaps("tags"), rc.NewChangeContext())

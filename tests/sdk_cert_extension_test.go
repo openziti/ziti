@@ -33,8 +33,8 @@ import (
 
 // Test_Sdk_CertExtension covers the Go SDK extending its identity's client certificate. The SDK extends when
 // the controller requests it, uses the new certificate in memory, and emits EventAuthenticatorCertExtended
-// with the new certificate and the CA bundle as PEM. The SDK does not write a file. The controller stops
-// accepting the previous certificate once the new one is confirmed.
+// with the new certificate and the CA bundle as PEM values. The SDK itself does not persist them. The
+// controller stops accepting the previous certificate once the new one is confirmed.
 func Test_Sdk_CertExtension(t *testing.T) {
 	ctx := NewTestContext(t)
 	defer ctx.Teardown()

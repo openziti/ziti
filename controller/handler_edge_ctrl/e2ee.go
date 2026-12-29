@@ -49,11 +49,9 @@ const (
 	e2eeModeCircuitTag = "e2eeMode"
 )
 
-// pickE2EEMode returns the E2EE mode for a circuit: the first entry of allowed that the dialer
-// and the host both sent in their E2EE Supported Modes header. It returns legacy when a side sent
-// no header and allowLegacy is true. A side whose header holds no allowed mode is denied before
-// any mode is picked. Two sides that both sent a header and share no allowed mode are denied
-// whatever allowLegacy is.
+// pickE2EEMode returns the E2EE mode for a circuit: the first allowed mode that the dialer and
+// the host both sent in their E2EE Supported Modes header. It returns legacy when a side did not
+// send the header and Legacy E2EE is allowed. It returns an error when a mode cannot be picked.
 func pickE2EEMode(allowed []netsettings.E2EEMode, allowLegacy bool, dialerPeerData, hostPeerData map[uint32][]byte) (netsettings.E2EEMode, controllerError) {
 	dialerModes, dialerSent, err := allowedE2EEModes(allowed, dialerPeerData, e2eeSideDialer)
 	if err != nil {
@@ -82,9 +80,9 @@ func pickE2EEMode(allowed []netsettings.E2EEMode, allowLegacy bool, dialerPeerDa
 	return netsettings.E2EEModeLegacy, nil
 }
 
-// allowedE2EEModes returns the entries of allowed, in the order of allowed, that the E2EE
-// Supported Modes header in peerData names. sent is false when peerData holds no such header. A
-// header that can't be parsed or names no entry of allowed is an E2eeNoSupportedModeError.
+// allowedE2EEModes returns the allowed modes that the E2EE Supported Modes header in peerData
+// names, in order of precedence. sent is false when peerData does not have the header. It returns
+// an E2eeNoSupportedModeError when the header cannot be parsed or does not name an allowed mode.
 func allowedE2EEModes(allowed []netsettings.E2EEMode, peerData map[uint32][]byte, side string) (modes []netsettings.E2EEMode, sent bool, err controllerError) {
 	header, sent := peerData[uint32(edge.E2EESupportedModesHeader)]
 	if !sent {
@@ -110,14 +108,10 @@ type e2eeConnectedRouters interface {
 	GetConnectedRouter(routerId string) *model.Router
 }
 
-// e2eeHostPeerData returns the peer data that the mode pick reads for the host of a circuit to
-// terminator. An edge terminator has the peer data of its bind. A tunnel or edge_transport
-// terminator is hosted by the Router it is on. Its E2EE Supported Modes header holds the entries
-// of allowed that the Router reported as capabilities when it connected. A terminator of any
-// other binding does not have the header.
-//
-// This ensures that a circuit to a Router gets a mode the Router implements now. A Router can
-// reconnect with other modes than it had when the terminator was created.
+// e2eeHostPeerData returns the peer data used to pick the E2EE mode for the host of a circuit to
+// the terminator. Edge terminators use the peer data of their bind. Tunnel and edge_transport
+// terminators are hosted by the Router they are on and use the allowed E2EE modes that Router
+// reported when it connected.
 func e2eeHostPeerData(terminator xt.Terminator, allowed []netsettings.E2EEMode, routers e2eeConnectedRouters) map[uint32][]byte {
 	binding := terminator.GetBinding()
 	if binding == common.EdgeBinding {
@@ -160,15 +154,15 @@ type e2eeDecision struct {
 	// issueJWT is true when the dialer or the host sent an E2EE Supported Modes header.
 	issueJWT bool
 
-	// dialNonce is the dialer's dial nonce, empty when it sent none.
+	// dialNonce is the dialer's dial nonce. It is empty when the dialer did not send one.
 	dialNonce string
 
-	// circuitJWT is the signed Circuit JWT, empty when none was issued.
+	// circuitJWT is the signed Circuit JWT. It is empty when one was not issued.
 	circuitJWT string
 }
 
-// decideE2EE picks the E2EE mode of a circuit and checks the dialer's dial nonce. A dial nonce
-// is required unless the mode is legacy. One that is present is checked whatever the mode.
+// decideE2EE picks the E2EE mode of a circuit and checks the dialer's dial nonce. The dial nonce
+// is required unless the mode is legacy.
 func decideE2EE(allowed []netsettings.E2EEMode, allowLegacy bool, dialerPeerData, hostPeerData map[uint32][]byte) (*e2eeDecision, controllerError) {
 	nonce, nonceSent := dialerPeerData[uint32(edge.E2EEDialNonceHeader)]
 	if nonceSent {
@@ -196,8 +190,7 @@ func decideE2EE(allowed []netsettings.E2EEMode, allowLegacy bool, dialerPeerData
 	}, nil
 }
 
-// addCircuitTag sets the e2eeMode tag in tags to the mode of the decision and returns tags. It
-// sets nothing when there is no decision.
+// addCircuitTag sets the e2eeMode tag to the picked E2EE mode and returns the tags.
 func (self *e2eeDecision) addCircuitTag(tags map[string]string) map[string]string {
 	if self != nil {
 		tags[e2eeModeCircuitTag] = string(self.mode)
@@ -205,10 +198,9 @@ func (self *e2eeDecision) addCircuitTag(tags map[string]string) map[string]strin
 	return tags
 }
 
-// peerData returns a copy of peerData with the decision applied. It removes any E2EE Determined
-// Mode and E2EE Circuit JWT header a peer supplied. When a side sent an E2EE Supported Modes
-// header it writes the picked mode and the Circuit JWT. It drops the Legacy E2EE public key
-// unless the mode is legacy.
+// peerData returns a copy of the given peer data with the picked E2EE mode and the Circuit JWT
+// set. E2EE Determined Mode and E2EE Circuit JWT headers supplied by a peer are removed. The
+// Legacy E2EE public key is removed unless the mode is legacy.
 func (self *e2eeDecision) peerData(peerData map[uint32][]byte) map[uint32][]byte {
 	result := make(map[uint32][]byte, len(peerData)+2)
 	for k, v := range peerData {
@@ -244,8 +236,8 @@ type e2eeCircuit struct {
 	mode      netsettings.E2EEMode
 }
 
-// newE2EECircuitJWT returns the signed Circuit JWT for circuit, issued at issuedAt and valid for
-// common.CircuitJWTDuration. Only a legacy circuit may have no dial nonce.
+// newE2EECircuitJWT returns the signed Circuit JWT for the circuit, valid for
+// common.CircuitJWTDuration. The dial nonce is required unless the mode is legacy.
 func newE2EECircuitJWT(signer jwtsigner.Signer, circuit *e2eeCircuit, issuedAt time.Time) (string, error) {
 	if circuit.issuer == "" {
 		return "", errors.New("circuit JWT has no issuer")
@@ -285,8 +277,8 @@ func newE2EECircuitJWT(signer jwtsigner.Signer, circuit *e2eeCircuit, issuedAt t
 	})
 }
 
-// e2eeCircuitEndpoint returns the z_ii or z_ti value for identity: router/<id> for a Router-type
-// identity, identity/<id> for any other.
+// e2eeCircuitEndpoint returns the z_ii or z_ti value for the identity: router/<id> for a
+// Router-type identity, identity/<id> for other identities.
 func e2eeCircuitEndpoint(identity *model.Identity) string {
 	if identity.IdentityTypeId == db.RouterIdentityType {
 		return common.CircuitEndpoint(common.CircuitEndpointKindRouter, identity.Id)
@@ -328,9 +320,9 @@ func e2eeCircuitHost(terminator xt.Terminator, identities e2eeIdentityReader) (s
 	return e2eeCircuitEndpoint(host), nil
 }
 
-// newTerminatorCircuitJWT returns the signed Circuit JWT for a circuit from dialer to terminator.
-// dialer is the z_ii value. It returns an empty string for a legacy circuit to an edge or tunnel
-// terminator whose hosting identity does not exist.
+// newTerminatorCircuitJWT returns the signed Circuit JWT for a circuit from the dialer to the
+// terminator. dialer is the z_ii value. It returns an empty string for a legacy circuit to an edge
+// or tunnel terminator whose hosting identity does not exist.
 func newTerminatorCircuitJWT(appEnv *env.AppEnv, decision *e2eeDecision, dialer string, serviceId string, circuitId string, terminator xt.Terminator) (string, error) {
 	host, err := e2eeCircuitHost(terminator, appEnv.GetManagers().Identity)
 	if err != nil {
@@ -368,11 +360,9 @@ func NewRouterListenerE2EE(appEnv *env.AppEnv) *RouterListenerE2EE {
 }
 
 // GetPeerData returns the peer data sent to the terminating router of a circuit that a listener
-// of sourceRouter dials to terminator, and the e2eeMode tag of the circuit. The mode is legacy:
-// the E2EE Supported Modes header and the E2EE Dial Nonce header in dialerPeerData are dropped,
-// as a client of the listener supplies dialerPeerData and the Router does not implement the
-// modes. The Circuit JWT names sourceRouter as the dialer. This ensures that the host of the
-// circuit has an identifiable dialer to validate as its peer.
+// of sourceRouter dials to the terminator, and the e2eeMode tag of the circuit. The mode is always
+// legacy as the Router does not implement E2EE modes for its listeners. The Circuit JWT names
+// sourceRouter as the dialer.
 func (self *RouterListenerE2EE) GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, map[string]string, error) {
 	legacyPeerData := withoutE2EEDialHeaders(dialerPeerData)
 
@@ -402,9 +392,8 @@ type e2eeCircuits interface {
 	RemoveCircuit(circuitId string, now bool) error
 }
 
-// circuitsWithE2EEModeNotAllowed returns the entries of circuits whose e2eeMode tag names a mode
-// that is not in allowed. A circuit tagged legacy is returned when allowLegacy is false. A
-// circuit without the tag is never returned.
+// circuitsWithE2EEModeNotAllowed returns the circuits whose e2eeMode tag names a mode that is not
+// allowed.
 func circuitsWithE2EEModeNotAllowed(circuits []*model.Circuit, allowed []netsettings.E2EEMode, allowLegacy bool) []*model.Circuit {
 	var result []*model.Circuit
 	for _, circuit := range circuits {
@@ -425,8 +414,8 @@ func circuitsWithE2EEModeNotAllowed(circuits []*model.Circuit, allowed []netsett
 	return result
 }
 
-// removeCircuitsWithE2EEModeNotAllowed removes the circuits whose E2EE mode the Network Settings
-// in settings do not allow.
+// removeCircuitsWithE2EEModeNotAllowed removes the circuits whose E2EE mode the given Network
+// Settings do not allow.
 func removeCircuitsWithE2EEModeNotAllowed(circuits e2eeCircuits, settings *netsettings.Values) {
 	allowed := netsettings.E2EEAllowedModes.Load(settings)
 	allowLegacy := netsettings.E2EEAllowLegacy.Load(settings)
@@ -444,9 +433,8 @@ func removeCircuitsWithE2EEModeNotAllowed(circuits e2eeCircuits, settings *netse
 }
 
 // RemoveCircuitsOnE2EESettingsChange removes the circuits of this controller whose E2EE mode is
-// not allowed each time the e2ee.allowedModes or the e2ee.allowLegacy Network Setting changes.
-// This ensures that a dialer gets a mode the network allows on its next dial. It runs until
-// appEnv closes.
+// not allowed each time the e2ee.allowedModes or the e2ee.allowLegacy Network Setting changes. It
+// runs until appEnv closes.
 func RemoveCircuitsOnE2EESettingsChange(appEnv *env.AppEnv) {
 	settings := appEnv.GetNetworkSettings()
 	changed := make(chan struct{}, 1)
@@ -491,8 +479,8 @@ func withoutE2EEDialHeaders(peerData map[uint32][]byte) map[uint32][]byte {
 	return result
 }
 
-// validateE2EEDialNonce checks the E2EE Dial Nonce header in the dialer's peer data: 16 to 64
-// characters from A-Z, a-z, 0-9, '-', and '_'. A dialer that sent none is denied.
+// validateE2EEDialNonce checks that the dialer's peer data has an E2EE Dial Nonce header of 16 to
+// 64 characters from A-Z, a-z, 0-9, '-', and '_'.
 func validateE2EEDialNonce(dialerPeerData map[uint32][]byte) controllerError {
 	nonce, sent := dialerPeerData[uint32(edge.E2EEDialNonceHeader)]
 	if !sent {

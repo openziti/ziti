@@ -45,8 +45,8 @@ type ApiSession struct {
 	IsCertKeyRollRequested  bool
 	ImproperClientCertChain bool
 
-	// IsCertExtendNeeded is AuthResult.IsCertExtendNeeded for the authentication that created the API Session.
-	// IsCertExtendRequested is true when it is.
+	// IsCertExtendNeeded is true when the certificate used to create the API Session should be extended. See
+	// AuthResult.IsCertExtendNeeded for details.
 	IsCertExtendNeeded bool
 }
 

@@ -39,8 +39,8 @@ type AuthResult interface {
 	IsSuccessful() bool
 	ImproperClientCertChain() bool
 
-	// IsCertExtendNeeded reports that the network-issued certificate used to authenticate lacks the serverAuth
-	// extended key usage or its SPIFFE ID. It is computed for each authentication and is not stored on the authenticator.
+	// IsCertExtendNeeded returns true if the network-issued certificate used to authenticate does not have the
+	// serverAuth extended key usage or its SPIFFE ID.
 	IsCertExtendNeeded() bool
 	AdditionalHeaders() map[string][]string
 }

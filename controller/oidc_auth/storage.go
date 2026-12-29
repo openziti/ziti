@@ -993,7 +993,7 @@ func (s *HybridStorage) SignatureAlgorithms(context.Context) ([]jose.SignatureAl
 }
 
 // KeySet implements the op.Storage interface. It returns this controller's signing key and the
-// key of every other controller in the controller store, minus revoked keys.
+// key of every other controller in the controller store, excluding revoked keys.
 func (s *HybridStorage) KeySet(_ context.Context) ([]op.Key, error) {
 	controllers, err := s.env.GetManagers().Controller.ReadAll()
 	if err != nil {
@@ -1018,8 +1018,7 @@ func (s *HybridStorage) KeySet(_ context.Context) ([]op.Key, error) {
 }
 
 // controllerPubKeys returns the public key of the first certificate of each controller's CertPem.
-// The key id is the SHA-1 of that certificate, the id a router finds the key by. A controller
-// whose key id is skipKid, or equals an earlier controller's, is left out.
+// The key id is the SHA-1 of that certificate. Duplicate key ids and skipKid are excluded.
 func controllerPubKeys(controllers []*model.Controller, skipKid string) []*pubKey {
 	var result []*pubKey
 	seen := map[string]struct{}{skipKid: {}}

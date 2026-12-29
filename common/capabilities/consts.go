@@ -161,8 +161,9 @@ const (
 	// RouterExampleControlOnly RouterCapability = -6
 )
 
-// RouterE2EEModeCapability returns the capability a router reports when it implements the E2EE
-// mode for the circuits it dials or hosts itself. found is false for a mode without one.
+// RouterE2EEModeCapability returns the capability a router reports when it implements the given
+// E2EE mode for the circuits it dials or hosts itself. found is false when the mode does not have
+// a capability.
 func RouterE2EEModeCapability(mode string) (capability RouterCapability, found bool) {
 	switch mode {
 	case "libsodium":
@@ -174,8 +175,8 @@ func RouterE2EEModeCapability(mode string) (capability RouterCapability, found b
 }
 
 // GetRouterCapabilitiesMask returns the router capability bitmask every router advertises on both
-// the control channel and the edge channel. A router adds RouterE2EELibsodium and RouterE2EETLS13
-// itself, as they depend on its certs.
+// the control channel and the edge channel. Routers add RouterE2EELibsodium and RouterE2EETLS13
+// themselves because they depend on the router's certs.
 func GetRouterCapabilitiesMask() *RouterCapabilityMask {
 	return NewMask(
 		RouterMultiChannel,

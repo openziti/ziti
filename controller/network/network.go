@@ -910,8 +910,8 @@ func (network *Network) CreateCircuit(params model.CreateCircuitParams) (*model.
 	}
 }
 
-// egressPeerData returns the peer data sent to the terminating router of a circuit: what params
-// supplies when it is a model.CircuitPeerDataParams, the client's peer data otherwise.
+// egressPeerData returns the peer data sent to the terminating router of a circuit. See
+// model.CircuitPeerDataParams for details.
 func egressPeerData(params model.CreateCircuitParams, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, CircuitError) {
 	peerDataParams, ok := params.(model.CircuitPeerDataParams)
 	if !ok {

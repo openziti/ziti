@@ -92,8 +92,8 @@ func (s *cliTestState) e2eeModesCreateUpdateDelete(t *testing.T) {
 	require.NotContains(t, out, name, "a deleted mode is not listed")
 }
 
-// e2eeModesDeleteAllowed allows a custom E2EE mode, then deletes it. A delete of the only allowed
-// mode is refused. A delete of one of several removes its name from e2ee.allowedModes.
+// e2eeModesDeleteAllowed verifies that deleting an allowed custom E2EE mode removes its name from
+// e2ee.allowedModes, and that the only allowed mode cannot be deleted.
 func (s *cliTestState) e2eeModesDeleteAllowed(t *testing.T) {
 	name := "cli-mode-" + uuid.NewString()[:8]
 

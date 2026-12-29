@@ -387,9 +387,9 @@ func Test_E2EEModes_AllowedModes(t *testing.T) {
 	})
 }
 
-// Test_E2EEModes_Ha runs a three-controller cluster. A mode created through one controller can be
-// allowed through another, and a delete through a third removes its name from the allowed modes
-// on every controller.
+// Test_E2EEModes_Ha verifies that an E2EE mode created on one controller of a three-controller
+// cluster can be allowed on a second controller and deleted on a third. The delete removes its
+// name from the allowed modes on every controller.
 func Test_E2EEModes_Ha(t *testing.T) {
 	ctx := NewTestContextWithConfigSet(t, Ha3)
 	defer ctx.Teardown()

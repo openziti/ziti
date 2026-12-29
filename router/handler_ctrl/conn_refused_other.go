@@ -23,7 +23,7 @@ import (
 	"syscall"
 )
 
-// isConnectionRefused reports whether err is a dial that the target refused.
+// isConnectionRefused reports whether a dial failed because the target refused the connection.
 func isConnectionRefused(err error) bool {
 	return errors.Is(err, syscall.ECONNREFUSED)
 }

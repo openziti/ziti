@@ -229,7 +229,7 @@ func encryptionDataMissing(msg string) controllerError {
 }
 
 // E2eeNoSupportedModeError denies a circuit because the E2EE Supported Modes header of one side
-// holds no mode the network allows, or could not be parsed. Side is "dialer" or "host".
+// could not be parsed or does not have a mode the network allows. Side is "dialer" or "host".
 type E2eeNoSupportedModeError struct {
 	Side    string
 	Allowed []netsettings.E2EEMode
@@ -247,8 +247,8 @@ func (E2eeNoSupportedModeError) GetRetryHint() edge.RetryHint {
 	return edge.RetryNotRetriable
 }
 
-// E2eeNoCommonModeError denies a circuit because the dialer and the host share no mode the
-// network allows. Dialer and Host hold the allowed modes each side supports.
+// E2eeNoCommonModeError denies a circuit because the dialer and the host do not share a mode the
+// network allows. Dialer and Host are the allowed modes each side supports.
 type E2eeNoCommonModeError struct {
 	Dialer []netsettings.E2EEMode
 	Host   []netsettings.E2EEMode
@@ -266,8 +266,8 @@ func (E2eeNoCommonModeError) GetRetryHint() edge.RetryHint {
 	return edge.RetryNotRetriable
 }
 
-// E2eeLegacyNotAllowedError denies a circuit because one side sent no E2EE Supported Modes header
-// and the network does not allow Legacy E2EE. Side is "dialer" or "host".
+// E2eeLegacyNotAllowedError denies a circuit because one side did not send an E2EE Supported
+// Modes header and the network does not allow Legacy E2EE. Side is "dialer" or "host".
 type E2eeLegacyNotAllowedError struct {
 	Side string
 }

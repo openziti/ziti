@@ -35,9 +35,9 @@ import (
 // ListenerCircuitPeerData supplies the peer data sent to the terminating router of a circuit that
 // a proxy or transport listener of a router dials.
 type ListenerCircuitPeerData interface {
-	// GetPeerData returns the peer data for a circuit with id circuitId that a listener of
-	// sourceRouter dials to terminator, and tags to add to the circuit. dialerPeerData is the
-	// peer data of the circuit request. An error fails the circuit.
+	// GetPeerData returns the peer data and the circuit tags for a circuit that a listener of
+	// sourceRouter dials to the terminator. dialerPeerData is the peer data of the circuit
+	// request. The circuit fails when an error is returned.
 	GetPeerData(sourceRouter *model.Router, dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, map[string]string, error)
 }
 
@@ -133,9 +133,8 @@ type circuitParams struct {
 	peerDataTags map[string]string
 }
 
-// GetPeerData returns the peer data sent to the terminating router of the circuit: what the
-// ListenerCircuitPeerData of the handler supplies, the peer data of the circuit request when
-// there is none. It keeps the tags that the ListenerCircuitPeerData supplies for GetCircuitTags.
+// GetPeerData returns the peer data sent to the terminating router of the circuit. See
+// ListenerCircuitPeerData for details.
 func (self *circuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
 	if self.peerData == nil {
 		return self.clientId.Data, nil

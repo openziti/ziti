@@ -327,8 +327,8 @@ const (
 	usableCertPartSpiffeId   = "SPIFFE ID"
 )
 
-// missingUsableCertParts returns what an identity certificate lacks for E2EE: the serverAuth extended key usage,
-// the SPIFFE ID of identityId, or both. An empty result means the certificate is usable.
+// missingUsableCertParts returns what an identity certificate is missing for E2EE: the serverAuth extended key
+// usage, the SPIFFE ID of the identity, or both.
 func missingUsableCertParts(clientCert *x509.Certificate, identityId string) []string {
 	var missing []string
 

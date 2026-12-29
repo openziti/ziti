@@ -244,7 +244,7 @@ type CircuitClaims struct {
 	CircuitId string `json:"z_cid"`
 
 	// DialNonce is the dial nonce the dialer sent. It is empty on a legacy circuit whose dialer
-	// sent none.
+	// did not send one.
 	DialNonce string `json:"z_dn,omitempty"`
 
 	// E2EEMode is the end-to-end encryption mode the controller picked.

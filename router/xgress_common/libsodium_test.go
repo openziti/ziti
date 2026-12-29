@@ -284,7 +284,7 @@ func newLibsodiumTestEnds(circuitId string, handshakeTimeout time.Duration, dial
 	return &libsodiumTestEnds{circuit: circuit, dialerConn: dialerConn, hostConn: hostConn, dialer: dialer, host: host}, nil
 }
 
-// relayPayload passes the next payload of from to to, as a circuit does. It returns the payload.
+// relayPayload reads the next payload of from, writes it to to, and returns it.
 func relayPayload(from *XgressConn, to *XgressConn) ([]byte, error) {
 	data, headers, err := from.ReadPayload()
 	if err != nil {

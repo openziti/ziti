@@ -79,7 +79,7 @@ func newTls13Pipe() *tls13Pipe {
 	return result
 }
 
-// Read returns bytes of the payloads of the circuit. It waits for a payload when it has none.
+// Read returns bytes of the payloads of the circuit. It waits for a payload when none are available.
 func (self *tls13Pipe) Read(p []byte) (int, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
@@ -122,7 +122,7 @@ func (self *tls13Pipe) SetDeadline(time.Time) error      { return nil }
 func (self *tls13Pipe) SetReadDeadline(time.Time) error  { return nil }
 func (self *tls13Pipe) SetWriteDeadline(time.Time) error { return nil }
 
-// takeOut returns what TLS wrote since the last call. It returns nil when TLS wrote nothing.
+// takeOut returns what TLS wrote since the last call.
 func (self *tls13Pipe) takeOut() []byte {
 	self.lock.Lock()
 	defer self.lock.Unlock()
@@ -132,9 +132,8 @@ func (self *tls13Pipe) takeOut() []byte {
 	return out
 }
 
-// deliver hands payload, a payload of the circuit, to TLS. It returns once TLS has read all of
-// it and the chunks in it are written to the conn. This ensures that a slow conn slows the
-// circuit down.
+// deliver passes a payload of the circuit to TLS. It returns once TLS has read all of it and the
+// chunks in it are written to the conn.
 func (self *tls13Pipe) deliver(payload []byte) error {
 	self.lock.Lock()
 	defer self.lock.Unlock()
@@ -217,9 +216,9 @@ func (self *tls13Session) established() bool {
 	}
 }
 
-// SetupTls13 starts the tls13 E2EE mode for circuit: a TLS 1.3 handshake over the circuit, as
-// the client for a dialer and as the server for a host. ReadPayload does not read the conn until
-// the handshake has verified the peer.
+// SetupTls13 starts the tls13 E2EE mode for the circuit: a TLS 1.3 handshake over the circuit,
+// as the client for a dialer and as the server for a host. ReadPayload does not read the conn
+// until the handshake has verified the peer.
 func (self *XgressConn) SetupTls13(circuit *e2ee.Circuit) error {
 	config, err := circuit.Tls13Config()
 	if err != nil {
@@ -310,8 +309,8 @@ func (self *tls13Session) readChunk() ([]byte, error) {
 }
 
 // awaitTls13 returns what TLS has for the circuit, and waits for the handshake to end when it
-// has nothing. It returns nil and no error once the handshake has succeeded and TLS has nothing
-// to send.
+// has nothing. It returns nil without an error once the handshake has succeeded and TLS has
+// nothing to send.
 func (self *XgressConn) awaitTls13() ([]byte, error) {
 	session := self.tls13
 
@@ -370,9 +369,8 @@ func (self *XgressConn) sealTls13(data []byte) ([]byte, error) {
 	}
 }
 
-// closeTls13Write returns the TLS close_notify to send to the circuit when the conn is closed
-// for good. It returns nil on a conn of another mode, before the handshake has succeeded, and
-// once the close_notify is sent.
+// closeTls13Write returns the TLS close_notify to send to the circuit when the conn is closed.
+// It returns nil when there is nothing to send.
 func (self *XgressConn) closeTls13Write() []byte {
 	session := self.tls13
 	if session == nil || session.closeNotifySent || !session.established() {
@@ -388,9 +386,8 @@ func (self *XgressConn) closeTls13Write() []byte {
 	return session.pipe.takeOut()
 }
 
-// writeTls13Payload hands p, a payload of the circuit, to TLS. The chunks in it are written to
-// the conn before it returns. A payload after a FIN is still read, as the peer can send TLS
-// records until it closes the circuit.
+// writeTls13Payload passes a payload of the circuit to TLS. The chunks in it are written to the
+// conn before it returns.
 func (self *XgressConn) writeTls13Payload(p []byte, headers map[uint8][]byte) (int, error) {
 	if flags, found := headers[PayloadFlagsHeader]; found {
 		if flags[0]&byte(edge.FIN) != 0 {

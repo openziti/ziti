@@ -116,9 +116,8 @@ func Run(zitiConn edge.Conn, clientConn net.Conn, halfClose bool) {
 	log.Infof("tunnel closed: %d bytes sent; %d bytes received", n2, n1)
 }
 
-// myCopy copies src to dst until src ends. It reads at most maxChunkSize bytes at a time, the most
-// the ziti conn sends in one message. This ensures that a UDP payload is not split on the way to
-// a tunneler that reads smaller messages.
+// myCopy copies src to dst until src ends. maxChunkSize is the most bytes the ziti conn sends in
+// one message. Reads are limited to it to avoid splitting UDP payloads.
 func myCopy(dst net.Conn, src net.Conn, done chan int64, halfClose bool, circuitId string, maxChunkSize int) {
 	loggerFields := logrus.Fields{
 		"src-remote": src.RemoteAddr(), "src-local": src.LocalAddr(),

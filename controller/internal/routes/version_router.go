@@ -202,8 +202,8 @@ func (ir *VersionRouter) buildVersions(ae *env.AppEnv) *rest_model.Version {
 	return v
 }
 
-// publishedTrustDomains returns the trust domains the version endpoint lists: the host of own
-// first, then the host of each entry of additional. A host is listed once.
+// publishedTrustDomains returns the trust domains the version endpoint lists: the controller's
+// own trust domain first, then the additional trust domains, without duplicates.
 func publishedTrustDomains(own *url.URL, additional []*url.URL) []string {
 	result := []string{}
 	for _, trustDomain := range append([]*url.URL{own}, additional...) {

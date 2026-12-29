@@ -45,7 +45,7 @@ func echoUntilClosed(conn *testServerConn) error {
 	}
 }
 
-// startConnWrite writes data to conn and returns where the result arrives.
+// startConnWrite writes data to conn and returns a channel that receives the result.
 func startConnWrite(conn net.Conn, data []byte) chan error {
 	result := make(chan error, 1)
 	go func() {

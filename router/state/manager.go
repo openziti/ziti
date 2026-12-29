@@ -360,7 +360,7 @@ type Manager interface {
 	ParseCircuitJwt(jwtStr string) (*common.CircuitClaims, error)
 
 	// PubKeyLookup returns the controller key in the router data model that the kid header of
-	// token names.
+	// the JWT names.
 	PubKeyLookup(token *jwt.Token) (any, error)
 }
 

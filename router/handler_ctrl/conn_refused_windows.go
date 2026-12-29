@@ -23,8 +23,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// isConnectionRefused reports whether err is a dial that the target refused. A refused dial on
-// Windows returns windows.WSAECONNREFUSED.
+// isConnectionRefused reports whether a dial failed because the target refused the connection.
+// On Windows a refused connection returns windows.WSAECONNREFUSED.
 func isConnectionRefused(err error) bool {
 	return errors.Is(err, windows.WSAECONNREFUSED) || errors.Is(err, syscall.ECONNREFUSED)
 }

@@ -754,8 +754,8 @@ func (self *baseSessionRequestContext) dialerIdentityId() string {
 	return self.sourceRouter.Id
 }
 
-// e2eePeerData decides the end-to-end encryption of a circuit to terminator and returns the peer
-// data for the terminating router. It keeps the decision for the response to the dialer.
+// e2eePeerData decides the end-to-end encryption of a circuit to the terminator and returns the
+// peer data for the terminating router.
 func (self *baseSessionRequestContext) e2eePeerData(dialerPeerData map[uint32][]byte, circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
 	appEnv := self.handler.getAppEnv()
 	settings := appEnv.GetNetworkSettings()
@@ -783,9 +783,8 @@ func (self *baseSessionRequestContext) e2eePeerData(dialerPeerData map[uint32][]
 	return decision.peerData(dialerPeerData), nil
 }
 
-// newCircuitJWT returns the signed Circuit JWT for a circuit to terminator. It names the Router
-// that a manually created terminator is on as the host. It returns an empty string for a legacy
-// circuit to an edge or tunnel terminator whose hosting identity does not exist.
+// newCircuitJWT returns the signed Circuit JWT for a circuit to the terminator. See
+// newTerminatorCircuitJWT for details.
 func (self *baseSessionRequestContext) newCircuitJWT(decision *e2eeDecision, circuitId string, terminator xt.CostedTerminator) (string, error) {
 	appEnv := self.handler.getAppEnv()
 
@@ -871,7 +870,8 @@ func (self *sessionCircuitParams) GetCircuitTags(t xt.CostedTerminator) map[stri
 	})
 }
 
-// GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.
+// GetPeerData returns the peer data sent to the terminating router of the circuit. See
+// e2eeDecision.peerData for details.
 func (self *sessionCircuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
 	return self.reqCtx.e2eePeerData(self.clientId.Data, circuitId, terminator)
 }
@@ -927,7 +927,8 @@ func (self *tunnelCircuitParams) GetCircuitTags(t xt.CostedTerminator) map[strin
 	})
 }
 
-// GetPeerData returns the dialer's peer data with the E2EE decision for the circuit applied.
+// GetPeerData returns the peer data sent to the terminating router of the circuit. See
+// e2eeDecision.peerData for details.
 func (self *tunnelCircuitParams) GetPeerData(circuitId string, terminator xt.CostedTerminator) (xt.PeerData, error) {
 	return self.reqCtx.e2eePeerData(self.clientId.Data, circuitId, terminator)
 }

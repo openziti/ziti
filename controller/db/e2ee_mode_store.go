@@ -27,8 +27,7 @@ const (
 	FieldE2EEModeDescription = "description"
 )
 
-// builtInE2EEModes lists the E2EE modes every datastore holds. Each one's id is its name, so every
-// controller creates the same entity.
+// builtInE2EEModes lists the E2EE modes every datastore has. Each id is the mode's name.
 var builtInE2EEModes = []*E2EEMode{
 	{
 		BaseExtEntity: boltz.BaseExtEntity{Id: string(netsettings.E2EEModeTLS13), IsSystem: true},
@@ -42,8 +41,8 @@ var builtInE2EEModes = []*E2EEMode{
 	},
 }
 
-// E2EEMode is an end-to-end encryption mode endpoints can negotiate. A built-in mode is a system
-// entity: it can't be updated or deleted outside a system context.
+// E2EEMode is an end-to-end encryption mode endpoints can negotiate. Built-in modes are system
+// entities.
 type E2EEMode struct {
 	boltz.BaseExtEntity
 	Name        string `json:"name"`
@@ -116,7 +115,7 @@ func (store *e2eeModeStoreImpl) LoadOneByName(tx *bbolt.Tx, name string) (*E2EEM
 	return nil, nil
 }
 
-// addBuiltInE2EEModes creates each built-in E2EE mode the datastore doesn't hold.
+// addBuiltInE2EEModes creates each built-in E2EE mode the datastore does not have.
 func (m *Migrations) addBuiltInE2EEModes(step *boltz.MigrationStep) {
 	ctx := step.Ctx.GetSystemContext()
 	for _, builtIn := range builtInE2EEModes {

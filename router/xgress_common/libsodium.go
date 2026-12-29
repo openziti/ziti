@@ -71,7 +71,7 @@ func (self *libsodiumHandshake) finish(err error) error {
 	return self.err
 }
 
-// SetupLibsodiumClient starts the dialer's side of the libsodium E2EE mode for circuit. The
+// SetupLibsodiumClient starts the dialer's side of the libsodium E2EE mode for the circuit. The
 // first payload ReadPayload returns is the dialer's peer-signed JWT. ReadPayload does not read
 // the conn until WritePayload has verified the host's peer-signed JWT.
 func (self *XgressConn) SetupLibsodiumClient(circuit *e2ee.Circuit) error {
@@ -91,16 +91,17 @@ func (self *XgressConn) SetupLibsodiumClient(circuit *e2ee.Circuit) error {
 	return nil
 }
 
-// SetupLibsodiumServer starts the host's side of the libsodium E2EE mode for circuit.
-// WritePayload verifies the dialer's peer-signed JWT, which is the first payload it receives,
-// and the host's peer-signed JWT is then the first payload ReadPayload returns. ReadPayload does
-// not read the conn before that.
+// SetupLibsodiumServer starts the host's side of the libsodium E2EE mode for the circuit.
+// WritePayload verifies the dialer's peer-signed JWT, which is the first payload it receives.
+// The host's peer-signed JWT is then the first payload ReadPayload returns. ReadPayload does not
+// read the conn before that.
 func (self *XgressConn) SetupLibsodiumServer(circuit *e2ee.Circuit) {
 	self.handshake = newLibsodiumHandshake(circuit, nil)
 }
 
 // awaitLibsodium waits for the libsodium handshake to end. It returns a payload that the
-// handshake queued while it waited. It returns nil and no error once the handshake has succeeded.
+// handshake queued while it waited. It returns nil without an error once the handshake has
+// succeeded.
 func (self *XgressConn) awaitLibsodium() (*outOfBand, error) {
 	handshake := self.handshake
 
@@ -124,8 +125,8 @@ func (self *XgressConn) awaitLibsodium() (*outOfBand, error) {
 	}
 }
 
-// receivePeerJwt verifies token, the peer-signed JWT in the first payload from the peer, and
-// sets up the Secretstream with the key it holds. A host queues its own peer-signed JWT first.
+// receivePeerJwt verifies the peer-signed JWT in the first payload from the peer and sets up the
+// Secretstream with its key.
 func (self *XgressConn) receivePeerJwt(token []byte) error {
 	handshake := self.handshake
 

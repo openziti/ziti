@@ -258,8 +258,8 @@ func newDialReplyPeerData(reply *channel.Message) xt.PeerData {
 }
 
 // rejectOversizedDialReply checks the E2EE headers of a host's dial reply against their size
-// limits. When one is over its limit it sends the host a state-closed for connId carrying the
-// structured error and returns that error. It returns nil when every header is within its limit.
+// limits. When a header exceeds its limit, the host is sent a state-closed with a structured
+// error and the error is returned.
 func rejectOversizedDialReply(terminator *edgeTerminator, connId uint32, reply *channel.Message) *EdgeError {
 	sizeErr := checkE2EEHeaderSizes(reply.Headers)
 	if sizeErr == nil {

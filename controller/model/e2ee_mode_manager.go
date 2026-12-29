@@ -35,8 +35,7 @@ import (
 
 var _ boltz.EntityConstraint[*db.E2EEMode] = (*E2EEModeManager)(nil)
 
-// NewE2EEModeManager returns the manager of E2EE modes and registers its command decoders. Its
-// cache of mode names holds every stored mode before it returns.
+// NewE2EEModeManager returns the manager of E2EE modes and registers its command decoders.
 func NewE2EEModeManager(env Env) *E2EEModeManager {
 	manager := &E2EEModeManager{
 		baseEntityManager: newBaseEntityManager[*E2EEMode, *db.E2EEMode](env, env.GetStores().E2EEMode),
@@ -56,9 +55,9 @@ func NewE2EEModeManager(env Env) *E2EEModeManager {
 	return manager
 }
 
-// E2EEModeManager creates, updates, and deletes E2EE modes through replicated commands. A mode's
-// name is set at create. An update changes its description and tags only. A built-in mode rejects
-// update and delete. A delete removes the mode's name from e2ee.allowedModes in the same command.
+// E2EEModeManager creates, updates, and deletes E2EE modes. Only the description and tags of an
+// E2EE mode can be updated. Built-in E2EE modes cannot be updated or deleted. Deleting an E2EE
+// mode removes its name from e2ee.allowedModes.
 type E2EEModeManager struct {
 	baseEntityManager[*E2EEMode, *db.E2EEMode]
 	allowedFieldsChecker fields.UpdatedFieldsMap
@@ -66,8 +65,7 @@ type E2EEModeManager struct {
 	names                map[string]struct{}
 }
 
-// HasName reports whether a stored mode is named name. It reads a cache that committed creates
-// and deletes keep current.
+// HasName reports whether an E2EE mode with the given name exists.
 func (self *E2EEModeManager) HasName(name string) bool {
 	self.namesLock.RLock()
 	defer self.namesLock.RUnlock()
@@ -98,7 +96,7 @@ func (self *E2EEModeManager) ProcessPreCommit(*boltz.EntityChangeState[*db.E2EEM
 	return nil
 }
 
-// ProcessPostCommit stores a committed create or delete into the cache of mode names.
+// ProcessPostCommit updates the cache of mode names after a create or a delete commits.
 func (self *E2EEModeManager) ProcessPostCommit(state *boltz.EntityChangeState[*db.E2EEMode]) {
 	self.namesLock.Lock()
 	defer self.namesLock.Unlock()
@@ -110,14 +108,14 @@ func (self *E2EEModeManager) ProcessPostCommit(state *boltz.EntityChangeState[*d
 	}
 }
 
-// Delete removes a mode and takes its name out of e2ee.allowedModes. It is refused for a built-in
-// mode and for the only entry in e2ee.allowedModes.
+// Delete removes an E2EE mode and removes its name from e2ee.allowedModes. Built-in modes and the
+// only mode in e2ee.allowedModes cannot be deleted.
 func (self *E2EEModeManager) Delete(id string, ctx *change.Context) error {
 	ctx.Attributes[networkSettingChangedAtKey] = time.Now().UTC().Format(time.RFC3339Nano)
 	return self.baseEntityManager.Delete(id, ctx)
 }
 
-// DeleteIfExists does what Delete does and returns nil when no mode has the id.
+// DeleteIfExists removes an E2EE mode if it exists. See Delete for details.
 func (self *E2EEModeManager) DeleteIfExists(id string, ctx *change.Context) error {
 	ctx.Attributes[networkSettingChangedAtKey] = time.Now().UTC().Format(time.RFC3339Nano)
 	return self.baseEntityManager.DeleteIfExists(id, ctx)
@@ -178,7 +176,7 @@ func (self *E2EEModeManager) Read(id string) (*E2EEMode, error) {
 	return modelEntity, nil
 }
 
-// ReadByName returns the mode named name.
+// ReadByName returns the E2EE mode with the given name.
 func (self *E2EEModeManager) ReadByName(name string) (*E2EEMode, error) {
 	modelEntity := &E2EEMode{}
 	nameIndex := self.env.GetStores().E2EEMode.GetNameIndex()

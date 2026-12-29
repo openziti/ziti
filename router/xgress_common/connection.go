@@ -73,7 +73,7 @@ func (t ConnType) String() string {
 const (
 	DefaultBufferSize = 10 * 1024
 
-	// outOfBandTxSize holds the payloads a conn can queue at once: a peer-signed JWT, a
+	// outOfBandTxSize is the number of payloads a conn can queue at once: a peer-signed JWT, a
 	// Secretstream header, and a FIN.
 	outOfBandTxSize = 3
 )

@@ -188,8 +188,8 @@ func (self *NetworkSettingManager) validate(values map[string]netsettings.Value)
 	return nil
 }
 
-// checkE2EEAllowedModes returns a field error for the first name in value that hasName does not
-// report as a mode's name.
+// checkE2EEAllowedModes returns a field error when a value for e2ee.allowedModes has a name that
+// is not the name of an E2EE mode.
 func checkE2EEAllowedModes(value netsettings.Value, hasName func(name string) bool) error {
 	for _, name := range value.StringList {
 		if !hasName(name) {
@@ -200,8 +200,8 @@ func checkE2EEAllowedModes(value netsettings.Value, hasName func(name string) bo
 	return nil
 }
 
-// removeE2EEAllowedMode takes name out of the stored e2ee.allowedModes in ctx's transaction and
-// keeps the order of the other names. It is refused when name is the only entry.
+// removeE2EEAllowedMode removes the given name from the stored e2ee.allowedModes. It returns an
+// error when the name is the only entry.
 func (self *NetworkSettingManager) removeE2EEAllowedMode(ctx boltz.MutateContext, name string) error {
 	path := netsettings.E2EEAllowedModes.Path()
 	stored, _, err := self.Store.FindById(ctx.Tx(), path)
@@ -261,8 +261,8 @@ func (self *NetworkSettingManager) ApplyBatch(cmd *UpdateNetworkSettingsBatchCom
 	})
 }
 
-// putInTx stores entity in ctx's transaction. A value for e2ee.allowedModes is refused when it
-// holds a name no stored mode has.
+// putInTx stores the entity in the transaction of ctx. Values for e2ee.allowedModes must only
+// have the names of existing E2EE modes.
 func (self *NetworkSettingManager) putInTx(ctx boltz.MutateContext, entity *NetworkSetting, checker boltz.FieldChecker) error {
 	if entity.Id == netsettings.E2EEAllowedModes.Path() {
 		nameIndex := self.env.GetStores().E2EEMode.GetNameIndex()
