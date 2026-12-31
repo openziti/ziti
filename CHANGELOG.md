@@ -3,6 +3,7 @@
 ## What's New
 
 * [Named Datastore Migrations](#named-datastore-migrations) - The controller tracks datastore migrations by name. A datastore it converts can't be opened by 2.0.9 or earlier
+* [Faster Path Selection](#faster-path-selection) - choosing a circuit's path no longer scans every router at each step, about 9x faster on a 550-router network
 
 ## Named Datastore Migrations
 
@@ -19,10 +20,29 @@ one or later doesn't need the snapshot if every migration the earlier release la
 The earlier controller clears their records, and they run again on the next upgrade. `get-db-version`
 shows which applied migrations are rollback-safe.
 
+## Faster Path Selection
+
+The controller picks a path through the router mesh for every circuit it creates, and again when it
+reroutes. That search is Dijkstra's algorithm, but it found the next router to visit by scanning every
+router it hadn't visited yet, and for each router it visited it built a new map of that router's
+neighbors. Each search cost time in proportion to the square of the number of connected routers. In a
+production controller profile with about 550 routers, path selection was 43% of CPU.
+
+The search now takes the next router from a priority queue and walks each router's links directly, so
+each step costs O(log routers) instead of O(routers), and a search no longer allocates a map per step.
+In benchmarks, a search over a hub-and-spoke network of 550 routers drops from 2.3 ms to 0.24 ms, and
+over a dense 400-router mesh from 16.7 ms to 8.8 ms.
+
+Paths and costs are the same as before, apart from which of several equal-cost paths is chosen. One
+corner case improves: while a router reconnects, a link still attached to its previous connection could
+hide a valid link to the same router and leave no path. Now the valid link is used. No configuration
+changes.
+
 ## Component Updates and Bug Fixes
 
 * github.com/openziti/ziti/v2: [v2.0.9 -> v2.0.10](https://github.com/openziti/ziti/compare/v2.0.9...v2.0.10)
     * [Issue #4747](https://github.com/openziti/ziti/issues/4747) - [Backport-2.0] Track edge datastore migrations by name instead of a single version
+    * [Issue #4993](https://github.com/openziti/ziti/issues/4993) - [Backport-2.0] Path selection scans every unvisited router at each step, so each circuit costs O(routers²)
 
 
 # Release 2.0.9
