@@ -2,13 +2,15 @@ package network
 
 import (
 	"fmt"
+	"math"
+	"slices"
+	"time"
+
 	"github.com/openziti/ziti/common/pb/ctrl_pb"
 	"github.com/openziti/ziti/controller/idgen"
 	"github.com/openziti/ziti/controller/model"
 	"github.com/openziti/ziti/controller/xt"
 	"github.com/pkg/errors"
-	"math"
-	"time"
 )
 
 func (network *Network) CreateRouteMessages(path *model.Path, attempt uint32, circuitId string, terminator xt.Terminator, deadline time.Time) []*ctrl_pb.Route {
@@ -138,6 +140,11 @@ func (network *Network) UpdatePath(path *model.Path) (*model.Path, error) {
 	return path2, nil
 }
 
+// shortestPath returns the cheapest path from srcR to dstR through connected routers over usable links,
+// and its cost. Entering a router costs the cheapest usable link to it, as that router's link index
+// records it, plus the router's cost, raised to MinRouterCost. A NoTraversal router can only be an
+// endpoint. A path costing math.MaxInt32 or more counts as no path. Returns an error when dstR can't be
+// reached.
 func (network *Network) shortestPath(srcR *model.Router, dstR *model.Router) ([]*model.Router, int64, error) {
 	if srcR == nil || dstR == nil {
 		return nil, 0, errors.New("not routable (!srcR||!dstR)")
@@ -157,65 +164,138 @@ func (network *Network) shortestPath(srcR *model.Router, dstR *model.Router) ([]
 		return []*model.Router{srcR}, 0, nil
 	}
 
-	dist := make(map[*model.Router]int64)
-	prev := make(map[*model.Router]*model.Router)
-	unvisited := make(map[*model.Router]bool)
-
-	for _, r := range network.Router.AllConnected() {
-		dist[r] = math.MaxInt32
-		unvisited[r] = true
+	routers := network.Router.AllConnected()
+	index := make(map[*model.Router]int, len(routers))
+	for i, r := range routers {
+		index[r] = i
 	}
-	dist[srcR] = 0
+
+	srcIdx, srcFound := index[srcR]
+	dstIdx, dstFound := index[dstR]
+	if !srcFound || !dstFound {
+		return nil, 0, fmt.Errorf("can't route from %v -> %v", srcR.Id, dstR.Id)
+	}
+
+	dist := make([]int64, len(routers))
+	prev := make([]int, len(routers))
+	settled := make([]bool, len(routers))
+	for i := range routers {
+		dist[i] = math.MaxInt32
+		prev[i] = -1
+	}
+	dist[srcIdx] = 0
 
 	minRouterCost := network.options.MinRouterCost
+	queue := pathQueue{{idx: srcIdx}}
 
-	for len(unvisited) > 0 {
-		u := minCost(unvisited, dist)
-		if u == dstR { // if the dest router is the lowest cost next link, we can stop evaluating
+	for len(queue) > 0 {
+		entry := queue.pop()
+		// A router is queued again each time its cost drops, so older entries for it are stale.
+		if settled[entry.idx] || entry.cost > dist[entry.idx] {
+			continue
+		}
+		if entry.idx == dstIdx {
 			break
 		}
-		delete(unvisited, u)
+		settled[entry.idx] = true
 
-		neighbors := network.Link.ConnectedNeighborsOfRouter(u)
-		for _, r := range neighbors {
-			if _, found := unvisited[r]; found {
-				var cost int64 = math.MaxInt32 + 1
-				if l, found := network.Link.LeastExpensiveLink(r, u); found {
-					if !r.NoTraversal || r == srcR || r == dstR {
-						cost = l.GetCost() + int64(max(r.Cost, minRouterCost))
-					}
-				}
+		u := routers[entry.idx]
+		for _, link := range u.GetLinks() {
+			linkDst := link.GetDest()
+			if linkDst == nil || !linkDst.Connected.Load() || !link.IsUsable() {
+				continue
+			}
 
-				alt := dist[u] + cost
-				if alt < dist[r] {
-					dist[r] = alt
-					prev[r] = u
-				}
+			var r *model.Router
+			if link.Src.Id != u.Id {
+				r = link.Src
+			} else if link.DstId != u.Id {
+				r = linkDst
+			} else {
+				continue
+			}
+
+			rIdx, found := index[r]
+			if !found || settled[rIdx] {
+				continue
+			}
+			if r.NoTraversal && r != srcR && r != dstR {
+				continue
+			}
+
+			// Priced from r's index rather than this link, so a link that r's index doesn't hold yet, or no
+			// longer holds, neither makes the hop available nor sets its cost: links are added to and
+			// removed from each end in turn.
+			hop, found := network.Link.LeastExpensiveLink(r, u)
+			if !found {
+				continue
+			}
+
+			alt := entry.cost + hop.GetCost() + int64(max(r.Cost, minRouterCost))
+			if alt < dist[rIdx] {
+				dist[rIdx] = alt
+				prev[rIdx] = entry.idx
+				queue.push(pathQueueEntry{idx: rIdx, cost: alt})
 			}
 		}
 	}
 
-	/*
-	 * dist: (r2->r1->r0)
-	 *		r0 = 2 <- r1
-	 *		r1 = 1 <- r2
-	 *		r2 = 0 <- nil
-	 */
-
-	routerPath := make([]*model.Router, 0)
-	p := prev[dstR]
-	for p != nil {
-		routerPath = append([]*model.Router{p}, routerPath...)
-		p = prev[p]
-	}
-	routerPath = append(routerPath, dstR)
-
-	if routerPath[0] != srcR {
+	if prev[dstIdx] == -1 {
 		return nil, 0, fmt.Errorf("can't route from %v -> %v", srcR.Id, dstR.Id)
 	}
-	if routerPath[len(routerPath)-1] != dstR {
-		return nil, 0, fmt.Errorf("can't route from %v -> %v. destination unreachable", srcR.Id, dstR.Id)
-	}
 
-	return routerPath, dist[dstR], nil
+	var routerPath []*model.Router
+	for i := dstIdx; i != -1; i = prev[i] {
+		routerPath = append(routerPath, routers[i])
+	}
+	slices.Reverse(routerPath)
+
+	return routerPath, dist[dstIdx], nil
+}
+
+// pathQueue is a binary min-heap of routers by path cost, for shortestPath. It is typed rather than built
+// on container/heap so that pushes don't box entries into interfaces.
+type pathQueue []pathQueueEntry
+
+type pathQueueEntry struct {
+	idx  int
+	cost int64
+}
+
+func (q *pathQueue) push(entry pathQueueEntry) {
+	*q = append(*q, entry)
+	h := *q
+	for i := len(h) - 1; i > 0; {
+		parent := (i - 1) / 2
+		if h[parent].cost <= h[i].cost {
+			break
+		}
+		h[parent], h[i] = h[i], h[parent]
+		i = parent
+	}
+}
+
+// pop removes and returns the cheapest entry. The queue must not be empty.
+func (q *pathQueue) pop() pathQueueEntry {
+	h := *q
+	top := h[0]
+	last := len(h) - 1
+	h[0] = h[last]
+	h = h[:last]
+	for i := 0; ; {
+		smallest := i
+		if left := 2*i + 1; left < len(h) && h[left].cost < h[smallest].cost {
+			smallest = left
+		}
+		if right := 2*i + 2; right < len(h) && h[right].cost < h[smallest].cost {
+			smallest = right
+		}
+		if smallest == i {
+			break
+		}
+		h[i], h[smallest] = h[smallest], h[i]
+		i = smallest
+	}
+	*q = h
+	return top
 }
