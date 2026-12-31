@@ -20,6 +20,7 @@ package tests
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -882,6 +883,14 @@ func Test_OidcAuthHeaders(t *testing.T) {
 			t.Run("returns a redirect response", func(t *testing.T) {
 				ctx.testContextChanged(t)
 				ctx.Req.NotNil(oidcResponses.RedirectResponse)
+			})
+
+			// The API checks the secondary jwt on each request, so a refresh does not need it.
+			t.Run("tokens can be refreshed without the secondary jwt", func(t *testing.T) {
+				ctx.testContextChanged(t)
+
+				_, _, _, statusCode := doRefreshRequest(ctx, tokens.RefreshToken, tokens.IDTokenClaims.ClientID, identityCreds.TlsCerts(), "", false)
+				ctx.Req.Equal(http.StatusOK, statusCode)
 			})
 		})
 	})
