@@ -263,6 +263,7 @@ type pathFixture struct {
 }
 
 func newPathFixture(t *testing.T) *pathFixture {
+	t.Helper()
 	req := require.New(t)
 	ctx := model.NewTestContext(t)
 	t.Cleanup(ctx.Cleanup)
