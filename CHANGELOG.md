@@ -17,6 +17,7 @@
 * [Posture Ordering and Circuit Fault Delivery](#posture-ordering-and-circuit-fault-delivery) - Routers apply posture responses in order, and retry circuit endpoint faults they couldn't send, for a configurable window
 * [Controller Read Throughput Under Load](#controller-read-throughput-under-load) - a bbolt upgrade lifts a ceiling on concurrent read transactions that could stall a busy controller
 * [Policy Evaluation Without Store Scans](#policy-evaluation-without-store-scans) - creating, updating or deleting a policy or a policy target no longer scans every entity or policy in the store
+* [Faster Path Selection](#faster-path-selection) - choosing a circuit's path no longer scans every router at each step, about 9x faster on a 550-router network
 * [Router Data Model Subscriber Metrics](#router-data-model-subscriber-metrics) - New router metrics for diagnosing router data model performance issues
 * [Logging Now Uses slog with an Async Handler](#logging-now-uses-slog-with-an-async-handler) - Logging moves to Go's `log/slog` behind an asynchronous sink; output is unchanged by default, with new flags to tune buffering
 * [Build Flags](#build-flags) - A build of the controller can name the build time choices it was made with, and clients can read them from `/version`
@@ -698,6 +699,24 @@ posture checks changed, not when its services did, and their service-side entrie
 into the services' identity tables. The rebuild logs a `rebuilt posture check to service links`
 line. No configuration changes.
 
+## Faster Path Selection
+
+The controller picks a path through the router mesh for every circuit it creates, and again when it
+reroutes. That search is Dijkstra's algorithm, but it found the next router to visit by scanning every
+router it hadn't visited yet, and for each router it visited it built a new map of that router's
+neighbors. Each search cost time in proportion to the square of the number of connected routers. In a
+production controller profile with about 550 routers, path selection was 43% of CPU.
+
+The search now takes the next router from a priority queue and walks each router's links directly, so
+each step costs O(log routers) instead of O(routers), and a search no longer allocates a map per step.
+In benchmarks, a search over a hub-and-spoke network of 550 routers drops from 2.3 ms to 0.24 ms, and
+over a dense 400-router mesh from 16.7 ms to 8.8 ms.
+
+Paths and costs are the same as before, apart from which of several equal-cost paths is chosen. One
+corner case improves: while a router reconnects, a link still attached to its previous connection could
+hide a valid link to the same router and leave no path. Now the valid link is used. No configuration
+changes.
+
 ## Router Data Model Subscriber Metrics
 
 Routers now report metrics for processing router data model subscriber updates, to help diagnose
@@ -1014,6 +1033,7 @@ Thanks to the community members who contributed to this release.
 
 * github.com/openziti/xweb/v3: [v3.0.4 -> v3.0.6](https://github.com/openziti/xweb/compare/v3.0.4...v3.0.6)
 * github.com/openziti/ziti/v2: [v2.0.0 -> v2.1.0](https://github.com/openziti/ziti/compare/v2.0.0...v2.1.0)
+    * [Issue #4991](https://github.com/openziti/ziti/issues/4991) - Path selection scans every unvisited router at each step, so each circuit costs O(routers²)
     * [Issue #4776](https://github.com/openziti/ziti/issues/4776) - Router enrollment signs SPIFFE ids and a free common name taken from the CSR
     * [Issue #4900](https://github.com/openziti/ziti/issues/4900) - CLI -j and --output-request-json are broken on commands using the generated management client
     * [Issue #4899](https://github.com/openziti/ziti/issues/4899) - CLI edge create, update and delete commands can't reach a controller through an addressable terminator

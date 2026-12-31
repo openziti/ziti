@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -1867,23 +1866,6 @@ func (network *Network) reportRouterLinksError(router *model.Router, err error, 
 		Message:         err.Error(),
 	}
 	cb(result)
-}
-
-func minCost(q map[*model.Router]bool, dist map[*model.Router]int64) *model.Router {
-	if len(dist) < 1 {
-		return nil
-	}
-
-	currentMin := int64(math.MaxInt64)
-	var selected *model.Router
-	for r := range q {
-		d := dist[r]
-		if d <= currentMin {
-			selected = r
-			currentMin = d
-		}
-	}
-	return selected
 }
 
 type Cache interface {
