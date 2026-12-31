@@ -18,6 +18,7 @@ package xgress_edge
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"maps"
@@ -717,7 +718,9 @@ func (self *edgeXgressConn) WritePayload(p []byte, headers map[uint8][]byte) (n 
 	self.TraceMsg("write", msg)
 	pfxlog.Logger().WithFields(edge.GetLoggerFields(msg)).Tracef("writing %v bytes", len(p))
 
-	if err = self.GetDefaultSender().Send(msg); err != nil {
+	// Wait until the message is written, so each connection has at most one message in the send queue that all
+	// connections of the client share. Otherwise a few big downloads fill it, and new connections time out behind them
+	if err = msg.WithContext(context.Background()).SendAndWaitForWire(self.GetDefaultSender()); err != nil {
 		return 0, err
 	}
 
