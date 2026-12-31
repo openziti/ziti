@@ -21,6 +21,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"github.com/openziti/transport/v2/tcp"
 	"github.com/openziti/ziti/v2/controller/model"
 )
 
@@ -390,5 +391,67 @@ func BenchmarkMoreRealisticShortestPathPerf(b *testing.B) {
 				dstIndex++
 			}
 		}
+	}
+}
+
+// BenchmarkShortestPathHubAndSpoke searches from a hub to a spoke in a network where a few meshed hubs
+// carry a link to every spoke, so the source's neighbors are most of the network.
+func BenchmarkShortestPathHubAndSpoke(b *testing.B) {
+	ctx := model.NewTestContext(b)
+	defer ctx.Cleanup()
+
+	config := newTestConfig(ctx)
+	defer close(config.closeNotify)
+
+	network, err := NewNetwork(config, ctx)
+	ctx.NoError(err)
+
+	transportAddr, err := tcp.AddressParser{}.Parse("tcp:0.0.0.0:0")
+	ctx.NoError(err)
+
+	newRouter := func(id string) *model.Router {
+		router := model.NewRouterForTest(id, "", transportAddr, nil, 0, false)
+		network.Router.MarkConnected(router)
+		return router
+	}
+
+	r := rand.New(rand.NewSource(1))
+	linkIdx := 0
+	addLink := func(srcRouter, dstRouter *model.Router) {
+		link := model.NewTestLink(fmt.Sprintf("link-%05d", linkIdx), srcRouter, dstRouter)
+		link.SetStaticCost(int32(r.Intn(100)))
+		link.SetSrcLatency(int64(r.Intn(200)) * 1_000_000)
+		link.SetDstLatency(int64(r.Intn(200)) * 1_000_000)
+		link.SetState(model.Connected)
+		network.Link.Add(link)
+		linkIdx++
+	}
+
+	var hubs, spokes []*model.Router
+	for i := range 8 {
+		hubs = append(hubs, newRouter(fmt.Sprintf("hub-%d", i)))
+	}
+	for i := range 542 {
+		spokes = append(spokes, newRouter(fmt.Sprintf("spoke-%03d", i)))
+	}
+
+	for i, hub := range hubs {
+		for _, other := range hubs[i+1:] {
+			addLink(hub, other)
+		}
+	}
+	for _, spoke := range spokes {
+		for _, hub := range hubs {
+			addLink(spoke, hub)
+		}
+	}
+
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		if _, _, err := network.shortestPath(hubs[i%len(hubs)], spokes[i%len(spokes)]); err != nil {
+			b.Fatal(err)
+		}
+		i++
 	}
 }
