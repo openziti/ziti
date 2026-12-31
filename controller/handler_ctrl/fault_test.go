@@ -84,6 +84,7 @@ type faultTestChannel struct {
 func (*faultTestChannel) Label() string { return "test" }
 
 func newFaultTestNetwork(t *testing.T) *network.Network {
+	t.Helper()
 	ctx := model.NewTestContext(t)
 	t.Cleanup(ctx.Cleanup)
 
